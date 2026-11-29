@@ -18,7 +18,8 @@ IDS = ("SEC-T646-03", "SEC-T646-04", "SEC-T646-05", "SEC-T646-06", "SEC-T655-06"
 # docs/artifacts/brave-audit-acceptance-v4.md (T808, the user's acceptance of 2026-11-12 for v11.0.0 only) is the newest
 # record; v3 (T712, the user's renewal of 2026-11-01) set the seven advisories and the one expiry, which v4 leaves unchanged.
 # Both are historical since T851 (plan-173, 2026-11-19): the seven were scoped to HISTORICAL_PIN, the bump to 2.1.5 voided
-# them, and 2.1.5 audits clean. The release gate now accepts exactly CURRENT_ACCEPTS (none); a new acceptance needs the
+# them, and 2.1.5 audits clean, as does 2.2.0 (T924, plan-209, 2026-11-29). The release gate accepts exactly
+# CURRENT_ACCEPTS (none); a new acceptance needs the
 # user's decision and a new artifact, and is added both here and to the checklist.
 GHSA = ("GHSA-6qxp-vccf-f47h", "GHSA-22jm-h49p-29qw", "GHSA-6prh-2h8m-c8cw", "GHSA-46jr-4wx8-v453", "GHSA-rvq5-wwqv-78pq",
         "GHSA-f897-62hf-6gxq", "GHSA-mrhx-c7xc-m3w5")
@@ -233,7 +234,8 @@ class TestChecklist(unittest.TestCase):
 
     def test_the_gate_command_parses_and_the_script_refuses_the_void_acceptances(self):
         """The documented acceptances (T851: none) pass the real parser and check; the seven of the 2.1.4 pin, from the
-        newest artifact, are refused by the real script now that the pin is 2.1.5 (a bumped pin voids its acceptance)."""
+        newest artifact, are refused by the real script now that the pin is no longer 2.1.4 (T851: 2.1.5; T924: 2.2.0; a
+        bumped pin voids its acceptance)."""
         import datetime as dt
         mod = audit_script()
         pins = mod.load_pins(mod.SERVERS_YAML)
@@ -294,13 +296,19 @@ class TestChecklist(unittest.TestCase):
         self.assertIn("missing id SEC-T655-07", problems(self.text.replace("SEC-T655-07", "SEC-T655-0x")))
 
     def test_the_minimum_age_exceptions_name_current_pins(self):
+        """T924: the bump to 2.2.0 (10 days old when pinned) voided the brave exception of 2.1.5; the filesystem one stays."""
         self.assertEqual(young_problems(self.text), [])
-        self.assertEqual(len(re.findall(r"--allow-young (?!<)", self.text)), 2)
+        self.assertEqual(len(re.findall(r"--allow-young (?!<)", self.text)), 1)
+        self.assertEqual(re.findall(r"--allow-young (?!<)(\S+?):", self.text), ["@modelcontextprotocol/server-filesystem@2.4.0"])
+        self.assertNotIn("--allow-young @brave/", self.text)
 
     def test_mutation_a_stale_or_dropped_young_exception_is_detected(self):
-        stale = self.text.replace("--allow-young @brave/brave-search-mcp-server@2.1.5:", "--allow-young @brave/brave-search-mcp-server@2.1.4:")
+        stale = self.text.replace("--allow-young @modelcontextprotocol/server-filesystem@2.4.0:",
+                                  "--allow-young @modelcontextprotocol/server-filesystem@2.3.0:")
         self.assertNotEqual(stale, self.text)
         self.assertTrue(any("not a current npm pin" in p for p in problems(stale)))
+        voided = self.text + "\nCheck: `--allow-young @brave/brave-search-mcp-server@2.1.5:T851 provenance, clean audit, diff read`.\n"
+        self.assertIn("--allow-young names @brave/brave-search-mcp-server@2.1.5, which is not a current npm pin", problems(voided))
         dropped = self.text.replace("--allow-young @modelcontextprotocol/server-filesystem@2.4.0:", "--allow-young-x ")
         self.assertTrue(any("first minimum-age exception" in p for p in problems(dropped)))
 
