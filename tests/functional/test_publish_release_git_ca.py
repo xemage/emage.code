@@ -126,9 +126,12 @@ class TestResolveGitCaFile(_Paths):
 class TestMainFailsClosedBeforeAnyGitCall(_Paths):
     def run_main(self, module, extra: list[str]) -> list[list[str]]:
         calls: list[list[str]] = []
+        self.opener_files: list[str] = []
         argv = ["publish-release.py", "--tag", "v1.2.3", "--api-v4-url", API, "--expected-host", "gitlab.invalid",
                 "--project-id", "1", "--token-env", "T919_TOKEN", *extra]
         with mock.patch.object(sys, "argv", argv), mock.patch.dict(os.environ, {"T919_TOKEN": "t919-placeholder"}), \
+                mock.patch.object(module, "OPENER", module.OPENER), \
+                mock.patch.object(module, "build_api_opener", lambda path: self.opener_files.append(path)), \
                 mock.patch.object(module, "run_git", lambda args: calls.append(args) or ""):
             with self.assertRaises(module.ReleasePublishError) as ctx:
                 module.main()
@@ -140,11 +143,12 @@ class TestMainFailsClosedBeforeAnyGitCall(_Paths):
             with self.subTest(case):
                 calls = self.run_main(PR, [] if value is None else ["--git-ca-file", value])
                 self.assertEqual(calls, [])
+                self.assertEqual(self.opener_files, [])  # T921: no API opener from a refused value
                 self.assertIn(message, self.last_error)
 
     def test_mutation_main_without_the_check_reaches_git(self):
-        mutant = mutated("    fetch_release_refs(resolve_git_ca_file(args.git_ca_file))",
-                         "    fetch_release_refs(args.git_ca_file or '')")
+        mutant = mutated("    ca_file = resolve_git_ca_file(args.git_ca_file)",
+                         "    ca_file = args.git_ca_file or ''")
         calls = self.run_main(mutant, [])  # with no file the mutant still fetches, then fails later on the fake git
         self.assertTrue(calls)
         self.assertIn("fetch", calls[0])

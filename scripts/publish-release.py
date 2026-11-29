@@ -22,6 +22,10 @@ second location (T675).
 Every git call that reaches the network trusts only ``--git-ca-file`` (CI: the
 runner's CA file, ``CI_SERVER_TLS_CA_FILE``), and an empty CA directory in
 place of libcurl's compiled-in one; without a valid file nothing is fetched (T919).
+The GitLab API calls trust that same file and nothing else (T921, SEC-T920-01):
+despite its name, ``--git-ca-file`` pins git AND the API. ``main()`` validates it
+once, builds the API opener from it, and only then makes the first git call; no
+API call can use Python's default trust store (``build_api_opener``).
 """
 
 from __future__ import annotations
@@ -33,6 +37,7 @@ import http.client
 import json
 import os
 import re
+import ssl
 import stat
 import subprocess
 import sys
@@ -294,7 +299,9 @@ class GitTls(NamedTuple):
 
 
 def resolve_git_ca_file(path: str | None) -> str:
-    """T919 (SEC-T756-02): the ``--git-ca-file`` value, or a refusal before any git call.
+    """T919 (SEC-T756-02): the ``--git-ca-file`` value, or a refusal before any git or API call.
+
+    T921 (SEC-T920-01): the one file both git (tls_git_args) and the GitLab API (build_api_opener) trust.
 
     CI passes the runner's CA file (``--git-ca-file "${CI_SERVER_TLS_CA_FILE}"``): the user's pin when the runner sets
     ``tls-ca-file``, otherwise the chain of the runner's own connection (T765; runner source read at v19.5.2), so a
@@ -681,7 +688,47 @@ class _RefuseRedirects(urllib.request.HTTPRedirectHandler):
         return None  # the caller then sees the 3xx as an HTTPError
 
 
-OPENER = urllib.request.build_opener(_RefuseRedirects)
+class _UnconfiguredOpener:
+    """T921 (SEC-T920-01): the API opener until main() builds it from the validated CA file. Any ``open`` fails
+    closed, so no API call can fall back to a default-context opener (the image's bundle, SSL_CERT_FILE/SSL_CERT_DIR)."""
+
+    def open(self, request, timeout=None):  # noqa: ARG002
+        raise ReleasePublishError("GitLab API opener not configured: it is built from the validated --git-ca-file")
+
+
+def api_tls_context(ca_file: str) -> ssl.SSLContext:
+    """T921 (SEC-T920-01): a TLS client context that trusts the certificates of ``ca_file`` and nothing else.
+
+    ``ssl.SSLContext`` loads no CA by itself (only ``load_default_certs``/``set_default_verify_paths`` read the default
+    paths and SSL_CERT_FILE/SSL_CERT_DIR, and neither is called; CPython 3.12 Lib/ssl.py, Modules/_ssl.c).
+    PROTOCOL_TLS_CLIENT means CERT_REQUIRED and hostname checking; both are set again so the intent is explicit.
+    VERIFY_X509_PARTIAL_CHAIN lets a certificate of the file anchor the chain although it is not self-signed (the
+    runner's file ends in Sectigo Root R46 cross-signed by USERTrust, plan-206 Facts). Python 3.12 does not set it:
+    a new SSLContext gets only X509_V_FLAG_TRUSTED_FIRST (_ssl.c, _ssl__SSLContext_impl), and create_default_context
+    adds PARTIAL_CHAIN only from 3.13 on (Lib/ssl.py of the 3.13 branch). VERIFY_X509_STRICT is deliberately not set.
+    The messages never print the path.
+    """
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.verify_mode = ssl.CERT_REQUIRED
+    context.check_hostname = True
+    context.verify_flags |= ssl.VERIFY_X509_PARTIAL_CHAIN
+    try:
+        context.load_verify_locations(cafile=ca_file)
+    except (ssl.SSLError, OSError):
+        raise ReleasePublishError("invalid --git-ca-file: holds no certificate that TLS can load") from None
+    return context
+
+
+def build_api_opener(ca_file: str) -> urllib.request.OpenerDirector:
+    """T921 (SEC-T920-01): the API opener: redirects refused (T675), HTTPS verified against ``ca_file`` only.
+
+    Passing an HTTPSHandler instance makes build_opener drop its default HTTPSHandler (whose context would be the
+    default one); ``ca_file`` must come from resolve_git_ca_file.
+    """
+    return urllib.request.build_opener(_RefuseRedirects, urllib.request.HTTPSHandler(context=api_tls_context(ca_file)))
+
+
+OPENER = _UnconfiguredOpener()  # main() replaces it with build_api_opener(<validated file>)
 
 
 def validate_token_header(name: str) -> str:
@@ -805,13 +852,15 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--git-ca-file",
         default=None,
-        help="the only CA file the fetches trust (required; CI: \"${CI_SERVER_TLS_CA_FILE}\", the runner's pin)",
+        help="the only CA file the git fetches AND the GitLab API calls trust (required; CI: "
+        "\"${CI_SERVER_TLS_CA_FILE}\", the runner's pin; the name predates the API pin, T921)",
     )
     parser.add_argument("--skip-api", action="store_true")
     return parser.parse_args()
 
 
 def main() -> int:
+    global OPENER
     args = parse_args()
     validate_tag(args.tag)
     validate_token_header(args.token_header)
@@ -822,7 +871,9 @@ def main() -> int:
         WITHHELD_ENV_NAMES.add(args.token_env)
     if token and not args.token_env:
         WITHHELD_ENV_VALUES.add(token)  # the deprecated --token: no variable name to withhold, so withhold the value
-    fetch_release_refs(resolve_git_ca_file(args.git_ca_file))  # T919: refused before any git call without the pin
+    ca_file = resolve_git_ca_file(args.git_ca_file)  # T919: refused before any git or API call without the pin
+    OPENER = build_api_opener(ca_file)  # T921: before the first git call, so a file TLS cannot load fails first
+    fetch_release_refs(ca_file)
 
     tags = get_tag_list()
     previous_tag = resolve_previous_tag(args.tag, tags)

@@ -26,7 +26,7 @@ from unittest import mock
 
 from tests._helpers.repo import repo_root
 from tests.functional.test_ci_hash_pins import DRIFT_GATE_FETCHES, DRIFT_GATE_JOB
-from tests.functional.test_publish_release import synthetic_ca_file
+from tests.functional.test_publish_release import pinned_opener, synthetic_ca_file
 
 SCRIPT = repo_root() / "scripts" / "publish-release.py"
 CI = repo_root() / ".gitlab-ci.yml"
@@ -254,6 +254,7 @@ class TestNoTokenInArgvUrlOrOutput(unittest.TestCase):
         error = None
         with mock.patch.object(module, "ROOT", root), mock.patch.object(module, "run_git", fake_git), \
                 mock.patch.object(module, "OPENER", opener), mock.patch.object(sys, "argv", argv), \
+                mock.patch.object(module, "build_api_opener", lambda ca_file: opener), \
                 mock.patch.dict(os.environ, {"CI_JOB_TOKEN": SECRET}), \
                 contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             try:
@@ -580,6 +581,9 @@ class TestTheCiJobs(unittest.TestCase):
 class TestRedirectsAreStillRefusedWithTheNewHeader(unittest.TestCase):
     CODES = (301, 302, 303, 307, 308)
 
+    def setUp(self):
+        pinned_opener(self, PR)  # T921: main() installs this opener; the module default refuses every call
+
     class Handler(http.server.BaseHTTPRequestHandler):
         seen: list = []
         status = 302
@@ -630,6 +634,7 @@ class TestRedirectsAreStillRefusedWithTheNewHeader(unittest.TestCase):
         mutant = mutated("        return None  # the caller then sees the 3xx as an HTTPError",
                          "        return super().redirect_request(req, fp, code, msg, headers, newurl)")
         target, _origin, url = self.pair(302)
+        mutant.OPENER = mutant.build_api_opener(synthetic_ca_file(self))  # as main() does (T921)
         mutant.gitlab_request("GET", url + "/x", mutant.ApiCredential(SECRET, "JOB-TOKEN"))
         self.assertEqual(target.seen, [(SECRET, None)])  # the mutant leaks the job token
 

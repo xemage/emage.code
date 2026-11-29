@@ -165,10 +165,17 @@ def run_dry_run(tag: str, work: Path, source: DryRunSource | None = None) -> dic
     module.run_git = _fake_run_git(tag, "v0.0.0")
     module.gitlab_request = fake_gitlab_request
     module.OPENER = _RefusingOpener()
+    opener_files: list[str] = []
+
+    def fake_build_api_opener(ca_file_arg):  # T921: main() builds the API opener from the validated file
+        opener_files.append(ca_file_arg)
+        return _RefusingOpener()
+
+    module.build_api_opener = fake_build_api_opener
     original_urlopen = urllib.request.urlopen
     urllib.request.urlopen = _refuse_network
-    # T919: main() refuses to fetch without --git-ca-file. git is faked here, so the file is a placeholder that main()
-    # validates and nothing reads; it lives outside ``work``, whose files are the dry run's result.
+    # T919: main() refuses to fetch without --git-ca-file. git and the API opener (T921) are faked here, so the file is
+    # a placeholder that main() validates and nothing reads; it lives outside ``work``, whose files are the result.
     ca_dir = Path(tempfile.mkdtemp(prefix="dry-run-git-ca-"))
     ca_file = ca_dir / "ca.pem"
     ca_file.write_text("dry-run placeholder, not a certificate\n", encoding="utf-8")
@@ -189,6 +196,8 @@ def run_dry_run(tag: str, work: Path, source: DryRunSource | None = None) -> dic
         os.chdir(work)  # a stray relative-path write lands in the temp root, not the caller's cwd
         with contextlib.redirect_stdout(out):
             code = module.main()
+        if opener_files != [str(ca_file)]:
+            raise AssertionError("dry run: main() did not build the API opener once from the --git-ca-file value")
     finally:
         if cwd is not None:
             os.chdir(cwd)
