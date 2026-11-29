@@ -167,12 +167,18 @@ def run_dry_run(tag: str, work: Path, source: DryRunSource | None = None) -> dic
     module.OPENER = _RefusingOpener()
     original_urlopen = urllib.request.urlopen
     urllib.request.urlopen = _refuse_network
+    # T919: main() refuses to fetch without --git-ca-file. git is faked here, so the file is a placeholder that main()
+    # validates and nothing reads; it lives outside ``work``, whose files are the dry run's result.
+    ca_dir = Path(tempfile.mkdtemp(prefix="dry-run-git-ca-"))
+    ca_file = ca_dir / "ca.pem"
+    ca_file.write_text("dry-run placeholder, not a certificate\n", encoding="utf-8")
     argv = sys.argv
     sys.argv = [
         "publish-release.py", "--tag", tag,
         "--api-v4-url", "https://gitlab.invalid/api/v4", "--expected-host", "gitlab.invalid",
         "--project-id", "0", "--token-env", TOKEN_ENV,
         "--token-header", "JOB-TOKEN",  # as the CI release job (T686)
+        "--git-ca-file", str(ca_file),  # as the CI release job (T919)
     ]
     previous_token = os.environ.get(TOKEN_ENV)
     out = io.StringIO()
@@ -188,6 +194,7 @@ def run_dry_run(tag: str, work: Path, source: DryRunSource | None = None) -> dic
             os.chdir(cwd)
         sys.argv = argv
         urllib.request.urlopen = original_urlopen
+        shutil.rmtree(ca_dir, ignore_errors=True)
         if previous_token is None:
             os.environ.pop(TOKEN_ENV, None)
         else:

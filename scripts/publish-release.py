@@ -19,6 +19,9 @@ The API target is parsed, not prefix-matched (``validate_api_target``), the
 host can be pinned (``--expected-host``, default ``CI_SERVER_HOST``), and the
 HTTP opener refuses every redirect, so the token header is never re-sent to a
 second location (T675).
+Every git call that reaches the network trusts only ``--git-ca-file`` (CI: the
+runner's CA file, ``CI_SERVER_TLS_CA_FILE``), and an empty CA directory in
+place of libcurl's compiled-in one; without a valid file nothing is fetched (T919).
 """
 
 from __future__ import annotations
@@ -30,8 +33,10 @@ import http.client
 import json
 import os
 import re
+import stat
 import subprocess
 import sys
+import tempfile
 import unicodedata
 import urllib.error
 import urllib.parse
@@ -128,10 +133,11 @@ CHILD_ENV_APK_REASONS = {
     "no_proxy": "hosts that bypass the proxy (an internal GitLab host)",
     "NO_PROXY": "hosts that bypass the proxy (an internal GitLab host)",
 }
+# T919 (SEC-T756-02): GIT_SSL_CAINFO and GIT_SSL_CAPATH are no longer passed. git reads them after its configuration
+# (http.c at v2.54, http_init: set_from_env(&ssl_capath, "GIT_SSL_CAPATH") and set_from_env(&ssl_cainfo,
+# "GIT_SSL_CAINFO")), so either would replace the pinned http.sslCAInfo and http.sslCAPath of the fetches (tls_git_args).
 CHILD_ENV_REASONS = {
     **CHILD_ENV_APK_REASONS,
-    "GIT_SSL_CAINFO": _CA + " (git's https, a self-managed GitLab)",
-    "GIT_SSL_CAPATH": _CA + " (git's https, a self-managed GitLab)",
     "GIT_TERMINAL_PROMPT": "only turns the credential prompt off, so a missing credential fails instead of waiting",
     "GIT_CONFIG_NOSYSTEM": "only turns the system configuration file off; it cannot add configuration",
 }
@@ -279,11 +285,70 @@ def run_git(args: list[str]) -> str:
     return result.stdout.decode("utf-8", "replace").strip()
 
 
-def ensure_full_history() -> None:
+class GitTls(NamedTuple):
+    """T919 (SEC-T756-02): what a network git call trusts. ``ca_file`` is the runner's CA file (validated by
+    resolve_git_ca_file); ``ca_path`` is an empty directory this run created."""
+
+    ca_file: str
+    ca_path: str
+
+
+def resolve_git_ca_file(path: str | None) -> str:
+    """T919 (SEC-T756-02): the ``--git-ca-file`` value, or a refusal before any git call.
+
+    CI passes the runner's CA file (``--git-ca-file "${CI_SERVER_TLS_CA_FILE}"``): the user's pin when the runner sets
+    ``tls-ca-file``, otherwise the chain of the runner's own connection (T765; runner source read at v19.5.2), so a
+    valid file does not prove ``tls-ca-file`` is set. Refused: no value, an empty value, a control character, a relative path, a path that does
+    not resolve to a regular file (a directory, a device, a FIFO, a dangling link) and an empty file. A missing pin
+    fails the release closed; nothing falls back to the image's CA store. The messages never print the path.
+    """
+    if path is None:
+        raise ReleasePublishError('--git-ca-file is required (CI: --git-ca-file "${CI_SERVER_TLS_CA_FILE}")')
+    if not path:
+        raise ReleasePublishError("invalid --git-ca-file: must not be empty (is tls-ca-file set on the runner?)")
+    if CONTROL_CHARS_RE.search(path):
+        raise ReleasePublishError("invalid --git-ca-file: must not contain a control character")
+    if not os.path.isabs(path):
+        raise ReleasePublishError("invalid --git-ca-file: must be an absolute path")
+    try:
+        status = os.stat(path)
+    except OSError:
+        raise ReleasePublishError("invalid --git-ca-file: does not exist or cannot be read") from None
+    if not stat.S_ISREG(status.st_mode):
+        raise ReleasePublishError("invalid --git-ca-file: must be a regular file")
+    if status.st_size == 0:
+        raise ReleasePublishError("invalid --git-ca-file: must not be an empty file")
+    return path
+
+
+def tls_git_args(tls: GitTls, args: list[str]) -> list[str]:
+    """T919 (SEC-T756-02): ``args`` with the pinned CA in front, for every git call that reaches the network.
+
+    ``http.sslCAInfo`` alone is not enough: libcurl in the image is built ``--with-ca-path=/etc/ssl/certs`` (Alpine
+    3.24 curl APKBUILD), and libcurl 8.23.0 sets that default whenever CURLOPT_CAPATH was not set
+    (lib/vtls/vtls_config.c, ``if(!sslc->custom_capath ...) Curl_setstropt(data, STRING_SSL_CAPATH, CURL_CA_PATH)``),
+    then loads it beside the file (lib/vtls/openssl.c, ``X509_STORE_load_path``). git sets CURLOPT_CAPATH only from
+    ``http.sslCAPath`` (http.c), so that names the empty directory and the image's store is not loaded.
+    """
+    return ["-c", f"http.sslCAInfo={tls.ca_file}", "-c", f"http.sslCAPath={tls.ca_path}", *args]
+
+
+def ensure_full_history(tls: GitTls) -> None:
     """Unshallow CI clones so release notes include the full commit range."""
     is_shallow = run_git(["rev-parse", "--is-shallow-repository"]).strip()
     if is_shallow == "true":
-        run_git(["fetch", "--unshallow", "--tags", "origin"])
+        run_git(tls_git_args(tls, ["fetch", "--unshallow", "--tags", "origin"]))
+
+
+def fetch_release_refs(ca_file: str) -> None:
+    """The two network git calls of a release, both with the pinned CA; the empty CA directory is removed after."""
+    with tempfile.TemporaryDirectory(prefix="git-ca-path-empty-") as empty:
+        tls = GitTls(ca_file, empty)
+        # TL-T761-11: with FF_GIT_URLS_WITHOUT_TOKENS on, this fetch carries no credential (CI_JOB_TOKEN is withheld
+        # from git): fine while the project is public, a closed failure if not. Do not widen the allowlist; see
+        # CONTRIBUTING.md.
+        run_git(tls_git_args(tls, ["fetch", "--tags", "--force"]))
+        ensure_full_history(tls)
 
 
 def tag_sort_key(tag: str) -> tuple:
@@ -737,6 +802,11 @@ def parse_args() -> argparse.Namespace:
         default=None,
         help="pin the host of --api-v4-url (default: $CI_SERVER_HOST when set; required in CI)",
     )
+    parser.add_argument(
+        "--git-ca-file",
+        default=None,
+        help="the only CA file the fetches trust (required; CI: \"${CI_SERVER_TLS_CA_FILE}\", the runner's pin)",
+    )
     parser.add_argument("--skip-api", action="store_true")
     return parser.parse_args()
 
@@ -752,10 +822,7 @@ def main() -> int:
         WITHHELD_ENV_NAMES.add(args.token_env)
     if token and not args.token_env:
         WITHHELD_ENV_VALUES.add(token)  # the deprecated --token: no variable name to withhold, so withhold the value
-    # TL-T761-11: with FF_GIT_URLS_WITHOUT_TOKENS on, this fetch carries no credential (CI_JOB_TOKEN is withheld from git):
-    # fine while the project is public, a closed failure if not. Do not widen the allowlist; see CONTRIBUTING.md.
-    run_git(["fetch", "--tags", "--force"])
-    ensure_full_history()
+    fetch_release_refs(resolve_git_ca_file(args.git_ca_file))  # T919: refused before any git call without the pin
 
     tags = get_tag_list()
     previous_tag = resolve_previous_tag(args.tag, tags)

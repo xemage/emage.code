@@ -26,6 +26,7 @@ from unittest import mock
 
 from tests._helpers.repo import repo_root
 from tests.functional.test_ci_hash_pins import DRIFT_GATE_FETCHES, DRIFT_GATE_JOB
+from tests.functional.test_publish_release import synthetic_ca_file
 
 SCRIPT = repo_root() / "scripts" / "publish-release.py"
 CI = repo_root() / ".gitlab-ci.yml"
@@ -246,7 +247,8 @@ class TestNoTokenInArgvUrlOrOutput(unittest.TestCase):
                 args[0], "feat: x\x00")
 
         argv = ["publish-release.py", "--tag", "v1.2.3", "--api-v4-url", API, "--expected-host", "gitlab.invalid",
-                "--project-id", "1", "--token-env", "CI_JOB_TOKEN"] + (["--token-header", header] if header else [])
+                "--project-id", "1", "--token-env", "CI_JOB_TOKEN", "--git-ca-file", synthetic_ca_file(self)] + (
+                    ["--token-header", header] if header else [])
         opener = _RecordingOpener(answer or (lambda r: _TagResponse() if r.get_method() != "GET" else _raise404(r)))
         out, err = io.StringIO(), io.StringIO()
         error = None
@@ -321,12 +323,14 @@ class TestNoVariableHoldingTheJobTokenReachesAChild(unittest.TestCase):
         "http_proxy": f"http://user:{SECRET}@proxy.invalid:3128",
     }
     FINE = {"PATH": "/usr/bin:/bin", "HOME": "/root", "LC_ALL": "C", "https_proxy": "http://proxy.invalid:3128",
-            "GIT_SSL_CAINFO": "/etc/ssl/ca.pem", "GIT_TERMINAL_PROMPT": "0", "TMPDIR": "/tmp"}
+            "GIT_TERMINAL_PROMPT": "0", "TMPDIR": "/tmp"}
     # T716 (SEC-T686-07): the configuration and execution channels are no longer passed
     NOT_LISTED = {"KEEP_ME": "1", "CI_COMMIT_TAG": "v1.2.3", "CI_API_V4_URL": API, "GIT_TRACE": "1",
                   "GIT_DEPTH": "0", "CI_PROJECT_ID": "1", "GIT_CONFIG_PARAMETERS": "'a=b'", "GIT_CONFIG_COUNT": "1",
                   "GIT_CONFIG_KEY_0": "http.sslVerify", "GIT_CONFIG_VALUE_0": "true", "GIT_EXEC_PATH": "/tmp/x",
-                  "GIT_ASKPASS": "/tmp/askpass", "GIT_CONFIG_GLOBAL": "/tmp/gitconfig", "GIT_CONFIG_SYSTEM": "/tmp/sys"}
+                  "GIT_ASKPASS": "/tmp/askpass", "GIT_CONFIG_GLOBAL": "/tmp/gitconfig", "GIT_CONFIG_SYSTEM": "/tmp/sys",
+                  # T919 (SEC-T756-02): git reads these after its configuration, so they would replace the pinned CA
+                  "GIT_SSL_CAINFO": "/etc/ssl/ca.pem", "GIT_SSL_CAPATH": "/etc/ssl/certs"}
 
     def git_env(self, module=PR, environ=None) -> dict:
         seen: list[dict] = []
@@ -352,7 +356,8 @@ class TestNoVariableHoldingTheJobTokenReachesAChild(unittest.TestCase):
     def test_git_gets_the_allowlisted_names_and_nothing_else(self):
         env = self.git_env()
         self.assertEqual(env, self.FINE)
-        self.assertTrue(set(PR.CHILD_ENV_NAMES) >= {"PATH", "HOME", "GIT_SSL_CAINFO"})
+        self.assertTrue(set(PR.CHILD_ENV_NAMES) >= {"PATH", "HOME"})
+        self.assertFalse({"GIT_SSL_CAINFO", "GIT_SSL_CAPATH"} & set(PR.CHILD_ENV_NAMES))  # T919
 
     def test_a_value_inside_a_url_shaped_variable_is_found_by_value_not_by_name(self):
         env = self.git_env(environ={"CI_JOB_TOKEN": SECRET, "PATH": "/bin", "LANG": f"x{SECRET}", "LC_ALL": f"https://u:{SECRET}@h"})
@@ -369,7 +374,7 @@ class TestNoVariableHoldingTheJobTokenReachesAChild(unittest.TestCase):
     def test_a_token_given_with_the_deprecated_flag_is_withheld_by_value(self):
         self.addCleanup(PR.WITHHELD_ENV_VALUES.clear)
         argv = ["publish-release.py", "--tag", "v1.2.3", "--api-v4-url", API, "--expected-host", "gitlab.invalid",
-                "--project-id", "1", "--token", SECRET]
+                "--project-id", "1", "--token", SECRET, "--git-ca-file", synthetic_ca_file(self)]
         with mock.patch.object(sys, "argv", argv), mock.patch.object(PR, "run_git", side_effect=RuntimeError("stop")), \
                 contextlib.redirect_stderr(io.StringIO()), self.assertRaises(RuntimeError):
             PR.main()
@@ -387,7 +392,7 @@ class TestNoVariableHoldingTheJobTokenReachesAChild(unittest.TestCase):
         self.addCleanup(lambda: (PR.WITHHELD_ENV_NAMES.clear(), PR.WITHHELD_ENV_NAMES.update(names)))
         PR.WITHHELD_ENV_NAMES.discard("CI_JOB_TOKEN")  # as if only the --token-env logic protected it
         argv = ["publish-release.py", "--tag", "v1.2.3", "--api-v4-url", API, "--expected-host", "gitlab.invalid",
-                "--project-id", "1", "--token-env", "CI_JOB_TOKEN"]
+                "--project-id", "1", "--token-env", "CI_JOB_TOKEN", "--git-ca-file", synthetic_ca_file(self)]
         with mock.patch.object(sys, "argv", argv), mock.patch.dict(os.environ, {"CI_JOB_TOKEN": SECRET}), \
                 mock.patch.object(PR, "run_git", side_effect=RuntimeError("stop")), self.assertRaises(RuntimeError):
             PR.main()

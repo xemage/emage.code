@@ -292,6 +292,26 @@ Two rules for the tag itself (TL-T761-12, TL-T819-03):
   `docs/wiki/mcp-pin-bump-checklist.md` § 3 ("Release-gate runner at every bump of the tag jobs'
   image"); do not repeat it here, and an agent does not change the runner.
 
+**Runner prerequisite: the CA pin (T919, SEC-T756-02).** The tag jobs' own `git fetch` calls send the
+job token over TLS, so they trust only the CA file the release-gate runner provides as
+`CI_SERVER_TLS_CA_FILE`. With `tls-ca-file` set in that runner's `[[runners]]` section of `config.toml`,
+that file is the user's pin. Without it, the runner still provides a file, holding the chain of its own
+connection to GitLab (`docs/artifacts/ca-check-t765-v1.md`; runner source read at v19.5.2, unverified at
+19.5.3), and the pin then rests on the runner's own trust store. `main-develop-drift-gate` checks that variable before its fetches and
+passes it to each as `http.sslCAInfo`, with `http.sslCAPath` set to an empty directory the job creates
+(libcurl in the image is built with `/etc/ssl/certs` as its default CA path and would otherwise load the
+image's whole store beside the file); `release` passes it to `scripts/publish-release.py` as
+`--git-ca-file`, which refuses an empty value or anything but a regular, non-empty file before any git
+call. **A tag pipeline on a runner that provides no CA file fails closed**: the drift gate stops at its
+guard and `release` at the argument check, and nothing is published. The guard proves that the file
+exists, not that `tls-ca-file` is set, so the user's check that `tls-ca-file` is set in the runner's
+`config.toml` stays required. The fix is on the runner (set
+`tls-ca-file`, `gitlab-runner verify`, restart), not in the pipeline: do not drop the guard, and do not
+widen `scripts/run-allowlisted.py`'s allowlist to pass `GIT_SSL_*` or `CI_SERVER_TLS_CA_FILE` through.
+No CI/CD variable named `CI_SERVER_TLS_CA_FILE` may exist at project, group or instance level: it would
+replace the runner's file, and no test reads those settings. The runner's own clone, before the first
+job line, is not covered by this.
+
 First-tag rehearsal checklist (the user runs it on the first real tag pipeline):
 
 - [ ] The `release` job succeeded, or failed with a status code you wrote down (then use the fallback).
@@ -315,6 +335,15 @@ First-tag rehearsal checklist (the user runs it on the first real tag pipeline):
       three tag jobs.
 - [ ] T884 (SEC-T751-01): `main-develop-drift-gate` ran `rm -rf "${CI_PROJECT_DIR}.tmp"` after the second
       fetch, and both scripts after it passed (local git needs nothing in that directory).
+- [ ] T919 (SEC-T756-02): `main-develop-drift-gate` passed its CA guard (`test -f ... || { ...; exit 1; }`)
+      and `mkdir /tmp/ca-path-empty`, and both fetches, which carry `-c http.sslCAInfo=... -c
+      http.sslCAPath=/tmp/ca-path-empty`, worked; the `release` job's fetch worked with `--git-ca-file`.
+      This is the runtime proof that the runner's CA file alone verifies the GitLab host; it does not
+      show that the file came from `tls-ca-file` (without it the runner provides the chain of its own
+      connection). If the guard or the argument check failed, the runner provided no CA file: fix the
+      runner, report it, and do not edit the pipeline. Write down that `tls-ca-file` is set in the
+      release-gate runner's `config.toml` (user check, not proven by the guard) and that no CI/CD variable
+      named `CI_SERVER_TLS_CA_FILE` exists at project, group or instance level.
 - [ ] T884 (SEC-T751-07): pip and the three gate scripts ran as `python3 -I`, and the version check
       inside `scripts/verify-release-docs.py` reported no import error.
 - [ ] SEC-T751-05: the job log of `release-docs-gate` shows the clone in `CI_PROJECT_DIR` as GitLab sets

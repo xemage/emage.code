@@ -52,11 +52,18 @@ then report an error):
      credential after the drift gate's last fetch, `python3 -I` on every Python child of the two gates (and
      `[sys.executable, "-I", ...]` for the gate's version check), and the CA-chain check of ca-chain-check-python in the
      drift gate, with the release floor (`--ca-release`) in the other two tag jobs.
+     T919 (SEC-T756-02, plan-206) pins the CA of the tag jobs' network git calls: the drift gate's guard on
+     CI_SERVER_TLS_CA_FILE (before the fetches and the removal of its directory), the empty CA directory, and
+     `-c http.sslCAInfo="${CI_SERVER_TLS_CA_FILE:?}" -c http.sslCAPath=/tmp/ca-path-empty` on both fetches; and
+     `--git-ca-file "${CI_SERVER_TLS_CA_FILE}"` on the release command (the script's side:
+     tests/functional/test_publish_release_git_ca.py). The runner provides the variable even without `tls-ca-file`
+     (the chain of its own connection, T765), so whether `tls-ca-file` is set is a user check that no test reads.
 """
 from __future__ import annotations
 
 import copy
 import datetime as dt
+import os
 import re
 import shlex
 import subprocess
@@ -110,14 +117,22 @@ DRIFT_GATE_CA_AFTER_APK = [
                     "--cafile /etc/ssl/cert.pem", "--capath /etc/ssl/certs")),
 ]
 DRIFT_GATE_REMOVE = 'rm -rf "${CI_PROJECT_DIR}.tmp"'  # T884 (SEC-T751-01): right after the last fetch
-DRIFT_GATE_FETCHES = [f"{KEEP_JOB_TOKEN} git fetch origin main develop --depth=1",
-                      f"{KEEP_JOB_TOKEN} git fetch --force origin 'refs/tags/*:refs/tags/*'"]
+# T919 (SEC-T756-02, plan-206): the fetches trust only the runner's CA file, and an empty CA directory in place of
+# libcurl's compiled-in /etc/ssl/certs; the guard fails the job closed first when the pin is missing.
+CA_FILE_VARIABLE = "CI_SERVER_TLS_CA_FILE"
+DRIFT_GATE_CA_PATH = "/tmp/ca-path-empty"
+DRIFT_GATE_CA_GUARD = ('test -f "${CI_SERVER_TLS_CA_FILE:-}" && test -s "${CI_SERVER_TLS_CA_FILE:-}" || { echo '
+                       '"main-develop-drift-gate needs the runner CA pin (tls-ca-file), see CONTRIBUTING.md" >&2; exit 1; }')
+DRIFT_GATE_CA_MKDIR = f"{RUN_ALLOWLISTED} -- mkdir {DRIFT_GATE_CA_PATH}"
+GIT_TLS_OPTIONS = f'-c http.sslCAInfo="${{CI_SERVER_TLS_CA_FILE:?}}" -c http.sslCAPath={DRIFT_GATE_CA_PATH}'
+DRIFT_GATE_FETCHES = [f"{KEEP_JOB_TOKEN} git {GIT_TLS_OPTIONS} fetch origin main develop --depth=1",
+                      f"{KEEP_JOB_TOKEN} git {GIT_TLS_OPTIONS} fetch --force origin 'refs/tags/*:refs/tags/*'"]
 DRIFT_GATE_DRIFT = f"{RUN_ALLOWLISTED} -- python3 -I scripts/check-main-develop-drift.py --main-ref origin/main --develop-ref origin/develop"
 DRIFT_GATE_TREE = f'{RUN_ALLOWLISTED} -- python3 -I scripts/check-release-tag-tree.py --tag "${{CI_COMMIT_TAG}}" --main-ref origin/main'
 RELEASE_JOB = "release"
 RELEASE_COMMAND = ('python3 -I scripts/publish-release.py --tag "${CI_COMMIT_TAG}" --api-v4-url "${CI_API_V4_URL}" '
                    '--expected-host "${CI_SERVER_HOST}" --project-id "${CI_PROJECT_ID}" '
-                   "--token-env CI_JOB_TOKEN --token-header JOB-TOKEN")
+                   '--token-env CI_JOB_TOKEN --token-header JOB-TOKEN --git-ca-file "${CI_SERVER_TLS_CA_FILE}"')
 RELEASE_ARTIFACTS = {"paths": ["CHANGELOG.md"], "expire_in": "never"}
 RELEASE_GATE_RULES = [{"if": r"$CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$/"}]
 PINNED_IMAGE = re.compile(r"python:3\.12-alpine@sha256:[0-9a-f]{64}")
@@ -141,7 +156,8 @@ PINNED_JOBS = {
             "stage": "release", "tags": RELEASE_GATE_TAGS, "variables": {"GIT_DEPTH": "1", "GIT_STRATEGY": "clone"},
             "rules": RELEASE_GATE_RULES,
             "before_script": [*DRIFT_GATE_CA_BEFORE_APK, DRIFT_GATE_APK, *DRIFT_GATE_CA_AFTER_APK],
-            "script": [*DRIFT_GATE_FETCHES, DRIFT_GATE_REMOVE, DRIFT_GATE_DRIFT, DRIFT_GATE_TREE],
+            "script": [DRIFT_GATE_CA_GUARD, DRIFT_GATE_CA_MKDIR, *DRIFT_GATE_FETCHES, DRIFT_GATE_REMOVE, DRIFT_GATE_DRIFT,
+                       DRIFT_GATE_TREE],
         },
     },
     RELEASE_JOB: {
@@ -1210,10 +1226,17 @@ class TestCiGateCredentialsAndCheckout(_CiMutations):
             git(job_dir, "remote", "add", "origin", origin.as_uri())
             git(job_dir, "fetch", "-q", "--depth=1", "origin", "+refs/tags/v1.0.0:refs/tags/v1.0.0")
             self.assertEqual(git(job_dir, "for-each-ref", "refs/remotes"), "")  # nothing yet, so the next lines must do it
-            for line in yaml.safe_load(self.ci)[DRIFT_GATE_JOB]["script"][:2]:
-                command = shlex.split(line.removeprefix(f"{KEEP_JOB_TOKEN} "))
-                self.assertEqual(command[0], "git")
-                git(job_dir, *command[1:])
+            ca = Path(tmp) / "ca.pem"
+            ca.write_text("synthetic CA placeholder\n", encoding="utf-8")  # a file:// remote never reads it (T919)
+            script = yaml.safe_load(self.ci)[DRIFT_GATE_JOB]["script"]
+            for line in DRIFT_GATE_FETCHES:
+                self.assertIn(line, script)
+                command = line.removeprefix(f"{KEEP_JOB_TOKEN} ")
+                self.assertEqual(shlex.split(command)[0], "git")
+                run = subprocess.run(["sh", "-ec", command], cwd=job_dir, capture_output=True, text=True, timeout=60,
+                                     env={"PATH": "/usr/bin:/bin", "HOME": tmp, "GIT_CONFIG_NOSYSTEM": "1",
+                                          CA_FILE_VARIABLE: str(ca)}, check=False)
+                self.assertEqual(run.returncode, 0, run.stderr)
             for ref in ("origin/main", "origin/develop", "v1.0.0"):
                 self.assertTrue(git(job_dir, "rev-parse", "--verify", ref).strip(), ref)
 
@@ -1471,9 +1494,12 @@ CA_PYTHON_JOB = "ca-chain-check-python"
 CA_PYTHON_APK = "apk add --no-cache 'openssl~=3.5' 'git~=2.54'"
 # T914 (SEC-T912-01..04, plan-203): exact-line allowlist. Every line of before_script, script and after_script of the two
 # CA jobs that holds `apk`, `$`, a backtick or `eval` must equal one of these lines, character for character. The
-# drift gate's two `$` lines are legitimate (the removal of the temp dir and the tag name) and are pinned like its apk line.
+# drift gate's `$` lines are legitimate (the CA guard and the two fetches, T919; the removal of the temp dir; the tag
+# name) and are pinned like its apk line.
 APK_REQUIRED = {CA_PYTHON_JOB: CA_PYTHON_APK, DRIFT_GATE_JOB: DRIFT_GATE_APK}
-APK_PERMITTED = {CA_PYTHON_JOB: (CA_PYTHON_APK,), DRIFT_GATE_JOB: (DRIFT_GATE_APK, DRIFT_GATE_REMOVE, DRIFT_GATE_TREE)}
+# T919 adds the CA guard and the two fetches, whose `$` is the pinned CA file (expanded by the job shell).
+APK_PERMITTED = {CA_PYTHON_JOB: (CA_PYTHON_APK,),
+                 DRIFT_GATE_JOB: (DRIFT_GATE_APK, DRIFT_GATE_CA_GUARD, *DRIFT_GATE_FETCHES, DRIFT_GATE_REMOVE, DRIFT_GATE_TREE)}
 APK_FIELDS = ("before_script", "script", "after_script")
 APK_TRIGGERS = ("apk", "$", "`", "eval")
 
@@ -1970,3 +1996,183 @@ class TestCaPythonJobPin(_CiMutations):
         problems = pinned_job_problems(DRIFT_GATE_JOB, self.job_with(
             DRIFT_GATE_JOB, lambda job: job.update(after_script=[DRIFT_GATE_APK])))
         self.assertTrue(any("exactly the keys" in problem for problem in problems), problems)
+
+
+NETWORK_GIT_SUBCOMMANDS = {"fetch", "pull", "push", "clone", "ls-remote", "remote", "submodule"}
+
+
+def network_git_lines(ci: dict) -> list[tuple[str, str]]:
+    """(job, line) for every line of the three tag jobs that runs git with a network subcommand. Only literal argv
+    words are read: a line that hides git behind a variable or `eval` is refused in the drift gate by APK_PERMITTED,
+    and the other two tag jobs are pinned line by line in PINNED_JOBS."""
+    found = []
+    for job in PINNED_JOBS:
+        for field in ("before_script", "script", "after_script"):
+            for line in ci[job].get(field, []):
+                words = unwrapped(line)
+                if "git" in words and NETWORK_GIT_SUBCOMMANDS & set(words[words.index("git") + 1:]):
+                    found.append((job, line))
+    return found
+
+
+class TestCiT919TagJobsUseThePinnedChain(_CiMutations):
+    """T919 (plan-206, SEC-T756-02): the network git calls of the three tag jobs trust only the runner's CA file
+    (CI_SERVER_TLS_CA_FILE), and the jobs fail closed without it. Inventory: release-docs-gate runs no git (its clone
+    credential and .git go first, test_nothing_in_the_docs_gate_starts_git); main-develop-drift-gate runs the two
+    fetches; release runs git only inside scripts/publish-release.py (tests/functional/test_publish_release_git_ca.py),
+    which gets the file as --git-ca-file. The runner's own clone happens before any job line and is not covered here.
+    No merge request pipeline runs these jobs: the first tag pipeline after this change is the runtime proof."""
+
+    GUARD = f"    - {DRIFT_GATE_CA_GUARD}\n"
+    MKDIR = f"    - {DRIFT_GATE_CA_MKDIR}\n"
+    FETCHES = [f"    - {line}\n" for line in DRIFT_GATE_FETCHES]
+    REMOVE = f"    - {DRIFT_GATE_REMOVE}\n"
+    RELEASE = f"    - {RELEASE_COMMAND}\n"
+
+    def test_the_pipeline_as_it_is_passes(self):
+        ci = yaml.safe_load(self.ci)
+        self.assertEqual(ci_pin_problems(self.ci), [])
+        self.assertEqual(ca_job_pairing_problems(ci), [])
+
+    def test_the_only_network_git_lines_are_the_two_pinned_fetches(self):
+        ci = yaml.safe_load(self.ci)
+        self.assertEqual(network_git_lines(ci), [(DRIFT_GATE_JOB, line) for line in DRIFT_GATE_FETCHES])
+        for line in DRIFT_GATE_FETCHES:
+            words = unwrapped(line)
+            self.assertEqual(words[:5], ["git", "-c", f"http.sslCAInfo=${{{CA_FILE_VARIABLE}:?}}", "-c",
+                                         f"http.sslCAPath={DRIFT_GATE_CA_PATH}"])
+            self.assertEqual(words[5], "fetch")
+        self.assertEqual(unwrapped(RELEASE_COMMAND)[-2:], ["--git-ca-file", f"${{{CA_FILE_VARIABLE}}}"])
+
+    def test_the_guard_and_the_empty_directory_come_before_every_fetch_and_the_removal(self):
+        script = yaml.safe_load(self.ci)[DRIFT_GATE_JOB]["script"]
+        self.assertEqual(script[:4], [DRIFT_GATE_CA_GUARD, DRIFT_GATE_CA_MKDIR, *DRIFT_GATE_FETCHES])
+        self.assertLess(script.index(DRIFT_GATE_FETCHES[-1]), script.index(DRIFT_GATE_REMOVE))
+        self.assertNotIn(CA_FILE_VARIABLE, " ".join(script[script.index(DRIFT_GATE_REMOVE):]))
+
+    def _sh(self, command: str, env: dict[str, str], cwd: Path) -> subprocess.CompletedProcess:
+        return subprocess.run(["sh", "-c", command], cwd=cwd, env={"PATH": "/usr/bin:/bin", **env},
+                              capture_output=True, text=True, timeout=60, check=False)
+
+    def test_the_guard_refuses_a_missing_pin_and_passes_a_regular_file_in_a_shell(self):
+        """Synthetic files, in `sh -c` without -e: the guard fails by itself (`exit 1`), whatever the runner's set -e."""
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp)
+            (d / "ca.pem").write_text("synthetic CA placeholder\n", encoding="utf-8")
+            (d / "empty.pem").write_bytes(b"")
+            (d / "a-dir").mkdir()
+            os.symlink(d / "missing.pem", d / "dangling.pem")
+            os.symlink(d / "a-dir", d / "dir-link.pem")
+            os.symlink(d / "ca.pem", d / "good-link.pem")
+            os.mkfifo(d / "fifo.pem")
+            refused = {"unset": None, "empty": "", "no such file": str(d / "missing.pem"),
+                       "dangling link": str(d / "dangling.pem"), "directory": str(d / "a-dir"),
+                       "link to a directory": str(d / "dir-link.pem"), "fifo": str(d / "fifo.pem"),
+                       "device": os.devnull, "empty file": str(d / "empty.pem")}
+            for case, value in refused.items():
+                with self.subTest(case):
+                    run = self._sh(DRIFT_GATE_CA_GUARD + "; echo after", {} if value is None else {CA_FILE_VARIABLE: value}, d)
+                    self.assertEqual(run.returncode, 1, case)
+                    self.assertEqual(run.stdout, "")
+                    self.assertIn("needs the runner CA pin (tls-ca-file)", run.stderr)
+                    self.assertNotIn(tmp, run.stdout + run.stderr)
+            for case in ("ca.pem", "good-link.pem"):
+                with self.subTest(case):
+                    run = self._sh(DRIFT_GATE_CA_GUARD + "; echo after", {CA_FILE_VARIABLE: str(d / case)}, d)
+                    self.assertEqual((run.returncode, run.stdout, run.stderr), (0, "after\n", ""))
+
+    def test_a_fetch_line_without_the_variable_stops_before_git_runs(self):
+        """A fake `git` first on PATH records each call: with the variable unset or empty, sh stops at ${...:?}."""
+        with tempfile.TemporaryDirectory() as tmp:
+            bin_dir, marker = Path(tmp) / "bin", Path(tmp) / "git-ran"
+            bin_dir.mkdir()
+            (bin_dir / "git").write_text(f'#!/bin/sh\necho "$@" >> {shlex.quote(str(marker))}\n', encoding="utf-8")
+            (bin_dir / "git").chmod(0o755)
+            for line in DRIFT_GATE_FETCHES:
+                command = line.removeprefix(f"{KEEP_JOB_TOKEN} ")
+                for case, env in (("unset", {}), ("empty", {CA_FILE_VARIABLE: ""})):
+                    with self.subTest(line=line, case=case):
+                        run = subprocess.run(["sh", "-c", command], cwd=tmp, capture_output=True, text=True, timeout=60,
+                                             env={"PATH": f"{bin_dir}:/usr/bin:/bin", **env}, check=False)
+                        self.assertNotEqual(run.returncode, 0)
+                        self.assertFalse(marker.exists())
+                with self.subTest(line=line, case="set"):  # control: with the variable git runs, with both options
+                    run = subprocess.run(["sh", "-c", command], cwd=tmp, capture_output=True, text=True, timeout=60,
+                                         env={"PATH": f"{bin_dir}:/usr/bin:/bin", CA_FILE_VARIABLE: "/x/ca.pem"},
+                                         check=False)
+                    self.assertEqual(run.returncode, 0, run.stderr)
+                    self.assertTrue(marker.read_text(encoding="utf-8").startswith(
+                        f"-c http.sslCAInfo=/x/ca.pem -c http.sslCAPath={DRIFT_GATE_CA_PATH} fetch "))
+                    marker.unlink()
+
+    def test_mutation_a_fetch_without_either_option_is_refused(self):
+        file_option = f'-c http.sslCAInfo="${{{CA_FILE_VARIABLE}:?}}" '
+        path_option = f"-c http.sslCAPath={DRIFT_GATE_CA_PATH} "
+        for old in self.FETCHES:
+            for name, new in (("no CA file", old.replace(file_option, "")),
+                              ("no CA path", old.replace(path_option, "")),
+                              ("neither", old.replace(file_option + path_option, "")),
+                              ("the image's store", old.replace(f'"${{{CA_FILE_VARIABLE}:?}}"', "/etc/ssl/cert.pem")),
+                              ("the compiled-in path", old.replace(DRIFT_GATE_CA_PATH + " ", "/etc/ssl/certs ")),
+                              ("no fail-closed expansion", old.replace(":?}", "}")),
+                              ("verification off", old.replace(path_option, path_option + "-c http.sslVerify=false "))):
+                with self.subTest(line=old, form=name):
+                    self.assertNotEqual(new, old)
+                    bad = self._mutated_job(old, new, DRIFT_GATE_JOB)
+                    self._assert_ci_refused(bad, "does not run the gate")
+                    if apk_trigger(new):  # a line that still holds `$` is also off the exact-line allowlist
+                        self.assertTrue(apk_allowlist_problems(DRIFT_GATE_JOB, yaml.safe_load(bad)[DRIFT_GATE_JOB]))
+
+    def test_mutation_the_guard_dropped_softened_or_moved_is_refused(self):
+        for name, new in (("dropped", ""), ("only a comment", f"    # {DRIFT_GATE_CA_GUARD}\n"),
+                          ("exit 0", self.GUARD.replace("exit 1", "exit 0")),
+                          ("softened", self.GUARD.replace("\n", " || true\n")),
+                          ("no regular-file test", self.GUARD.replace('test -f "${CI_SERVER_TLS_CA_FILE:-}" && ', "")),
+                          ("no size test", self.GUARD.replace(' && test -s "${CI_SERVER_TLS_CA_FILE:-}"', ""))):
+            with self.subTest(name):
+                bad = self._mutated_job(self.GUARD, new, DRIFT_GATE_JOB)
+                self._assert_ci_refused(bad, "does not run the gate")
+        for name, anchor in (("after the first fetch", self.FETCHES[0]), ("after the last fetch", self.FETCHES[1]),
+                             ("after the removal", self.REMOVE)):
+            with self.subTest(name):
+                moved = self._in_job(self.GUARD, "", DRIFT_GATE_JOB)
+                self.assertEqual(moved.count(anchor), 1)
+                self._assert_ci_refused(moved.replace(anchor, anchor + self.GUARD), "does not run the gate")
+        with self.subTest("into before_script"):
+            apk = f"    - {DRIFT_GATE_APK}\n"
+            moved = self._in_job(self.GUARD, "", DRIFT_GATE_JOB)
+            self._assert_ci_refused(moved.replace(apk, apk + self.GUARD), "exactly this before_script")
+        with self.subTest("into after_script"):
+            bad = self._in_job(self.GUARD, "", DRIFT_GATE_JOB).replace(
+                "  rules:\n    - if: '$CI_COMMIT_TAG", f"  after_script:\n{self.GUARD}  rules:\n    - if: '$CI_COMMIT_TAG", 1)
+            self._assert_ci_refused(bad, "exactly the keys")
+
+    def test_mutation_the_empty_directory_dropped_or_moved_is_refused(self):
+        for name, bad in (("dropped", self._mutated_job(self.MKDIR, "", DRIFT_GATE_JOB)),
+                          ("another path", self._mutated_job(self.MKDIR, self.MKDIR.replace("ca-path-empty", "x"),
+                                                             DRIFT_GATE_JOB)),
+                          ("mkdir -p, which accepts a directory that is already there",
+                           self._mutated_job(self.MKDIR, self.MKDIR.replace("mkdir ", "mkdir -p "), DRIFT_GATE_JOB)),
+                          ("after the fetches", self._in_job(self.MKDIR, "", DRIFT_GATE_JOB).replace(
+                              self.FETCHES[1], self.FETCHES[1] + self.MKDIR))):
+            with self.subTest(name):
+                self._assert_ci_refused(bad, "does not run the gate")
+
+    def test_mutation_the_release_command_without_the_pin_is_refused(self):
+        option = f' --git-ca-file "${{{CA_FILE_VARIABLE}}}"'
+        for name, new in (("dropped", self.RELEASE.replace(option, "")),
+                          ("the image's store", self.RELEASE.replace(f'"${{{CA_FILE_VARIABLE}}}"', "/etc/ssl/cert.pem")),
+                          ("another variable", self.RELEASE.replace(CA_FILE_VARIABLE, "SSL_CERT_FILE"))):
+            with self.subTest(name):
+                self.assertNotEqual(new, self.RELEASE)
+                self._assert_ci_refused(self._mutated_job(self.RELEASE, new, RELEASE_JOB), "does not run the gate")
+
+    def test_mutation_another_network_git_line_is_refused(self):
+        for job, line in ((DRIFT_GATE_JOB, f"{RUN_ALLOWLISTED} -- git ls-remote origin"),
+                          (DRIFT_GATE_JOB, f"{KEEP_JOB_TOKEN} git fetch origin main"),
+                          (RELEASE_JOB, "git fetch --tags")):
+            with self.subTest(job=job, line=line):
+                ci = copy.deepcopy(yaml.safe_load(self.ci))
+                ci[job]["script"] = [line, *ci[job]["script"]]
+                self.assertIn((job, line), network_git_lines(ci))
+                self.assertTrue(pinned_job_problems(job, ci[job]))
