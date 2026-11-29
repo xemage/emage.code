@@ -43,7 +43,7 @@ APPROVED_NPX_PINS = {
     "playwright": "@playwright/mcp@0.0.83",
     "memory": "@modelcontextprotocol/server-memory@1.0.0",
     "sequential-thinking": "@modelcontextprotocol/server-sequential-thinking@1.0.0",
-    "brave": "@brave/brave-search-mcp-server@2.1.5",
+    "brave": "@brave/brave-search-mcp-server@2.2.0",
     "filesystem": "@modelcontextprotocol/server-filesystem@2.4.0",
     "supabase": "@supabase/mcp-server-supabase@0.13.0",
     "toolradar": "toolradar-mcp@2.1.0",
@@ -126,22 +126,29 @@ class McpPackagePinTests(unittest.TestCase):
             self.assertNotIn(needle, text, needle)
 
     # docs/artifacts/brave-audit-acceptance-v3.md (T712, SEC-T702-07): the shipped launch must be exactly
-    # `npx -y <pin> --transport stdio`. In 2.1.4 BRAVE_MCP_TRANSPORT (environment or a `.env` of the launch
+    # `npx -y <pin> --transport stdio` (since T925: then `--disabled-tools brave_answers`). In 2.1.4 BRAVE_MCP_TRANSPORT (environment or a `.env` of the launch
     # directory, loaded by dotenv) is only the default of `--transport <stdio|http>` (dist/config.js), so the
     # explicit flag keeps the HTTP transport off; GHSA-46jr-4wx8-v453, GHSA-f897-62hf-6gxq and the HTTP path of
-    # GHSA-mrhx-c7xc-m3w5 apply to 2.1.4 as soon as it runs. T851: dist/config.js of the pinned 2.1.5 is unchanged
-    # apart from the version, and the HTTP transport still has no authentication on /mcp, so the flag stays.
-    # No other flag and no BRAVE_MCP_* variable may be shipped.
-    BRAVE_ARGS = ["-y", "@brave/brave-search-mcp-server@2.1.5", "--transport", "stdio"]
+    # GHSA-mrhx-c7xc-m3w5 apply to 2.1.4 as soon as it runs. T851: dist/config.js of 2.1.5 is unchanged apart from
+    # the version, and the HTTP transport still has no authentication on /mcp, so the flag stays. T924: dist/config.js
+    # and dist/index.js of the pinned 2.2.0 are byte-identical to those of 2.1.5, so the flag still wins and stays.
+    # SEC-T925-02 (T925; the user's choice of 2026-11-29, "Turn it off (Recommended)"): `--disabled-tools brave_answers`
+    # turns off the Answers tool of 2.2.0. It comes last, so the variadic option takes exactly that one name; its
+    # command-line value replaces the BRAVE_MCP_DISABLED_TOOLS default (commander 14.0.3), and Brave refuses to start
+    # with it plus a non-empty --enabled-tools or BRAVE_MCP_ENABLED_TOOLS (dist/config.js).
+    # No other flag, no second tool name and no BRAVE_MCP_* variable may be shipped.
+    BRAVE_ARGS = ["-y", "@brave/brave-search-mcp-server@2.2.0", "--transport", "stdio", "--disabled-tools", "brave_answers"]
+    BRAVE_FLAGS = ["--transport", "--disabled-tools"]
 
     @staticmethod
     def _brave_launch_ok(entry):
         args, env = entry.get("args", []), entry.get("env", {})
         flags = [a for a in args if a.startswith("-") and a != "-y"]
         return (entry.get("command") == "npx"
-                and args == ["-y", APPROVED_NPX_PINS["brave"], "--transport", "stdio"]
-                and flags == ["--transport"]
-                and not any(a.startswith(("--host", "--port")) for a in args)
+                and args == ["-y", APPROVED_NPX_PINS["brave"], "--transport", "stdio", "--disabled-tools", "brave_answers"]
+                and flags == ["--transport", "--disabled-tools"]
+                and args[-2:] == ["--disabled-tools", "brave_answers"]
+                and not any(a.startswith(("--host", "--port", "--enabled-tools")) for a in args)
                 and sorted(env) == ["BRAVE_API_KEY"]
                 and not [k for k in env if k.startswith("BRAVE_MCP_")])
 
@@ -153,11 +160,16 @@ class McpPackagePinTests(unittest.TestCase):
         self.assertEqual(brave["args"].count("--transport"), 1)
         self.assertEqual(brave["args"][brave["args"].index("--transport") + 1], "stdio")
         flags = [a for a in brave["args"] if a.startswith("-") and a != "-y"]
-        self.assertEqual(flags, ["--transport"])
+        self.assertEqual(flags, self.BRAVE_FLAGS)
+        # SEC-T925-02: the variadic --disabled-tools is last and takes exactly brave_answers
+        self.assertEqual(brave["args"].count("--disabled-tools"), 1)
+        self.assertEqual(brave["args"][-2:], ["--disabled-tools", "brave_answers"])
+        self.assertLess(brave["args"].index("--transport"), brave["args"].index("--disabled-tools"))
         for forbidden in ("--host", "--port", "--stateless", "--allowed-origins", "--allowed-hosts",
-                          "http", "--transport=http", "--transport=stdio"):
+                          "http", "--transport=http", "--transport=stdio", "--enabled-tools",
+                          "--disabled-tools=brave_answers"):
             self.assertNotIn(forbidden, brave["args"])
-        self.assertFalse([a for a in brave["args"] if a.startswith(("--host", "--port"))])
+        self.assertFalse([a for a in brave["args"] if a.startswith(("--host", "--port", "--enabled-tools"))])
         self.assertEqual(sorted(brave.get("env", {})), ["BRAVE_API_KEY"])
         self.assertFalse([k for k in brave.get("env", {}) if k.startswith("BRAVE_MCP_")])
         self.assertTrue(brave["env"]["BRAVE_API_KEY"]["secret"])
@@ -177,6 +189,19 @@ class McpPackagePinTests(unittest.TestCase):
             lambda e: e.setdefault("env", {}).__setitem__("BRAVE_MCP_HOST", "0.0.0.0"),
             lambda e: e["args"].extend(["--port", "8080"]),
             lambda e: e["args"].extend(["--host=0.0.0.0"]),
+            # SEC-T925-02: the Answers tool must stay off, with exactly the one flag and the one name, last
+            lambda e: e.__setitem__("args", ["-y", APPROVED_NPX_PINS["brave"], "--transport", "stdio"]),
+            lambda e: e["args"].__setitem__(-1, "brave_summarizer"),
+            lambda e: e["args"].append("brave_summarizer"),
+            lambda e: e["args"].extend(["--disabled-tools", "brave_summarizer"]),
+            lambda e: e["args"].extend(["--enabled-tools", "brave_web_search"]),
+            lambda e: e["args"].insert(2, "--enabled-tools=brave_web_search"),
+            lambda e: e.__setitem__("args", ["-y", APPROVED_NPX_PINS["brave"], "--disabled-tools", "brave_answers",
+                                             "--transport", "stdio"]),
+            lambda e: e.__setitem__("args", ["-y", APPROVED_NPX_PINS["brave"], "--transport", "stdio",
+                                             "--disabled-tools=brave_answers"]),
+            lambda e: e.setdefault("env", {}).__setitem__("BRAVE_MCP_ENABLED_TOOLS", "brave_answers"),
+            lambda e: e.setdefault("env", {}).__setitem__("BRAVE_MCP_DISABLED_TOOLS", "brave_summarizer"),
         )
         for i, mutate in enumerate(mutations):
             entry = base()

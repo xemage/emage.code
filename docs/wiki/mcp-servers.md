@@ -22,7 +22,7 @@ All servers are declared once in [`implementation/knowledge/mcp/servers.yaml`](h
 | `playwright` | Browser automation, E2E testing | Named tools only: QA, Frontend, Demo Agent, PoC QA |
 | `memory` | Persistent knowledge graph | Orchestrator, PoC Orchestrator (team memory) |
 | `sequential-thinking` | Complex problem decomposition | Solution Architect, Orchestrator, PoC Orchestrator |
-| `brave` | Technology discovery (web search) | No agent lists its tools (Technology Scout and Feasibility hold no token); available to the session |
+| `brave` | Technology discovery (web search). Launched with `--transport stdio --disabled-tools brave_answers`: the Answers tool of 2.2.0 is off (SEC-T925-02, the user's choice of 2026-11-29); a non-empty `BRAVE_MCP_ENABLED_TOOLS` in your environment makes the server refuse to start (see `docs/wiki/mcp-pin-bump-checklist.md`) | No agent lists its tools (Technology Scout and Feasibility hold no token); available to the session |
 | `context7` | Framework / API documentation lookup | No agent lists its tools (Technology Scout and Integration hold no token); available to the session |
 | `hindsight` | Remote MCP endpoint; its URL is read from `HINDSIGHT_MCP_URL` | No agent lists its tools; available to the session |
 
