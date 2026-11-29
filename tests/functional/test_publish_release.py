@@ -8,6 +8,7 @@ import importlib.util
 import io
 import os
 import re
+import shutil
 import sys
 import tempfile
 import threading
@@ -21,12 +22,24 @@ from tests.functional.test_ci_hash_pins import ci_images, image_pin_problems
 
 
 def synthetic_ca_file(test: unittest.TestCase) -> str:
-    """T919: a regular, non-empty file for --git-ca-file. git is faked wherever it is used, so nothing reads it."""
+    """T919, T921: a regular, non-empty file for --git-ca-file that TLS can load (main() builds the API opener from it).
+
+    A copy of the vendored public gitlab.com chain (tests/fixtures/ca-chains/control); git and the API are faked or
+    served on 127.0.0.1 wherever it is used, so no connection is ever verified against it.
+    """
     tmp = tempfile.TemporaryDirectory()
     test.addCleanup(tmp.cleanup)
     path = Path(tmp.name) / "ca.pem"
-    path.write_text("synthetic CA placeholder, not a certificate\n", encoding="utf-8")
+    shutil.copyfile(repo_root() / "tests" / "fixtures" / "ca-chains" / "control" / "gitlab.com.chain", path)
     return str(path)
+
+
+def pinned_opener(test: unittest.TestCase, module) -> mock._patch:
+    """T921: patch ``module.OPENER`` with the production opener (build_api_opener) built from a loadable CA file."""
+    patcher = mock.patch.object(module, "OPENER", module.build_api_opener(synthetic_ca_file(test)))
+    patcher.start()
+    test.addCleanup(patcher.stop)
+    return patcher
 
 
 def _load_publish_release_module():
@@ -775,6 +788,9 @@ class TestRequestHardening(unittest.TestCase):
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
         return f"http://127.0.0.1:{server.server_address[1]}"
+
+    def setUp(self):
+        pinned_opener(self, self.pr)  # T921: main() installs this opener; the module default refuses every call
 
     def test_a_redirect_is_refused_and_the_token_is_not_resent(self):
         target = type("Target", (_RecordingHandler,), {"seen": [], "redirect_to": None})

@@ -292,8 +292,8 @@ Two rules for the tag itself (TL-T761-12, TL-T819-03):
   `docs/wiki/mcp-pin-bump-checklist.md` § 3 ("Release-gate runner at every bump of the tag jobs'
   image"); do not repeat it here, and an agent does not change the runner.
 
-**Runner prerequisite: the CA pin (T919, SEC-T756-02).** The tag jobs' own `git fetch` calls send the
-job token over TLS, so they trust only the CA file the release-gate runner provides as
+**Runner prerequisite: the CA pin (T919, SEC-T756-02).** The tag jobs' own `git fetch` calls, and the
+`release` job's Releases API calls (T921, SEC-T920-01), send the job token over TLS, so they trust only the CA file the release-gate runner provides as
 `CI_SERVER_TLS_CA_FILE`. With `tls-ca-file` set in that runner's `[[runners]]` section of `config.toml`,
 that file is the user's pin. Without it, the runner still provides a file, holding the chain of its own
 connection to GitLab (`docs/artifacts/ca-check-t765-v1.md`; runner source read at v19.5.2, unverified at
@@ -302,7 +302,10 @@ passes it to each as `http.sslCAInfo`, with `http.sslCAPath` set to an empty dir
 (libcurl in the image is built with `/etc/ssl/certs` as its default CA path and would otherwise load the
 image's whole store beside the file); `release` passes it to `scripts/publish-release.py` as
 `--git-ca-file`, which refuses an empty value or anything but a regular, non-empty file before any git
-call. **A tag pipeline on a runner that provides no CA file fails closed**: the drift gate stops at its
+or API call. Despite its name the argument pins both: the script builds its Releases API opener from that
+file alone (an `ssl.SSLContext` that loads no default store and ignores `SSL_CERT_FILE`/`SSL_CERT_DIR`,
+with hostname checking, `CERT_REQUIRED` and `VERIFY_X509_PARTIAL_CHAIN`, because the runner's file ends in
+a cross-signed root; redirects stay refused) before its first git call. **A tag pipeline on a runner that provides no CA file fails closed**: the drift gate stops at its
 guard and `release` at the argument check, and nothing is published. The guard proves that the file
 exists, not that `tls-ca-file` is set, so the user's check that `tls-ca-file` is set in the runner's
 `config.toml` stays required. The fix is on the runner (set
@@ -337,7 +340,7 @@ First-tag rehearsal checklist (the user runs it on the first real tag pipeline):
       fetch, and both scripts after it passed (local git needs nothing in that directory).
 - [ ] T919 (SEC-T756-02): `main-develop-drift-gate` passed its CA guard (`test -f ... || { ...; exit 1; }`)
       and `mkdir /tmp/ca-path-empty`, and both fetches, which carry `-c http.sslCAInfo=... -c
-      http.sslCAPath=/tmp/ca-path-empty`, worked; the `release` job's fetch worked with `--git-ca-file`.
+      http.sslCAPath=/tmp/ca-path-empty`, worked; the `release` job's fetch and its Releases API calls (T921) worked with `--git-ca-file`.
       This is the runtime proof that the runner's CA file alone verifies the GitLab host; it does not
       show that the file came from `tls-ca-file` (without it the runner provides the chain of its own
       connection). If the guard or the argument check failed, the runner provided no CA file: fix the
