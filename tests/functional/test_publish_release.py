@@ -20,6 +20,15 @@ from tests._helpers.repo import repo_root
 from tests.functional.test_ci_hash_pins import ci_images, image_pin_problems
 
 
+def synthetic_ca_file(test: unittest.TestCase) -> str:
+    """T919: a regular, non-empty file for --git-ca-file. git is faked wherever it is used, so nothing reads it."""
+    tmp = tempfile.TemporaryDirectory()
+    test.addCleanup(tmp.cleanup)
+    path = Path(tmp.name) / "ca.pem"
+    path.write_text("synthetic CA placeholder, not a certificate\n", encoding="utf-8")
+    return str(path)
+
+
 def _load_publish_release_module():
     module_path = repo_root() / "scripts" / "publish-release.py"
     spec = importlib.util.spec_from_file_location("publish_release", module_path)
@@ -701,7 +710,8 @@ class TestTokenFromEnvironment(unittest.TestCase):
                 args[0], "feat: x")
 
         argv = ["publish-release.py", "--tag", "v1.2.3", "--api-v4-url", "https://gitlab.invalid/api/v4",
-                "--expected-host", "gitlab.invalid", "--project-id", "1", *token_args]
+                "--expected-host", "gitlab.invalid", "--project-id", "1", *token_args,
+                "--git-ca-file", synthetic_ca_file(self)]
         with mock.patch.object(self.pr, "ROOT", root), mock.patch.object(self.pr, "run_git", fake_git), \
                 mock.patch.object(self.pr, "gitlab_request", fake_request), mock.patch.object(sys, "argv", argv), \
                 mock.patch.dict(os.environ, environ), mock.patch("sys.stdout") as out:
@@ -933,7 +943,8 @@ class TestReleaseBriefAndTagGuards(unittest.TestCase):
         names = set(self.pr.WITHHELD_ENV_NAMES)
         self.addCleanup(lambda: (self.pr.WITHHELD_ENV_NAMES.clear(), self.pr.WITHHELD_ENV_NAMES.update(names)))
         argv = ["publish-release.py", "--tag", "v1.2.3", "--api-v4-url", "https://gitlab.invalid/api/v4",
-                "--expected-host", "gitlab.invalid", "--project-id", "1", "--token-env", "T675_ODD_NAME"]
+                "--expected-host", "gitlab.invalid", "--project-id", "1", "--token-env", "T675_ODD_NAME",
+                "--git-ca-file", synthetic_ca_file(self)]
         with mock.patch.object(sys, "argv", argv), mock.patch.dict(os.environ, {"T675_ODD_NAME": "x"}), \
                 mock.patch.object(self.pr, "run_git", side_effect=RuntimeError("stop")):
             with self.assertRaisesRegex(RuntimeError, "stop"):

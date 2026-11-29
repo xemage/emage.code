@@ -331,8 +331,20 @@ main-develop-drift-gate:
     - python3 -I scripts/run-allowlisted.py -- sh scripts/check-ca-chains.sh --cafile /etc/ssl/cert.pem tests/fixtures/ca-chains
     - python3 -I scripts/run-allowlisted.py -- sh scripts/check-ca-chains.sh --capath /etc/ssl/certs tests/fixtures/ca-chains
   script:
-    - python3 -I scripts/run-allowlisted.py --keep CI_JOB_TOKEN -- git fetch origin main develop --depth=1
-    - python3 -I scripts/run-allowlisted.py --keep CI_JOB_TOKEN -- git fetch --force origin 'refs/tags/*:refs/tags/*'
+    # T919 (SEC-T756-02, plan-206): the fetches send the token over TLS, so they trust only the runner's CA file,
+    # CI_SERVER_TLS_CA_FILE: the user's pin when config.toml sets tls-ca-file; without it the runner provides the chain
+    # of its own connection (T765, source read at v19.5.2, unverified at 19.5.3), so the guard proves the file, not
+    # tls-ca-file, and the user's check of config.toml stays required (CONTRIBUTING.md). The job
+    # shell expands it (run-allowlisted.py passes no such variable, and its allowlist is not widened). The guard fails
+    # the job closed first when the variable is unset or empty or does not name a regular, non-empty file, and each fetch
+    # also stops at ${...:?} before git runs. http.sslCAPath names an empty directory: libcurl in this image is built
+    # --with-ca-path=/etc/ssl/certs and loads that default whenever CURLOPT_CAPATH is unset, so sslCAInfo alone would
+    # still trust the image's store (curl 8.23.0 lib/vtls/vtls_config.c and lib/vtls/openssl.c; git http.c v2.54). The
+    # file lives in ${CI_PROJECT_DIR}.tmp, so the guard and the fetches stay before the removal below.
+    - test -f "${CI_SERVER_TLS_CA_FILE:-}" && test -s "${CI_SERVER_TLS_CA_FILE:-}" || { echo "main-develop-drift-gate needs the runner CA pin (tls-ca-file), see CONTRIBUTING.md" >&2; exit 1; }
+    - python3 -I scripts/run-allowlisted.py -- mkdir /tmp/ca-path-empty
+    - python3 -I scripts/run-allowlisted.py --keep CI_JOB_TOKEN -- git -c http.sslCAInfo="${CI_SERVER_TLS_CA_FILE:?}" -c http.sslCAPath=/tmp/ca-path-empty fetch origin main develop --depth=1
+    - python3 -I scripts/run-allowlisted.py --keep CI_JOB_TOKEN -- git -c http.sslCAInfo="${CI_SERVER_TLS_CA_FILE:?}" -c http.sslCAPath=/tmp/ca-path-empty fetch --force origin 'refs/tags/*:refs/tags/*'
     # T884 (SEC-T751-01): the last line that needs the clone credential is done, so its file goes (see release-docs-gate);
     # the scripts below read only the local repository, and git ignores an include whose file is missing.
     - rm -rf "${CI_PROJECT_DIR}.tmp"
@@ -362,7 +374,10 @@ release:
     # chain and by key ran in main-develop-drift-gate, same image, same apk add of git; this job needs that gate.
     - python3 -I scripts/run-allowlisted.py -- sh scripts/check-ca-chains.sh --ca-release
     # T887 (SEC-T885-03): -I, so a committed scripts/json.py or similar cannot shadow a module in the job holding the token.
-    - python3 -I scripts/publish-release.py --tag "${CI_COMMIT_TAG}" --api-v4-url "${CI_API_V4_URL}" --expected-host "${CI_SERVER_HOST}" --project-id "${CI_PROJECT_ID}" --token-env CI_JOB_TOKEN --token-header JOB-TOKEN
+    # T919 (SEC-T756-02): its fetches trust only the runner's CA file (see main-develop-drift-gate for what that file is
+    # without tls-ca-file). The script refuses, before any git call, a
+    # --git-ca-file that is empty or not a regular, non-empty file (an unset CI_SERVER_TLS_CA_FILE expands to "").
+    - python3 -I scripts/publish-release.py --tag "${CI_COMMIT_TAG}" --api-v4-url "${CI_API_V4_URL}" --expected-host "${CI_SERVER_HOST}" --project-id "${CI_PROJECT_ID}" --token-env CI_JOB_TOKEN --token-header JOB-TOKEN --git-ca-file "${CI_SERVER_TLS_CA_FILE}"
   artifacts:
     paths:
       - CHANGELOG.md
