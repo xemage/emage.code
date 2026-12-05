@@ -260,7 +260,12 @@ wiki-sync:
         echo "WIKI_TOKEN is not set — skipping wiki sync."
         exit 0
       fi
-    - python3 scripts/sync-wiki.py
+    # T927 (TD-T923-02): the wiki API calls trust only the runner's CA file. The script refuses, before the first call, a
+    # --ca-file that is empty or not a regular, non-empty file (an unset CI_SERVER_TLS_CA_FILE expands to ""), and
+    # OPENSSL_CONF/OPENSSL_CONF_INCLUDE; the job then fails visibly (allow_failure keeps the pipeline green). -I as in
+    # the release job (T887): a committed scripts/json.py or similar cannot shadow a module in a job holding a token.
+    # SEC-T928-01: CI_API_V4_URL and CI_PROJECT_ID are validated (https, /api/v4, digits) and the host pinned.
+    - python3 -I scripts/sync-wiki.py --ca-file "${CI_SERVER_TLS_CA_FILE}" --expected-host "${CI_SERVER_HOST}"
   rules:
     - if: '$CI_COMMIT_BRANCH == "develop"'
       changes:
@@ -374,9 +379,10 @@ release:
     # chain and by key ran in main-develop-drift-gate, same image, same apk add of git; this job needs that gate.
     - python3 -I scripts/run-allowlisted.py -- sh scripts/check-ca-chains.sh --ca-release
     # T887 (SEC-T885-03): -I, so a committed scripts/json.py or similar cannot shadow a module in the job holding the token.
-    # T919 (SEC-T756-02): its fetches trust only the runner's CA file (see main-develop-drift-gate for what that file is
-    # without tls-ca-file). The script refuses, before any git call, a
-    # --git-ca-file that is empty or not a regular, non-empty file (an unset CI_SERVER_TLS_CA_FILE expands to "").
+    # T919, T921 (SEC-T756-02, SEC-T920-01): its git fetches AND its GitLab API calls trust only the runner's CA file
+    # (see main-develop-drift-gate for what that file is without tls-ca-file). The script refuses, before any git or API
+    # call, a --git-ca-file that is empty or not a regular, non-empty file (an unset CI_SERVER_TLS_CA_FILE expands to
+    # ""), and OPENSSL_CONF/OPENSSL_CONF_INCLUDE (T927, SEC-T922-01).
     - python3 -I scripts/publish-release.py --tag "${CI_COMMIT_TAG}" --api-v4-url "${CI_API_V4_URL}" --expected-host "${CI_SERVER_HOST}" --project-id "${CI_PROJECT_ID}" --token-env CI_JOB_TOKEN --token-header JOB-TOKEN --git-ca-file "${CI_SERVER_TLS_CA_FILE}"
   artifacts:
     paths:

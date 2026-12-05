@@ -29,6 +29,7 @@ import urllib.request
 from pathlib import Path
 from unittest import mock
 
+from tests._helpers.loopback import bypass_proxies_for_loopback
 from tests._helpers.repo import repo_root
 from tests.functional.test_publish_release import pinned_opener, synthetic_ca_file
 
@@ -100,6 +101,7 @@ class TestEveryRedirectStatusIsRefused(unittest.TestCase):
 
     def setUp(self):
         pinned_opener(self, PR)  # T921: main() installs this opener; the module default refuses every call
+        bypass_proxies_for_loopback(self)  # SEC-T922-02: the 127.0.0.1 servers never go through a proxy
 
     def serve(self, handler):
         server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)

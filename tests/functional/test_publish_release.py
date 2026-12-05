@@ -17,6 +17,7 @@ import urllib.request
 from pathlib import Path
 from unittest import mock
 
+from tests._helpers.loopback import bypass_proxies_for_loopback
 from tests._helpers.repo import repo_root
 from tests.functional.test_ci_hash_pins import ci_images, image_pin_problems
 
@@ -791,6 +792,7 @@ class TestRequestHardening(unittest.TestCase):
 
     def setUp(self):
         pinned_opener(self, self.pr)  # T921: main() installs this opener; the module default refuses every call
+        bypass_proxies_for_loopback(self)  # SEC-T922-02: the 127.0.0.1 servers never go through a proxy
 
     def test_a_redirect_is_refused_and_the_token_is_not_resent(self):
         target = type("Target", (_RecordingHandler,), {"seen": [], "redirect_to": None})

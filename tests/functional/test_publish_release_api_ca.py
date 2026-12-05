@@ -27,6 +27,7 @@ import urllib.request
 from pathlib import Path
 from unittest import mock
 
+from tests._helpers.loopback import bypass_proxies_for_loopback
 from tests._helpers.repo import repo_root
 from tests.functional.test_publish_release import synthetic_ca_file
 
@@ -138,6 +139,9 @@ class _WithPki(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         cls._tmp.cleanup()
+
+    def setUp(self):
+        bypass_proxies_for_loopback(self)  # SEC-T922-02: the 127.0.0.1 servers never go through a proxy
 
     def serve(self, leaf: str = "leaf", redirect_to: str | None = None) -> tuple[type, str]:
         handler = type("Handler", (_Handler,), {"seen": [], "redirect_to": redirect_to})

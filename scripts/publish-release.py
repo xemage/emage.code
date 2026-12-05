@@ -25,7 +25,9 @@ place of libcurl's compiled-in one; without a valid file nothing is fetched (T91
 The GitLab API calls trust that same file and nothing else (T921, SEC-T920-01):
 despite its name, ``--git-ca-file`` pins git AND the API. ``main()`` validates it
 once, builds the API opener from it, and only then makes the first git call; no
-API call can use Python's default trust store (``build_api_opener``).
+API call can use Python's default trust store (``build_api_opener``). Before it
+builds the opener it refuses ``OPENSSL_CONF`` and ``OPENSSL_CONF_INCLUDE``, which
+could set a verify store beside the file (T927, SEC-T922-01).
 """
 
 from __future__ import annotations
@@ -688,6 +690,18 @@ class _RefuseRedirects(urllib.request.HTTPRedirectHandler):
         return None  # the caller then sees the 3xx as an HTTPError
 
 
+OPENSSL_CONFIG_ENV = ("OPENSSL_CONF", "OPENSSL_CONF_INCLUDE")
+
+
+def refuse_openssl_config_env(environ: dict[str, str] | None = None) -> None:
+    """T927 (SEC-T922-01): an OpenSSL configuration file could set a verify store beside the pinned file (its
+    ``system_default`` section). Refused when set at all, even empty; the message names the variable, never its value."""
+    environ = os.environ if environ is None else environ
+    present = [name for name in OPENSSL_CONFIG_ENV if name in environ]
+    if present:
+        raise ReleasePublishError(f"refusing the API TLS context: {', '.join(present)} is set")
+
+
 class _UnconfiguredOpener:
     """T921 (SEC-T920-01): the API opener until main() builds it from the validated CA file. Any ``open`` fails
     closed, so no API call can fall back to a default-context opener (the image's bundle, SSL_CERT_FILE/SSL_CERT_DIR)."""
@@ -872,6 +886,7 @@ def main() -> int:
     if token and not args.token_env:
         WITHHELD_ENV_VALUES.add(token)  # the deprecated --token: no variable name to withhold, so withhold the value
     ca_file = resolve_git_ca_file(args.git_ca_file)  # T919: refused before any git or API call without the pin
+    refuse_openssl_config_env()  # T927 (SEC-T922-01): before the opener is built and before any git or API call
     OPENER = build_api_opener(ca_file)  # T921: before the first git call, so a file TLS cannot load fails first
     fetch_release_refs(ca_file)
 

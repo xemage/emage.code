@@ -305,7 +305,9 @@ image's whole store beside the file); `release` passes it to `scripts/publish-re
 or API call. Despite its name the argument pins both: the script builds its Releases API opener from that
 file alone (an `ssl.SSLContext` that loads no default store and ignores `SSL_CERT_FILE`/`SSL_CERT_DIR`,
 with hostname checking, `CERT_REQUIRED` and `VERIFY_X509_PARTIAL_CHAIN`, because the runner's file ends in
-a cross-signed root; redirects stay refused) before its first git call. **A tag pipeline on a runner that provides no CA file fails closed**: the drift gate stops at its
+a cross-signed root; redirects stay refused) before its first git call. It also refuses `OPENSSL_CONF`
+and `OPENSSL_CONF_INCLUDE` when either is set (even empty), naming the variable and never its value: an
+OpenSSL configuration could set a verify store beside the file (T927, SEC-T922-01). **A tag pipeline on a runner that provides no CA file fails closed**: the drift gate stops at its
 guard and `release` at the argument check, and nothing is published. The guard proves that the file
 exists, not that `tls-ca-file` is set, so the user's check that `tls-ca-file` is set in the runner's
 `config.toml` stays required. The fix is on the runner (set
@@ -314,6 +316,25 @@ widen `scripts/run-allowlisted.py`'s allowlist to pass `GIT_SSL_*` or `CI_SERVER
 No CI/CD variable named `CI_SERVER_TLS_CA_FILE` may exist at project, group or instance level: it would
 replace the runner's file, and no test reads those settings. The runner's own clone, before the first
 job line, is not covered by this.
+
+**`wiki-sync` trusts the same kind of file (T927, TD-T923-02).** The `wiki-sync` job sends `WIKI_TOKEN`
+in `PRIVATE-TOKEN`, so it runs `python3 -I scripts/sync-wiki.py --ca-file "${CI_SERVER_TLS_CA_FILE}" --expected-host "${CI_SERVER_HOST}"`.
+The script makes the same checks as `publish-release.py` (a regular, non-empty file given by an absolute
+path; `OPENSSL_CONF` and `OPENSSL_CONF_INCLUDE` refused; `CI_API_V4_URL` and `CI_PROJECT_ID` checked by
+`validate_api_target`, with the host pinned to `CI_SERVER_HOST`, SEC-T928-01) before its first API call, and
+builds its opener from that file alone, with redirects and plain `http://` refused; without the option it reads `CI_SERVER_TLS_CA_FILE` itself.
+The code is duplicated, not shared, because `publish-release.py` runs under `python3 -I` and imports
+nothing from `scripts/`; `tests/functional/test_sync_wiki_ca.py` keeps the two equivalent. `wiki-sync`
+has no `tags:`, so it runs on the `docker` runner, not on the release-gate runner, and whether that
+runner provides `CI_SERVER_TLS_CA_FILE` is not proven by a test. A missing file fails the job visibly
+(`allow_failure: true` keeps the pipeline green); it never falls back to the image's store. The fix is
+then on that runner, by the user, not in the pipeline.
+
+- [ ] Runtime proof (T927, the first `wiki-sync` run on `develop` after the merge): the job passed and
+      the log shows the pages `[updated]` or `[created]`. That proves that the `docker` runner provides a CA
+      file that verifies the GitLab host. If it failed with `ERROR: invalid --ca-file` or
+      `--ca-file or CI_SERVER_TLS_CA_FILE is required`, that runner provides no file: report it to the
+      user (a runner change is theirs), and do not edit the job to fall back to the image's store.
 
 First-tag rehearsal checklist (the user runs it on the first real tag pipeline):
 
