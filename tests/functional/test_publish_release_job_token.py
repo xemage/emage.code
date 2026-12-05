@@ -24,6 +24,7 @@ import urllib.request
 from pathlib import Path
 from unittest import mock
 
+from tests._helpers.loopback import bypass_proxies_for_loopback
 from tests._helpers.repo import repo_root
 from tests.functional.test_ci_hash_pins import DRIFT_GATE_FETCHES, DRIFT_GATE_JOB
 from tests.functional.test_publish_release import pinned_opener, synthetic_ca_file
@@ -564,7 +565,9 @@ class TestTheCiJobs(unittest.TestCase):
 
     def test_wiki_sync_still_runs_the_wiki_script_with_the_wiki_token(self):
         body = "\n".join(self.code(self.jobs["wiki-sync"]))
-        self.assertIn("python3 scripts/sync-wiki.py", body)
+        # T927 (TD-T923-02): -I, and the API calls trust only the runner's CA file
+        self.assertIn('python3 -I scripts/sync-wiki.py --ca-file "${CI_SERVER_TLS_CA_FILE}" --expected-host "${CI_SERVER_HOST}"',
+                      body)  # SEC-T928-01: the host pin
         self.assertIn('if [ -z "$WIKI_TOKEN" ]', body)
         self.assertIn('$CI_COMMIT_BRANCH == "develop"', body)
 
@@ -583,6 +586,7 @@ class TestRedirectsAreStillRefusedWithTheNewHeader(unittest.TestCase):
 
     def setUp(self):
         pinned_opener(self, PR)  # T921: main() installs this opener; the module default refuses every call
+        bypass_proxies_for_loopback(self)  # SEC-T922-02: the 127.0.0.1 servers never go through a proxy
 
     class Handler(http.server.BaseHTTPRequestHandler):
         seen: list = []
