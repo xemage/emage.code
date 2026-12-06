@@ -28,6 +28,7 @@ import os
 import re
 import stat
 import shutil
+import signal
 import subprocess
 import tarfile
 import tempfile
@@ -36,6 +37,7 @@ from pathlib import Path
 
 from tests._helpers.repo import repo_root
 from tests.functional.test_install_cursor_removal import _InstallCase, unavailable
+from tests.functional.test_install_script import _bash_functions
 from tests.functional.test_install_projections_only import (
     _snapshot,
     path_without_rsync,
@@ -48,6 +50,20 @@ REMOVED = ("error: platform 'pi' was removed in v11.0.0 (see docs/releases/v11.0
 NOTICE = "holds a Pi install written by an earlier emage.code release"
 USER_FILE = "# my own Pi note; the installer must never delete it\n"
 PROVENANCE = {"schemaVersion": 1, "generatorOwnedKeys": ["context7", "gitlab"]}
+
+
+def run_in_own_group(argv, timeout: float, **kwargs) -> subprocess.CompletedProcess:
+    """subprocess.run in a new session; on timeout the whole process group is killed (TL-T780-06:
+    a child blocked on a FIFO, `head` say, was left behind when only `bash` was killed)."""
+    with subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                          start_new_session=True, **kwargs) as proc:
+        try:
+            out, err = proc.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            os.killpg(proc.pid, signal.SIGKILL)
+            proc.communicate()
+            raise
+    return subprocess.CompletedProcess(argv, proc.returncode, out, err)
 
 
 def plant_pi_install(target: Path, *, manifest: bool = True, sidecar: bool = True) -> Path:
@@ -555,9 +571,8 @@ class TestPreviousGeminiInstallIsNoticedAndNeverTouched(_InstallCase):
                 for name in ("settings.json", ".env"):
                     (gemini / name).unlink()
                     os.mkfifo(gemini / name)
-                proc = subprocess.run(["bash", str(INSTALLER), "--target", str(target), "--platform", "all",
-                                       *flags], cwd=str(repo_root()), capture_output=True, text=True,
-                                      timeout=120, check=False)
+                proc = run_in_own_group(["bash", str(INSTALLER), "--target", str(target), "--platform", "all",
+                                         *flags], timeout=120, cwd=str(repo_root()))
                 self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
                 self.assertIn(GEMINI_NOTICE, proc.stderr)
                 for name in ("settings.json", ".env"):
@@ -578,18 +593,82 @@ class TestInstallerSourceForGemini(unittest.TestCase):
                 self.assertNotRegex(code, r">\s*\S*\.gemini\b")
 
     def test_the_notice_reads_only_the_two_markers(self) -> None:
-        """No `.env` anywhere in the notice; outside its messages it names `settings.json` only as the
-        sidecar, and only the generated manifest is read (grep)."""
-        body = re.search(r"^notice_previous_gemini_install\(\) \{\n(.*?)^\}", self.TEXT, re.S | re.M)
-        self.assertIsNotNone(body)
-        self.assertNotIn(".env", body.group(1))
-        code = [l for l in body.group(1).splitlines() if not l.lstrip().startswith(("echo ", "#"))]
-        self.assertTrue(code)
-        for line in code:
-            with self.subTest(line=line.strip()):
-                self.assertNotIn("settings.json", line.replace("settings.json.provenance.json", ""))
-                if re.search(r"\b(grep|cat|head|tail|jq|python3?|read|source)\b|<", line):
-                    self.assertIn(".generated-manifest.json", line)
+        """No `.env` anywhere in the notice or the shared detection; outside the messages they name
+        `settings.json` only as the sidecar, and the one read is manifest_declares_platform on the
+        generated manifest."""
+        for name in ("notice_previous_gemini_install", "previous_install_detected"):
+            body = _function_body(self.TEXT, name)
+            self.assertNotIn(".env", body)
+            code = [l for l in body.splitlines() if not l.lstrip().startswith(("echo ", "#"))]
+            self.assertTrue(code)
+            for line in code:
+                with self.subTest(function=name, line=line.strip()):
+                    self.assertNotIn("settings.json", line.replace("settings.json.provenance.json", ""))
+                    if re.search(r"\b(grep|cat|head|tail|jq|python3?|read|source|manifest_declares_platform)\b|<",
+                                 line):
+                        self.assertRegex(line, r'manifest_declares_platform "\$dir/\.generated-manifest\.json"')
+
+
+NOTICE_FUNCTIONS = ("notice_previous_cursor_install", "notice_previous_pi_install",
+                    "notice_previous_gemini_install", "previous_install_detected",
+                    "manifest_declares_platform")
+WRITE_OR_DELETE = r"\b(rm|mv|cp|rsync|mkdir|tee|touch|chmod|ln|sed|install_tree_into|run)\b"
+
+
+def _function_body(text: str, name: str) -> str:
+    match = re.search(rf"^{name}\(\) \{{\n(.*?)^\}}", text, re.S | re.M)
+    assert match, f"function {name} not found in install.sh"
+    return match.group(1)
+
+
+class TestNoticeBodiesNeverWrite(unittest.TestCase):
+    """SEC-T780-03: the name scans above only see lines that spell `.pi`/`.gemini`; a write through
+    `$dir` would pass them. Every body line of the three notices and of the shared detection is
+    scanned: no write or delete command outside the messages, and no redirection other than the
+    messages' `>&2`."""
+
+    TEXT = INSTALLER.read_text(encoding="utf-8")
+
+    def test_no_body_line_writes_deletes_or_redirects(self) -> None:
+        for name in NOTICE_FUNCTIONS:
+            for line in _function_body(self.TEXT, name).splitlines():
+                stripped = line.strip()
+                if not stripped or stripped.startswith("#"):
+                    continue
+                with self.subTest(function=name, line=stripped):
+                    if not stripped.startswith("echo "):
+                        self.assertNotRegex(stripped, WRITE_OR_DELETE)
+                    self.assertNotRegex(re.sub(r"\s>&2$", "", stripped), r">")
+
+    def test_the_manifest_reader_opens_only_its_argument_without_following_or_blocking(self) -> None:
+        body = _function_body(self.TEXT, "manifest_declares_platform")
+        self.assertEqual(re.findall(r"(?<![\w.])open\(", body), [], "only os.open may open a file")
+        self.assertEqual(len(re.findall(r"os\.open\(", body)), 1)
+        self.assertIn("os.O_NONBLOCK | os.O_NOFOLLOW", body)
+        self.assertIn("stat.S_ISREG(os.fstat(", body)
+
+
+class TestManifestReaderNeverBlocks(unittest.TestCase):
+    """SEC-T780-04: a FIFO (or other non-regular file) at the manifest path is not waited on, a
+    symlink is not followed, and a regular manifest is still recognised."""
+
+    def _declares(self, path: Path, platform: str) -> int:
+        script = _bash_functions("manifest_declares_platform") + '\nmanifest_declares_platform "$1" "$2"\n'
+        return run_in_own_group(["bash", "-c", script, "probe", str(path), platform], timeout=20).returncode
+
+    def test_fifo_symlink_and_regular_manifest(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="emage-manifest-reader-") as tmp:
+            root = Path(tmp)
+            regular = root / "manifest.json"
+            regular.write_text('{\n  "platform":\t"gemini",\n  "files": []\n}\n', encoding="utf-8")
+            os.mkfifo(root / "fifo.json")
+            (root / "link.json").symlink_to(regular)
+            self.assertEqual(self._declares(regular, "gemini"), 0)
+            self.assertEqual(self._declares(regular, "pi"), 1)
+            self.assertEqual(self._declares(root / "fifo.json", "gemini"), 1)
+            self.assertEqual(self._declares(root / "link.json", "gemini"), 1)
+            self.assertEqual(self._declares(root / "missing.json", "gemini"), 1)
+            self.assertEqual(self._declares(root, "gemini"), 1)
 
 
 if __name__ == "__main__":

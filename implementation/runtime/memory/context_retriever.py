@@ -150,10 +150,11 @@ def derive_project_id(workspace_root: Path) -> str:
     supplied string (memory-scope-model-v1.md §9 point 2's own proposed resolution).
     """
     try:
+        # T937 (SEC-T835-03): bytes, not text, so git's own `stderr` (a translated message in any locale) is
+        # never decoded and cannot turn a failed git call into the "not valid UTF-8" refusal below.
         result = subprocess.run(
             ["git", "-C", str(workspace_root), "remote", "get-url", "origin"],
-            # T835 (SEC-T835-02): strict UTF-8, whatever the locale; undecodable output is refused below.
-            capture_output=True, text=True, encoding="utf-8", timeout=_GIT_TIMEOUT_S, check=True,
+            capture_output=True, timeout=_GIT_TIMEOUT_S, check=True,
         )
     except (subprocess.SubprocessError, OSError) as exc:  # T831 (SEC-T829-01): CalledProcessError, TimeoutExpired
         raise RemoteResolutionError(
@@ -161,12 +162,15 @@ def derive_project_id(workspace_root: Path) -> str:
             "from the workspace's own git remote (memory-scope-model-v1.md §3), not a "
             "caller-supplied value"
         ) from exc
+    try:
+        # T835 (SEC-T835-02): strict UTF-8, whatever the locale; only the remote (`stdout`) is decoded.
+        remote_url = result.stdout.decode("utf-8")
     except UnicodeDecodeError as exc:  # T834 (SEC-T832-02): a `ValueError`, not a `SubprocessError`
         raise RemoteResolutionError(
             f"the git remote of {workspace_root} is not valid UTF-8 text — "
             "no project_id is derived from it"
         ) from exc
-    return normalize_remote_to_project_id(result.stdout)
+    return normalize_remote_to_project_id(remote_url)
 
 
 # T722 (TD-T671-K5): the conventional index location, `build.py --output-dir`'s documented default, relative to

@@ -205,8 +205,8 @@ async function readServersYaml() {
 // server itself reports them, that the platform must refuse for this server. This is the one source
 // of truth for the server-level denial; emitMcp() renders it only for the platform whose
 // documentation and vendor source show an enforcing mechanism (see
-// docs/artifacts/mcp-server-denials-v1.md): Opencode (top-level `permission`). Names are exact on purpose: a wildcard could silently deny (or, on
-// Opencode, fail to deny) more than the list says.
+// docs/artifacts/mcp-server-denials-v1.md): Opencode (top-level `permission`). Names are exact on
+// purpose: a wildcard could silently deny (or, on Opencode, fail to deny) more than the list says.
 const DENY_TOOL_NAME = /^[A-Za-z0-9_]+$/;
 
 // T663 (SEC-T663-06): a server entry may carry only these keys. A misspelling of a security key
@@ -245,15 +245,32 @@ const SERVER_CWD_VALUES = ['workspace'];
 // install without `.claude/`. Only a whole argument is a placeholder, and any other argument that carries
 // `{{` or `}}` stops the run: a misspelled name would otherwise reach a client as literal text. The folder
 // must be one plain dot-folder name, so the value can never be a path that leaves the workspace.
+// T937 (TL-T819-04): the refusal covers every string of a server entry, keys included (`command`, `env`,
+// `url`, `headers` and their templated specs), not only `args`: no other field replaces a placeholder, so
+// `{{...}}` there would reach a client as literal text. A whole `args` item stays the one accepted place.
 const ARG_PLACEHOLDERS = new Set(['{{platformDir}}']);
 const PLATFORM_DIR_NAME = /^\.[a-z][a-z0-9-]*$/;
 
+// [where, text] for every string under `value` (object keys too), `where` the dotted path of its field.
+function* entryStrings(value, where) {
+  if (typeof value === 'string') yield [where, value];
+  else if (Array.isArray(value)) for (const item of value) yield* entryStrings(item, where);
+  else if (value && typeof value === 'object') {
+    for (const [key, item] of Object.entries(value)) {
+      yield [where, key];
+      yield* entryStrings(item, `${where}.${key}`);
+    }
+  }
+}
+
 function validateArgPlaceholders(servers) {
   for (const [name, server] of Object.entries(servers)) {
-    for (const arg of Array.isArray(server.args) ? server.args : []) {
-      if (typeof arg !== 'string' || ARG_PLACEHOLDERS.has(arg)) continue;
-      if (arg.includes('{{') || arg.includes('}}')) {
-        throw new Error(`servers.yaml: ${name}.args has an unknown placeholder (known: ${[...ARG_PLACEHOLDERS].join(', ')}): ${arg.slice(0, 60)}`);
+    for (const [field, value] of Object.entries(server)) {
+      for (const [where, text] of entryStrings(value, field)) {
+        if (where === 'args' && ARG_PLACEHOLDERS.has(text)) continue;
+        if (!text.includes('{{') && !text.includes('}}')) continue;
+        const known = [...ARG_PLACEHOLDERS].join(', ');
+        throw new Error(`servers.yaml: ${name}.${where.slice(0, 60)} has an unknown placeholder (known: ${known}): ${text.slice(0, 60)}`);
       }
     }
   }
@@ -360,7 +377,8 @@ function validateTemplatedSpecs(servers) {
       for (const [k, spec] of Object.entries(server[key] || {})) {
         validateSpec(`${name}.${key}.${k}`, spec);
         // SEC-T680-02: only an `env` value may be left unset; a header is sent as written, so an optional
-        // header would be sent with an empty or literal placeholder value.
+        // header would be sent anyway: empty on Claude Code (`${VAR:-}`), and on the other clients with
+        // whatever they make of an unset reference (TL-T773-03: not verified for them).
         if (key === 'headers' && spec && spec.optional === true) {
           throw new Error(`servers.yaml: ${name}.headers.${k} cannot be optional: only an env value can be left out`);
         }
@@ -810,16 +828,44 @@ function sourceToolList(data) {
 // T722 (SEV-T690-06): an `mcp__<server>__...` token whose server servers.yaml defines but this platform's
 // generated MCP config does not carry (selectedFor is false: no tag and no `extraPlatforms`) is
 // left out of the agent file. The grant could only be met by a server of that name that the user defines
-// himself, so leaving it out is fail-closed. A token of a server that servers.yaml does not define is kept as
-// before. Applies to a source `tools` array (the form every shipped agent uses).
-function withEmittedMcpTools(data, servers, manifest) {
-  if (!manifest.mcp || !Array.isArray(data.tools)) return data;
-  const kept = data.tools.filter((token) => {
+// himself, so leaving it out is fail-closed. T937 (SEC-T722-03): a token whose server is not a servers.yaml key
+// (an unknown server or a letter-case variant such as `mcp__Memory`, which the `slash` style would lower-case
+// into a grant of `memory`) stops the run, and so does an object-form `tools` map holding an `mcp__` key: only
+// a source `tools` array (the form every shipped agent uses) is filtered here. (TL-T773-04: "selected" is
+// selectedFor; the helper was named for the retired `emittedFor`.)
+// validateAgentMcpTokens runs it over every source agent before the first write.
+function refuseUnknownMcpTokens(data, servers, agent) {
+  const tools = data.tools;
+  if (tools && !Array.isArray(tools) && typeof tools === 'object') {
+    const mcpKey = Object.keys(tools).find((key) => key.startsWith(MCP_TOOL_PREFIX));
+    if (mcpKey !== undefined) {
+      throw new Error(`Agent ${agent}: an object-form tools map may not hold an MCP token; use a tools array (${mcpKey.slice(0, 60)})`);
+    }
+  }
+  for (const token of Array.isArray(tools) ? tools : []) {
     const parts = splitMcpToolName(token);
-    if (!parts || !Object.prototype.hasOwnProperty.call(servers, parts.server)) return true;
-    return selectedFor(servers[parts.server], manifest);
+    if (parts && !Object.prototype.hasOwnProperty.call(servers, parts.server)) {
+      throw new Error(`Agent ${agent}: MCP token names a server that servers.yaml does not define: ${token.slice(0, 60)}`);
+    }
+  }
+}
+
+async function validateAgentMcpTokens(servers) {
+  for (const file of await walk(path.join(KNOWLEDGE, 'agents'))) {
+    if (!file.endsWith('.md')) continue;
+    refuseUnknownMcpTokens(parseFrontmatter(await fs.readFile(file, 'utf8')).data, servers, path.basename(file, '.md'));
+  }
+}
+
+function withSelectedMcpTools(data, servers, manifest, agent) {
+  refuseUnknownMcpTokens(data, servers, agent);
+  const tools = data.tools;
+  if (!manifest.mcp || !Array.isArray(tools)) return data;
+  const kept = tools.filter((token) => {
+    const parts = splitMcpToolName(token);
+    return !parts || selectedFor(servers[parts.server], manifest);
   });
-  return kept.length === data.tools.length ? data : { ...data, tools: kept };
+  return kept.length === tools.length ? data : { ...data, tools: kept };
 }
 
 // T839 (SEC-T837-03): only names that are real Opencode permission keys may reach the agent
@@ -1123,14 +1169,35 @@ function removalTargets(manifest) {
 }
 
 // T684 (SEC-T682-04): the files a manifest's mcp block writes: the config and its provenance sidecar.
+// `base` is the directory the file must physically lie under besides ROOT (T937): its outputDir, or none
+// for the two root files.
 function mcpFiles(manifest) {
   if (!manifest.mcp) return [];
-  const outPath = path.resolve(path.resolve(ROOT, manifest.outputDir), manifest.mcp.outputFile);
+  const outRoot = path.resolve(ROOT, manifest.outputDir);
+  const outPath = path.resolve(outRoot, manifest.mcp.outputFile);
+  const base = MCP_ROOT_FILES.some((rel) => outPath === path.join(ROOT, rel)) ? null : outRoot;
   const owner = manifest.platform;
   return [
-    { label: `mcp.outputFile of ${owner}`, dir: outPath, file: true, owner },
-    { label: `mcp.outputFile provenance of ${owner}`, dir: outPath + '.provenance.json', file: true, owner },
+    { label: `mcp.outputFile of ${owner}`, dir: outPath, file: true, owner, base },
+    { label: `mcp.outputFile provenance of ${owner}`, dir: outPath + '.provenance.json', file: true, owner, base },
   ];
+}
+
+// T937 (SEC-T722-05): the allowlist of assertMcpOutputFile is lexical. Each mcp file (and sidecar) must also
+// lie, in its physical form, strictly under the physical ROOT and, unless it is one of the two root files,
+// under its manifest's physical outputDir: a symlinked `<root>/.vscode` that leads outside ROOT is refused.
+async function assertMcpFilesPhysicallyInside(files) {
+  const physicalRoot = await physicalFolded(ROOT);
+  for (const item of files) {
+    const bases = [['the root', physicalRoot]];
+    if (item.base !== null) bases.push([`its outputDir ${item.base}`, await physicalFolded(item.base)]);
+    for (const [name, base] of bases) {
+      const baseWithSep = base.endsWith(path.sep) ? base : base + path.sep;
+      if (!item.physical.startsWith(baseWithSep)) {
+        throw new Error(`Refusing ${item.label}: ${item.dir} lies physically outside ${name} (${item.physical})`);
+      }
+    }
+  }
 }
 
 // The real path of the directory that holds `current` (it exists: `current` is a link inside it).
@@ -1142,20 +1209,54 @@ async function physicalParent(target, current) {
   }
 }
 
+// T937 (SEC-T722-01): a link's text is resolved one component at a time from the physical directory that
+// holds the link, as the kernel does: each existing component is replaced by its real path before a later
+// `..` applies, so `sym/../y` (sym a symlink) is `<parent of sym's target>/y`, not the lexical `y`. A `..`
+// after a component that does not exist cannot be resolved (the kernel stops there), so it is refused.
+async function resolveLinkText(target, physicalDir, link) {
+  const parts = link.split('/');
+  let current = path.isAbsolute(link) ? path.parse(physicalDir).root : physicalDir;
+  for (let i = 0; i < parts.length; i += 1) {
+    if (parts[i] === '' || parts[i] === '.') continue;
+    if (parts[i] === '..') {
+      current = path.dirname(current);
+      continue;
+    }
+    const next = path.join(current, parts[i]);
+    try {
+      current = await fs.realpath(next);
+    } catch (error) {
+      if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') {
+        throw new Error(`Refusing ${target}: cannot resolve ${next} (${error.code || error.message})`);
+      }
+      const rest = parts.slice(i + 1);
+      if (rest.includes('..')) {
+        throw new Error(`Refusing ${target}: a symbolic link's text has '..' after ${next}, which does not exist`);
+      }
+      return path.join(next, ...rest);
+    }
+  }
+  return current;
+}
+
 // T684 (SEC-T682-04): the physical, case-folded form of a path that need not exist yet, for the overlap
 // checks below: the nearest existing ancestor is resolved with fs.realpath and the components below it are
-// appended as given; a dangling symlink is followed by hand (readlink, resolved from its physical parent
-// directory since T722), at most 40 hops (a defensive bound: realpath reports ELOOP for a cycle first). The result is
-// NFC-normalised and lower-cased, so `Scripts` and `scripts` are one place on a case-insensitive file
+// appended as given; a dangling symlink is followed by hand (readlink, its text resolved from its physical
+// parent directory since T722, one component at a time since T937). The effective limit on a chain is the
+// libc realpath's: it reports ELOOP, refused fail-closed (glibc follows 40 links; the CI musl image refused
+// a 40-link chain, job 18698473117). MAX_LINK_HOPS (T937, SEC-T722-02: at most 40 hand hops, a 41st is
+// refused) is a defensive bound for the hand loop that realpath's own limit reaches first. The result is NFC-normalised and lower-cased, so `Scripts` and `scripts` are one place on a case-insensitive file
 // system; on a case-sensitive one that is a false positive, which only makes the check stricter.
 // Remaining limits (documented, not closed): the check runs once before the first write, so a link
 // swapped in afterwards (a race with another process) is not seen; hard links and bind mounts are not
 // resolved; the folding is toLowerCase, not the file system's own table; a path that cannot be resolved
 // for another reason (EACCES, ELOOP) is refused, never skipped.
+const MAX_LINK_HOPS = 40;
+
 async function physicalFolded(target) {
   let current = path.resolve(target);
   let rest = '';
-  for (let hops = 0; hops < 40; ) {
+  for (let hops = 0; ; ) {
     try {
       return (await fs.realpath(current) + rest).normalize('NFC').toLowerCase();
     } catch (error) {
@@ -1170,10 +1271,11 @@ async function physicalFolded(target) {
       // not a symlink: the component is simply missing
     }
     if (link !== null) {
+      if (hops === MAX_LINK_HOPS) throw new Error(`Refusing ${target}: more than ${MAX_LINK_HOPS} symbolic links to follow`);
       hops += 1;
       // T722 (SEC-T684-01): a relative link is resolved from the PHYSICAL directory that holds it, as the
       // kernel does; the lexical dirname is wrong when a parent component is itself a symlink.
-      current = path.resolve(await physicalParent(target, current), link);
+      current = await resolveLinkText(target, await physicalParent(target, current), link);
       continue;
     }
     const parent = path.dirname(current);
@@ -1181,7 +1283,6 @@ async function physicalFolded(target) {
     rest = path.sep + path.basename(current) + rest;
     current = parent;
   }
-  throw new Error(`Refusing ${target}: more than 40 symbolic links to follow`);
 }
 
 // T682 (N-5), T684 (SEC-T682-04): assertUnderRoot only keeps a path inside ROOT. A target that equals,
@@ -1208,6 +1309,7 @@ async function assertNoOverlappingTargets(manifests) {
     for (const other of targets.slice(index + 1)) assertApart(item, other);
   });
   assertMcpFilesApart(files, targets);
+  await assertMcpFilesPhysicallyInside(files);
 }
 
 function assertApart(item, other) {
@@ -1238,7 +1340,7 @@ async function syncAgents(manifest, outRoot, servers, filesWritten) {
     const raw = await fs.readFile(file, 'utf8');
     const parsed = parseFrontmatter(raw);
     const body = parsed.body;
-    const data = withEmittedMcpTools(parsed.data, servers, manifest);
+    const data = withSelectedMcpTools(parsed.data, servers, manifest, baseName);
     const newData = applyAgentFrontmatter(data, baseName, agentCfg);
     const denies = agentCfg.mcpAgentDenies === true && manifest.mcp
       ? agentMcpDenials(sourceToolList(data), newData.tools, servers, manifest)
@@ -1499,6 +1601,7 @@ async function main() {
   const manifests = await loadManifests(platformFiles);
   validateExtraPlatforms(servers, manifests);
   validatePlatformDirs(servers, manifests);
+  await validateAgentMcpTokens(servers);
 
   for (const manifest of manifests) {
     if (ONLY_PLATFORM && manifest.platform !== ONLY_PLATFORM) continue;

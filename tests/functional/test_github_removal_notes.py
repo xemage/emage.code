@@ -1,10 +1,10 @@
 """T685 (SEC-T676-13) -- the upgrade notes for the removed `github` MCP server carry two sentences.
 
-A GitHub server that an adopter keeps under their own name has no generated denial on Opencode, so the notes must tell
-them to use a fine-grained read-only token, and to revoke or unset GITHUB_PERSONAL_ACCESS_TOKEN once
-they no longer use one. The same two sentences were carried in the T679 migration item (section 3a) for the v9.0.0
-release document; that task file is history and no longer pinned here (ADR-014 D7). Mutation proofs: the check is run
-on a text with a sentence removed or weakened.
+A GitHub server that an adopter keeps under their own name has no generated denial on Opencode, so the
+notes must tell them to use a fine-grained read-only token, and to revoke or unset
+GITHUB_PERSONAL_ACCESS_TOKEN once they no longer use one. The same two sentences were carried in the T679
+migration item (section 3a) for the v9.0.0 release document; that task file is history and no longer
+pinned here (ADR-014 D7). Mutation proofs: the check is run on a text with a sentence removed or weakened.
 """
 from __future__ import annotations
 

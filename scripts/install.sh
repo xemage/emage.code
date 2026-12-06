@@ -166,7 +166,7 @@ while [[ $# -gt 0 ]]; do
     --projections-only) PROJECTIONS_ONLY=1; shift ;;
     -n|--dry-run) DRY_RUN=1; shift ;;
     -h|--help) usage; exit 0 ;;
-    *) echo "Unknown option: $1" >&2; usage >&2; exit 1 ;;
+    *) echo "Unknown option: $(ascii_printable "$1")" >&2; usage >&2; exit 1 ;;
   esac
 done
 
@@ -239,7 +239,7 @@ if target_is_repo_root; then
     # is refused here.
     if [[ "$PLATFORM" != "all" ]]; then
       echo "error: at the emage.code repository root, --projections-only requires --platform all" >&2
-      echo "  (the root hosts every platform; got --platform $PLATFORM)." >&2
+      echo "  (the root hosts every platform; got --platform $(ascii_printable "$PLATFORM"))." >&2
       exit 1
     fi
     echo "warning: refreshing the harness projections in-place at the repository root; docs/ and implementation/ are not touched." >&2
@@ -1236,6 +1236,11 @@ GITHUB_LOCAL_PATHS=(
   copilot-instructions.md
 )
 
+# The generator-owned MCP config of .opencode/ and .cline/ and its provenance sidecar: merged by
+# merge_or_copy_mcp_json, never replaced or deleted by the tree copy.
+OPENCODE_LOCAL_PATHS=(opencode.json opencode.json.provenance.json)
+CLINE_LOCAL_PATHS=(mcp.json mcp.json.provenance.json)
+
 require_existing_install() {
   if [[ ! -f "$TARGET/AGENTS.md" ]]; then
     echo "error: $MODE_FLAG requires an existing emage.code install (missing $TARGET/AGENTS.md)" >&2
@@ -1289,21 +1294,54 @@ validate_github_agents() {
   done
 }
 
+# --- Removed platforms: read-only notices (ADR-010 D3, ADR-013 D5, ADR-014 D4) ---------------
+# True when the regular file $1 declares `"platform": "$2"` (the generated manifest's form). The
+# file is opened without following a link and without blocking, and anything but a regular file is
+# not read (SEC-T780-04): a FIFO swapped in after the caller's `-f` test made `grep` wait forever.
+# Reads at most 1 MiB; never writes.
+manifest_declares_platform() {
+  python3 -I - "$1" "$2" <<'PY_MANIFEST'
+import os
+import re
+import stat
+import sys
+
+path, platform = sys.argv[1:3]
+try:
+    fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW | getattr(os, "O_NOCTTY", 0))
+except OSError:
+    sys.exit(1)
+with os.fdopen(fd, "rb") as handle:
+    if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
+        sys.exit(1)
+    data = handle.read(1 << 20)
+pattern = rb'"platform"[ \t\v\f\r]*:[ \t\v\f\r]*"' + re.escape(platform.encode()) + rb'"'
+sys.exit(0 if re.search(pattern, data) else 1)
+PY_MANIFEST
+}
+
+# True when $1 is a directory (not a symlink) holding an install of platform $2 that an earlier
+# emage.code release wrote: its .generated-manifest.json, a regular file and not a symlink,
+# declares the platform, or the provenance sidecar $3 passes `test $4` (-f or -e, as each notice
+# has always tested it) and is not a symlink. The manifest is the only file it reads (TL-T780-03:
+# the one detection the three notices share; their messages stay their own).
+previous_install_detected() {
+  local dir="$1"
+  if [[ ! -d "$dir" || -L "$dir" ]]; then return 1; fi
+  if [[ -f "$dir/.generated-manifest.json" && ! -L "$dir/.generated-manifest.json" ]] \
+     && manifest_declares_platform "$dir/.generated-manifest.json" "$2"; then
+    return 0
+  fi
+  test "$4" "$dir/$3" && [[ ! -L "$dir/$3" ]]
+}
+
 # Read-only notice (ADR-010 D3): Cursor support was removed in v9.0.0, so a
 # .cursor/ that an earlier release generated is no longer written, pruned or
 # checked here -- and is never deleted. Detection looks at, and never writes,
 # the generator's own markers; a symlinked .cursor or marker is not read.
 notice_previous_cursor_install() {
   local dir="$TARGET/.cursor"
-  local found=0
-  if [[ ! -d "$dir" || -L "$dir" ]]; then return 0; fi
-  if [[ -f "$dir/.generated-manifest.json" && ! -L "$dir/.generated-manifest.json" ]] \
-     && grep -Eq '"platform"[[:space:]]*:[[:space:]]*"cursor"' "$dir/.generated-manifest.json"; then
-    found=1
-  elif [[ -f "$dir/mcp.json.provenance.json" && ! -L "$dir/mcp.json.provenance.json" ]]; then
-    found=1
-  fi
-  if [[ "$found" -ne 1 ]]; then return 0; fi
+  if ! previous_install_detected "$dir" cursor mcp.json.provenance.json -f; then return 0; fi
   echo "warning: $(printable "$dir") holds a Cursor install written by an earlier emage.code release." >&2
   echo "  Cursor support was removed in v9.0.0: that folder is no longer updated, pruned or checked, and this installer does not delete it." >&2
   echo "  Its MCP server versions are frozen at the version that wrote it, and nothing prunes it." >&2
@@ -1324,15 +1362,7 @@ notice_previous_cursor_install() {
 # marker is not read.
 notice_previous_pi_install() {
   local dir="$TARGET/.pi"
-  local found=0
-  if [[ ! -d "$dir" || -L "$dir" ]]; then return 0; fi
-  if [[ -f "$dir/.generated-manifest.json" && ! -L "$dir/.generated-manifest.json" ]] \
-     && grep -Eq '"platform"[[:space:]]*:[[:space:]]*"pi"' "$dir/.generated-manifest.json"; then
-    found=1
-  elif [[ -e "$dir/mcp.json.provenance.json" && ! -L "$dir/mcp.json.provenance.json" ]]; then
-    found=1
-  fi
-  if [[ "$found" -ne 1 ]]; then return 0; fi
+  if ! previous_install_detected "$dir" pi mcp.json.provenance.json -e; then return 0; fi
   echo "warning: $(printable "$dir") holds a Pi install written by an earlier emage.code release." >&2
   echo "  Pi support was removed in v11.0.0: .pi/ is no longer updated, pruned or checked, and this installer does not delete it." >&2
   echo "  The MCP server pins, the Playwright hardening and the GitLab tool grants in .pi/mcp.json and .pi/agents/*.md are frozen at the version that wrote them." >&2
@@ -1342,20 +1372,12 @@ notice_previous_pi_install() {
 # Read-only notice (ADR-014 D4): Gemini CLI support was removed in v11.0.0, so a
 # .gemini/ that an earlier release generated is no longer written, pruned or
 # checked here -- and is never deleted (it is also Gemini CLI's own project
-# folder). Detection greps the generated manifest and tests that the provenance
+# folder). Detection reads the generated manifest and tests that the provenance
 # sidecar exists; it opens no other file there, and a symlinked .gemini or
 # marker is not read.
 notice_previous_gemini_install() {
   local dir="$TARGET/.gemini"
-  local found=0
-  if [[ ! -d "$dir" || -L "$dir" ]]; then return 0; fi
-  if [[ -f "$dir/.generated-manifest.json" && ! -L "$dir/.generated-manifest.json" ]] \
-     && grep -Eq '"platform"[[:space:]]*:[[:space:]]*"gemini"' "$dir/.generated-manifest.json"; then
-    found=1
-  elif [[ -e "$dir/settings.json.provenance.json" && ! -L "$dir/settings.json.provenance.json" ]]; then
-    found=1
-  fi
-  if [[ "$found" -ne 1 ]]; then return 0; fi
+  if ! previous_install_detected "$dir" gemini settings.json.provenance.json -e; then return 0; fi
   echo "warning: $(printable "$dir") holds a Gemini CLI install written by an earlier emage.code release." >&2
   echo "  Gemini CLI support was removed in v11.0.0: .gemini/ is no longer updated, pruned or checked, and this installer does not delete it." >&2
   echo "  The MCP server pins, the Playwright hardening and the GitLab entry in .gemini/settings.json, and the harness's post-edit hook there, are frozen at the version that wrote them." >&2
@@ -1538,55 +1560,119 @@ install_agents_doc() {
 # file implementation/registry/index.json exists in the target. Never test for implementation/: the
 # installer creates implementation/runtime/ in every target. The repository root, refreshed with
 # --projections-only, is such a checkout.
+#
+# SEC-T725-03: `-f` follows symlinks, and under --projections-only implementation/ is not a managed
+# path, so a link on the way to the marker could switch the filter off. guard_authoring_marker
+# refuses such a link before the first write; the test here repeats the `-L` checks so that it can
+# never be true through one.
+AUTHORING_MARKER_COMPONENTS=(implementation registry index.json)
+
 target_is_authoring_checkout() {
-  [[ -f "$TARGET/implementation/registry/index.json" ]]
+  local path="$TARGET" comp
+  for comp in "${AUTHORING_MARKER_COMPONENTS[@]}"; do
+    path="$path/$comp"
+    if [[ -L "$path" ]]; then return 1; fi
+  done
+  [[ -f "$path" ]]
+}
+
+# Exits 1, before anything is written, when a component of the marker path below $TARGET is a
+# symlink, existing or dangling (SEC-T725-03).
+guard_authoring_marker() {
+  local path="$TARGET" comp
+  for comp in "${AUTHORING_MARKER_COMPONENTS[@]}"; do
+    path="$path/$comp"
+    if [[ -L "$path" ]]; then
+      echo "error: refusing a symlink on the authoring-checkout marker path: $(printable "$path")" >&2
+      echo "  implementation/registry/index.json decides whether authoring-only commands are kept in the" >&2
+      echo "  target; it must be reached without a link. Replace the link with a real directory or file," >&2
+      echo "  or remove it, and re-run. Nothing was written." >&2
+      exit 1
+    fi
+  done
+}
+
+# Prints the generated tree (relative to $IMPLEMENTATION and $TARGET) whose commands platform $1
+# installs and withholds: the `outputDir` of implementation/platforms/<platform>.json, which
+# authoring_only_paths checks against that file.
+platform_generated_tree() {
+  case "$1" in
+    github) printf '%s\n' .github ;;
+    opencode) printf '%s\n' .opencode ;;
+    claude-code) printf '%s\n' .claude ;;
+    cline) printf '%s\n' .cline ;;
+    *) internal_unknown_platform "$1" ;;
+  esac
+}
+
+# Prints, one per line, the project-local names that install_tree_into keeps in the target tree $1
+# (the same arrays the install_<platform> functions pass). An authoringOnly entry under one of them
+# is refused (SEC-T725-02): withholding must never delete a file of the project's own.
+tree_kept_names() {
+  case "$1" in
+    .github) printf '%s\n' "${GITHUB_LOCAL_PATHS[@]}" ;;
+    .opencode) printf '%s\n' "${OPENCODE_LOCAL_PATHS[@]}" ;;
+    .claude) printf '%s\n' "${CLAUDE_LOCAL_PATHS[@]}" ;;
+    .cline) printf '%s\n' "${CLINE_LOCAL_PATHS[@]}" ;;
+    *)
+      echo "error: internal: no kept-name list for the tree '$(printable "$1")'; nothing written." >&2
+      exit 70
+      ;;
+  esac
 }
 
 # Prints the authoringOnly paths of the generated tree $1 (a directory under $IMPLEMENTATION), one
-# per line. Fails (exit 1) on an unreadable manifest or on an entry that is not a plain relative
-# path inside the tree; a tree without a manifest (.clinerules) lists nothing.
+# per line, through scripts/authoring-only-paths.py. Fails closed (exit 1; SEC-T725-02,
+# SEC-T762-05): a missing manifest, a manifest without the `authoringOnly` or `files` key, or a
+# platform file that does not name the tree as its `outputDir` is an error, never an empty list.
+# Each entry must be a plain relative path that is listed in `files`, lies directly in the
+# platform's commands directory and is not under a kept project-local name of the tree.
 authoring_only_paths() {
-  local manifest="$IMPLEMENTATION/$1/.generated-manifest.json"
-  if [[ ! -f "$manifest" ]]; then return 0; fi
-  python3 - "$manifest" <<'PY_AUTHORING'
-import json
-import re
-import sys
-
-try:
-    with open(sys.argv[1], encoding="utf-8") as handle:
-        entries = json.load(handle).get("authoringOnly", [])
-except (OSError, ValueError, AttributeError) as exc:
-    sys.exit(f"error: cannot read the authoringOnly list of {sys.argv[1]}: {type(exc).__name__}")
-if not isinstance(entries, list):
-    sys.exit(f"error: {sys.argv[1]}: authoringOnly is not a list")
-SAFE = re.compile(r"[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*")
-for rel in entries:
-    if not isinstance(rel, str) or not SAFE.fullmatch(rel) or ".." in rel.split("/"):
-        sys.exit(f"error: {sys.argv[1]}: authoringOnly entry {rel!r} is not a plain relative path")
-    print(rel)
-PY_AUTHORING
+  local manifest="$IMPLEMENTATION/$1/.generated-manifest.json" listing name
+  local kept=()
+  if [[ ! -f "$manifest" ]]; then
+    echo "error: $(printable "$manifest") is missing, so its authoringOnly list cannot be read." >&2
+    return 1
+  fi
+  listing="$(tree_kept_names "$1")" || return 1
+  while IFS= read -r name; do
+    if [[ -n "$name" ]]; then kept+=("$name"); fi
+  done <<< "$listing"
+  python3 -I "$REPO_ROOT/scripts/authoring-only-paths.py" "$manifest" "$IMPLEMENTATION/platforms" "$1" \
+    ${kept[@]+"${kept[@]}"}
 }
 
-# Checks the authoringOnly list of every generated tree of the selected platform(s) before the
-# first write of any mode, so a bad entry stops the run with nothing written.
+# Checks the authoringOnly list of the generated tree of every selected platform before the first
+# write of any mode, so a bad or missing list stops the run with nothing written.
 verify_authoring_only_lists() {
-  local platform rel
+  local platform tree
   while IFS= read -r platform; do
-    while IFS= read -r rel; do
-      authoring_only_paths "$rel" >/dev/null || exit 1
-    done < <(platform_managed_paths "$platform")
+    tree="$(platform_generated_tree "$platform")" || exit 70
+    authoring_only_paths "$tree" >/dev/null || exit 1
   done < <(selected_platforms)
 }
 
 # Removes from $TARGET/$1 every authoring-only path of the generated tree $1, unless the target
 # is an authoring checkout. Runs after the tree is installed, in every mode.
+# SEC-T725-01: when the target tree, or the directory holding an entry, is the source's own (a bind
+# mount, say: same device and inode, `-ef`), removing there would delete the source mirror's copy;
+# nothing is removed from it. The directory, not the file, is compared: a hard link to the source
+# file in a separate target directory is still removed (that unlinks the target's name only).
 withhold_authoring_only() {
-  local tree="$1" listing rel
+  local tree="$1" listing rel dir
   if target_is_authoring_checkout; then return 0; fi
+  if [[ "$TARGET/$tree" -ef "$IMPLEMENTATION/$tree" ]]; then
+    echo "note: $(printable "$TARGET/$tree") is $(printable "$IMPLEMENTATION/$tree") itself; no authoring-only command is removed from it." >&2
+    return 0
+  fi
   listing="$(authoring_only_paths "$tree")" || exit 1
   while IFS= read -r rel; do
     if [[ -z "$rel" ]]; then continue; fi
+    dir="${rel%/*}"
+    if [[ "$TARGET/$tree/$dir" -ef "$IMPLEMENTATION/$tree/$dir" ]]; then
+      echo "note: $(printable "$TARGET/$tree/$dir") is $(printable "$IMPLEMENTATION/$tree/$dir") itself; $(printable "$rel") is not removed from it." >&2
+      continue
+    fi
     refuse_unsafe_path "$TARGET/$tree/$rel"
     if [[ -e "$TARGET/$tree/$rel" ]]; then
       run rm -f -- "$TARGET/$tree/$rel"
@@ -1648,7 +1734,7 @@ install_github() {
 }
 
 install_opencode() {
-  install_tree_into "$IMPLEMENTATION/.opencode" "$TARGET/.opencode" "opencode.json" "opencode.json.provenance.json"
+  install_tree_into "$IMPLEMENTATION/.opencode" "$TARGET/.opencode" "${OPENCODE_LOCAL_PATHS[@]}"
   withhold_authoring_only .opencode
   merge_or_copy_mcp_json "$IMPLEMENTATION/.opencode/opencode.json" "$TARGET/.opencode/opencode.json"
 }
@@ -1667,7 +1753,7 @@ install_claude_code() {
 }
 
 install_cline() {
-  install_tree_into "$IMPLEMENTATION/.cline" "$TARGET/.cline" "mcp.json" "mcp.json.provenance.json"
+  install_tree_into "$IMPLEMENTATION/.cline" "$TARGET/.cline" "${CLINE_LOCAL_PATHS[@]}"
   withhold_authoring_only .cline
   install_tree_into "$IMPLEMENTATION/.clinerules" "$TARGET/.clinerules"
   merge_or_copy_mcp_json "$IMPLEMENTATION/.cline/mcp.json" "$TARGET/.cline/mcp.json"
@@ -1678,6 +1764,7 @@ install_cline() {
 verify_platform_maps
 verify_authoring_only_lists
 guard_managed_paths
+guard_authoring_marker
 guard_stale_swap_siblings
 validate_existing_mcp_configs
 

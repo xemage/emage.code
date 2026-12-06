@@ -1005,7 +1005,9 @@ class GeneratorFixtureTests(unittest.TestCase):
 
     def test_no_flags_means_no_false_entries(self):
         servers = "servers:\n  plain:\n    tags: [core]\n    transport: stdio\n    command: python\n    args: [\"-m\", \"x\"]\n"
-        root, result = self.run_sync(servers=servers)
+        # T937 (SEC-T722-03): the other fixture agents name `gl` and `pw`, which this servers.yaml does not
+        # define, and such a token now stops the run; `plain` alone is the agent this test is about.
+        root, result = self.run_sync(servers=servers, agents={"plain": "[read]"})
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(self.tools(root, "plain"), [])
 

@@ -565,6 +565,21 @@ class RemoteResolutionHardeningTests(unittest.TestCase):
         self.assertIsInstance(caught.exception.__cause__, UnicodeDecodeError)
         self.assertIn("not valid UTF-8 text", str(caught.exception))
 
+    def test_a_failed_git_call_is_blamed_on_git_whatever_its_stderr_holds(self):
+        """T937 (SEC-T835-03): undecodable `stderr` from a failing git (a translated message in a non-UTF-8
+        locale) is never decoded, so the refusal names the failed git call, not the remote's encoding."""
+        from unittest import mock
+        workspace = self.tmp / "workspace"
+        _init_git_repo(workspace, "https://gitlab.com/acme/widget.git")
+        stub_dir = _stub_git_dir(self.tmp, r"printf 'fatal: Kein Remote \374ber\n' >&2; exit 2")
+        path = f"{stub_dir}{os.pathsep}{os.environ.get('PATH', '')}"
+        with mock.patch.dict(os.environ, {"PATH": path}):
+            with self.assertRaises(cr.RemoteResolutionError) as caught:
+                cr.default_index_dir(workspace)
+        self.assertIsInstance(caught.exception.__cause__, subprocess.CalledProcessError)
+        self.assertIn("could not resolve a git remote", str(caught.exception))
+        self.assertNotIn("UTF-8", str(caught.exception))
+
 
 class ScopeFilterReuseNotBypassTests(unittest.TestCase):
     """Acceptance criterion 3 — calls `Retriever.search()` exactly as documented, no
