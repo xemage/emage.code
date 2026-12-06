@@ -14,6 +14,7 @@ Static inspection plus a local `node` run on a temporary root; no network.
 """
 from __future__ import annotations
 
+import itertools
 import json
 import re
 import shutil
@@ -142,6 +143,10 @@ class RenderingRuleTests(unittest.TestCase):
                     self.assertEqual(expected_name(style, source), rendered)
 
 
+# T937 (SEC-T722-03): the fixture-only servers that GeneratorRunTests.TOOLS and the `*` tests name.
+FIXTURE_SERVERS = ("srv", "my.server")
+
+
 class GeneratorRunTests(unittest.TestCase):
     """Run the real generator on a fixture root and compare with the independent rules."""
 
@@ -170,6 +175,11 @@ class GeneratorRunTests(unittest.TestCase):
         shutil.copytree(implementation_root() / "_extras", root / "_extras")
         (root / "knowledge" / "mcp").mkdir(parents=True)
         shutil.copy(knowledge_root() / "mcp" / "servers.yaml", root / "knowledge" / "mcp" / "servers.yaml")
+        # T937 (SEC-T722-03): a token must name a servers.yaml server, so the fixture defines the two it uses.
+        with (root / "knowledge" / "mcp" / "servers.yaml").open("a", encoding="utf-8") as servers:
+            for name in FIXTURE_SERVERS:
+                servers.write(f"  {name}:\n    tags: [core]\n    transport: stdio\n    command: python3\n"
+                              f"    args: [\"-m\", \"fixture\"]\n")
         for kind in ("commands", "instructions", "skills"):
             (root / "knowledge" / kind).mkdir()
         agents = root / "knowledge" / "agents"
@@ -326,7 +336,8 @@ class ProjectedAgentTests(unittest.TestCase):
 
     def test_a_token_of_a_server_the_platform_does_not_carry_is_left_out_by_the_generator(self):
         """T722 (SEV-T690-06) on a fixture root: `mcp__ext__one` (an `extended` server) reaches the agent files of
-        the platforms that carry `ext` and not Copilot's; an unknown server's token is kept as before."""
+        the platforms that carry `ext` and not Copilot's. (T937, SEC-T722-03: an unknown server's token is no
+        longer kept; `test_a_token_of_an_undefined_server_stops_the_run_before_any_write` checks the refusal.)"""
         if shutil.which("node") is None:
             self.skipTest("node is not installed")
         with tempfile.TemporaryDirectory() as tmp:
@@ -336,15 +347,46 @@ class ProjectedAgentTests(unittest.TestCase):
             servers.write_text(servers.read_text(encoding="utf-8") + "  ext:\n    tags: [extended]\n"
                                "    transport: stdio\n    command: python3\n    args: [\"-m\", \"ext\"]\n", encoding="utf-8")
             (root / "knowledge" / "agents" / "fx.md").write_text(
-                "---\nname: \"Fixture\"\ndescription: \"fixture\"\ntools: [read, mcp__ext__one, mcp__nodef__two]\n---\n\nbody\n",
+                "---\nname: \"Fixture\"\ndescription: \"fixture\"\ntools: [read, mcp__ext__one, mcp__srv__two]\n---\n\nbody\n",
                 encoding="utf-8")
             result = subprocess.run(["node", str(ManifestAndTokenValidationTests.SYNC), "--root", str(root)],
                                     capture_output=True, text=True, check=False)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             github = parse_file(root / ".github" / "agents" / "fx.agent.md")[0]["tools"]
-            self.assertEqual(list(github), ["read", "nodef/two"])
+            self.assertEqual(list(github), ["read", "srv/two"])
             opencode = parse_file(root / ".opencode" / "agents" / "fx.md")[0]["permission"]
             self.assertEqual(opencode.get("ext_one"), "allow")
+
+    def test_a_token_of_an_undefined_server_stops_the_run_before_any_write(self):
+        """T937 (SEC-T722-03): a token whose server is not a servers.yaml key (unknown, or a letter-case variant the
+        `slash` style would lower-case into a grant of the real server) and an object-form `tools` map holding an
+        `mcp__` key stop the run before any platform folder is written."""
+        if shutil.which("node") is None:
+            self.skipTest("node is not installed")
+        tools_lines = {
+            "tools: [read, mcp__nodef__two]": "servers.yaml does not define: mcp__nodef__two",
+            "tools: [read, mcp__GitLab__get_issue]": "servers.yaml does not define: mcp__GitLab__get_issue",
+            "tools: [read, mcp__SRV]": "servers.yaml does not define: mcp__SRV",
+            "tools:\n  read: true\n  mcp__srv__two: true": "object-form tools map may not hold an MCP token",
+            "tools:\n  read: true\n  mcp__srv__two: false": "object-form tools map may not hold an MCP token",
+        }
+        # Without claude-code the first platform is cline, which projects no agent files and writes its MCP
+        # config first: only the check before the first write keeps `.cline` from being written.
+        for (tools, needle), drop in itertools.product(tools_lines.items(), (None, "claude-code.json")):
+            with self.subTest(tools=tools, without=drop), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                GeneratorRunTests._build(root)
+                if drop:
+                    (root / "platforms" / drop).unlink()
+                (root / "knowledge" / "agents" / "fx.md").write_text(
+                    f"---\nname: \"Fixture\"\ndescription: \"fixture\"\n{tools}\n---\n\nbody\n", encoding="utf-8")
+                result = subprocess.run(["node", str(ManifestAndTokenValidationTests.SYNC), "--root", str(root)],
+                                        capture_output=True, text=True, check=False)
+                self.assertNotEqual(result.returncode, 0, result.stdout)
+                self.assertIn("Agent fx: ", result.stderr)
+                self.assertIn(needle, result.stderr)
+                written = sorted(p.name for p in root.iterdir() if p.name not in {"platforms", "_extras", "knowledge"})
+                self.assertEqual(written, [], "nothing may be written when the run is refused")
 
     def test_no_projection_names_the_unsafe_tool(self):
         # T658 (SEC-T657-07): a file-count floor, so an empty glob (a renamed directory) cannot pass

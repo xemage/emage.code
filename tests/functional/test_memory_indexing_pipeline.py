@@ -457,11 +457,20 @@ class RemoteProjectIdTests(unittest.TestCase):
         patcher = mock.patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"})
         patcher.start()
         self.addCleanup(patcher.stop)
-        self._tmp = tempfile.TemporaryDirectory()
+        # T937 (TD-T888-01): the prefix holds "bob", a user name the remotes below use, so a secret check that
+        # does not first strip the temporary path from stderr (`_scrubbed`) fails every run, not by chance.
+        self._tmp = tempfile.TemporaryDirectory(prefix="t937-bob-")
         self.addCleanup(self._tmp.cleanup)
         self.root = Path(self._tmp.name) / "repo"
         self.root.mkdir()
         self._git("init", "-q")
+
+    def _scrubbed(self, stderr: str) -> str:
+        """`stderr` in lower case with the temporary directory's path removed: the random part of a temp
+        name can hold a secret's letters (TD-T888-01: `tmpmbobp4tw` held `bob`); only the rest can leak."""
+        for path in {self._tmp.name, os.path.realpath(self._tmp.name)}:
+            stderr = stderr.replace(path, "<tmp>")
+        return stderr.lower()
 
     def _git(self, *args: str) -> None:
         import subprocess
@@ -527,8 +536,9 @@ class RemoteProjectIdTests(unittest.TestCase):
                 self._git("remote", "add", "origin", remote)
                 code, stderr, _ = self._main(project_id)
                 self.assertEqual(code, 2)
-                self.assertNotIn("S3cr3t-T828", stderr)
-                self.assertNotIn("bob", stderr)
+                self.assertNotIn("s3cr3t-t828", self._scrubbed(stderr))
+                self.assertNotIn("bob", self._scrubbed(stderr))
+                self.assertIn("--own-repo-root '<tmp>/repo'", self._scrubbed(stderr))
 
     def test_userinfo_with_a_raw_slash_never_reaches_the_refusal(self):
         """T831 (SEC-T829-02): userinfo the URL parser cannot separate from the path (a raw `/`, a secret
@@ -542,8 +552,8 @@ class RemoteProjectIdTests(unittest.TestCase):
                 self._git("remote", "add", "origin", remote)
                 code, stderr, built = self._main("acme/widget")
                 self.assertEqual((code, built), (2, []))
-                self.assertNotIn("usrt831", stderr.lower())
-                self.assertNotIn("sect831", stderr.lower())
+                self.assertNotIn("usrt831", self._scrubbed(stderr))
+                self.assertNotIn("sect831", self._scrubbed(stderr))
 
     def test_a_git_that_hangs_is_a_refusal_not_a_traceback(self):
         """T831 (SEC-T829-01): `git remote get-url` past its timeout is refused with exit 2, not raised."""
@@ -573,8 +583,8 @@ class RemoteProjectIdTests(unittest.TestCase):
                 self._git("remote", "add", "origin", remote)
                 code, stderr, built = self._main("acme/widget")
                 self.assertEqual((code, built), (2, []))
-                self.assertNotIn("qsecret", stderr.lower())
-                self.assertNotIn("fsecret", stderr.lower())
+                self.assertNotIn("qsecret", self._scrubbed(stderr))
+                self.assertNotIn("fsecret", self._scrubbed(stderr))
 
     def test_an_at_sign_in_a_query_or_fragment_never_reaches_the_refusal(self):
         """T835 (SEC-T835-01): an `@` after a `?` or `#` does not let the query or fragment through."""
@@ -586,8 +596,10 @@ class RemoteProjectIdTests(unittest.TestCase):
                 self._git("remote", "add", "origin", remote)
                 code, stderr, built = self._main("acme/widget")
                 self.assertEqual((code, built), (2, []))
+                # Only the path goes: the rest of the refusal is still there to be checked.
+                self.assertIn("of --own-repo-root '<tmp>/repo' gives no project id", self._scrubbed(stderr))
                 for secret in ("qsecret", "fsecret", "bob", "p?w"):
-                    self.assertNotIn(secret, stderr.lower())
+                    self.assertNotIn(secret, self._scrubbed(stderr))
 
     def test_a_remote_that_is_not_valid_text_is_a_refusal_not_a_traceback(self):
         """T834 (SEC-T832-02): undecodable `git remote get-url` output is refused with exit 2, not raised."""

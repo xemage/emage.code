@@ -135,7 +135,9 @@ class TerminalSafeNamesTests(unittest.TestCase):
         self.assertEqual([ch for ch in err if not (ch.isprintable() or ch == "\n")], [], repr(err))
         self.assertNotIn("\nforged: line", err)
 
-    def test_dropped_literal_and_literal_path_notes(self):
+    def test_kept_literal_and_literal_path_notes(self):
+        """The three kept-key notes are terminal-safe. (TL-T773-02: named `..._dropped_...` until T937; since
+        T773 removed `--drop-env-form`, the `_OLD` key is reported as kept, not dropped.)"""
         evil = self.EVIL
         source = {"mcpServers": {"srv": {"env": {"A": "${A}"}}}}
         dest = {"mcpServers": {"srv": {"env": {"A": "${A}", evil + "_TOKEN": "literal-x", evil + "_FILE": "/p",
@@ -192,12 +194,12 @@ class TerminalSafeNamesTests(unittest.TestCase):
 class PrunedEntryTests(unittest.TestCase):
     """SEC-T680-09: a hand-edited entry under a pruned name is named, never printed."""
 
-    def prune(self, entries: dict, wrapper: str = "mcpServers") -> subprocess.CompletedProcess:
+    def prune(self, entries: dict, wrapper: str = "mcpServers", keep: dict | None = None) -> subprocess.CompletedProcess:
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         root = Path(tmp.name)
-        (root / "s.json").write_text(json.dumps({wrapper: {"keep": {}}}), encoding="utf-8")
-        (root / "d.json").write_text(json.dumps({wrapper: {"keep": {}, **entries}}), encoding="utf-8")
+        (root / "s.json").write_text(json.dumps({wrapper: {"keep": keep or {}}}), encoding="utf-8")
+        (root / "d.json").write_text(json.dumps({wrapper: {"keep": keep or {}, **entries}}), encoding="utf-8")
         (root / "d.sc.json").write_text(json.dumps({"schemaVersion": 1, "generatorOwnedKeys": ["keep", *entries]}), encoding="utf-8")
         (root / "s.sc.json").write_text(json.dumps({"schemaVersion": 1, "generatorOwnedKeys": ["keep"]}), encoding="utf-8")
         result = subprocess.run([sys.executable, str(MERGER), "--source", str(root / "s.json"), "--dest", str(root / "d.json"),
@@ -251,6 +253,51 @@ class PrunedEntryTests(unittest.TestCase):
         self.assertIn("cwso, github, hf, odd differs from the generated entry", result.stderr)
         self.assertNotIn("ghp-literal", result.stderr + result.stdout)
         self.assertNotIn("cwso-secret-host", result.stderr + result.stdout)
+
+    # T937 (SEC-T724-01): only the reference form the generator writes for that wrapper reads as generated.
+    def test_a_reference_form_of_another_client_counts_as_edited(self):
+        cases = (
+            ("servers", None, {"a": "${X}", "b": "{env:X}", "c": "${X:-}"}, "${env:X}"),
+            ("mcp", None, {"a": "${X}", "b": "${env:X}", "c": "${X:-}"}, "{env:X}"),
+            ("mcpServers", {"env": {"A": "${A:-}"}}, {"a": "${env:X}", "b": "{env:X}", "c": "${X:-x}"}, "${X:-}"),
+            ("mcpServers", {"env": {"A": "${env:A}"}}, {"a": "${X}", "b": "{env:X}", "c": "${X:-}"}, "${env:X}"),
+            ("mcpServers", None, {"a": "{env:X}", "b": "$X", "c": "${env:X:-}"}, "${X}"),
+        )
+        for wrapper, keep, edited, generated in cases:
+            with self.subTest(wrapper=wrapper, keep=keep):
+                entries = {name: {"url": value} for name, value in edited.items()}
+                entries["same"] = {"url": generated, "headers": {"Authorization": "Bearer " + generated}}
+                result = self.prune(entries, wrapper=wrapper, keep=keep)
+                self.assertIn("pruned the retired generator server a, b, c, same", result.stderr)
+                self.assertIn(": a, b, c differs from the generated entry", result.stderr)
+
+    # T937 (TD-T724-01): a literal the generator wrote for that server and key is not an edit.
+    def test_a_generated_literal_value_is_not_an_edit(self):
+        result = self.prune({
+            "gitlab": {"command": "npx", "env": {"GITLAB_PERMISSION_MODE": "modify", "GITLAB_API_URL": "${GITLAB_API_URL}"}},
+            "context7": {"type": "http", "url": "https://mcp.context7.com/mcp"},
+            "glab2": {"command": "npx", "env": {"GITLAB_PERMISSION_MODE": "modify"}},
+            "hf-mcp-server": {"type": "http", "url": "https://huggingface.co/mcp?login", "headers": {"url": "x"}},
+        })
+        self.assertIn("pruned the retired generator server context7, gitlab, glab2, hf-mcp-server", result.stderr)
+        self.assertIn(": glab2, hf-mcp-server differs from the generated entry", result.stderr)
+        edited = self.prune({"gitlab": {"command": "npx", "env": {"GITLAB_PERMISSION_MODE": "full"}}})
+        self.assertIn(": gitlab differs from the generated entry", edited.stderr)
+
+    def test_every_value_of_the_shipped_generated_configs_reads_as_generated(self):
+        """The reference forms and `GENERATED_LITERALS` cover what the generator writes today, so each shipped
+        entry, once retired, is pruned without the "differs" note; a new literal in servers.yaml fails here."""
+        for rel, wrapper in ((".mcp.json", "mcpServers"), (".cline/mcp.json", "mcpServers"),
+                             (".vscode/mcp.json", "servers"), (".opencode/opencode.json", "mcp")):
+            data = json.loads((REPO / "implementation" / rel).read_text(encoding="utf-8"))
+            ref = MERGER_MODULE._ref_for(wrapper, data)
+            for name, entry in data[wrapper].items():
+                with self.subTest(file=rel, server=name):
+                    self.assertFalse(MERGER_MODULE.differs_from_generated(name, entry, ref))
+        self.assertIs(MERGER_MODULE._ref_for("mcpServers", json.loads(
+            (REPO / "implementation" / ".mcp.json").read_text(encoding="utf-8"))), MERGER_MODULE.CLAUDE_CODE_REF)
+        self.assertIs(MERGER_MODULE._ref_for("mcpServers", json.loads(
+            (REPO / "implementation" / ".cline" / "mcp.json").read_text(encoding="utf-8"))), MERGER_MODULE.ENV_COLON_REF)
 
 
 if __name__ == "__main__":

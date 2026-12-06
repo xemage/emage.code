@@ -1308,6 +1308,25 @@ class TestPrintableIsByteWise(_Scratch):
         self.assertTrue(proc.stderr.isascii(), proc.stderr)
 
 
+class TestRawArgvIsAsciiInMessages(_Scratch):
+    """SEC-T780-07: the two messages that echoed an argument verbatim pass it through ascii_printable."""
+
+    def test_an_unknown_option_is_echoed_byte_wise(self) -> None:
+        proc = subprocess.run(["bash", str(INSTALLER), "--bogus‮\x1b[2J"], capture_output=True, text=True,
+                              errors="surrogateescape", env=dict(os.environ, LC_ALL="C.UTF-8"), timeout=60,
+                              check=False)
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertIn("Unknown option: --bogus????[2J", proc.stderr)
+        self.assertTrue(proc.stderr.isascii(), proc.stderr)
+
+    def test_the_root_platform_message_is_byte_wise(self) -> None:
+        # Only a supported platform reaches it today, so the wrapping is checked in the source.
+        line = [l for l in INSTALLER.read_text(encoding="utf-8").splitlines()
+                if "the root hosts every platform; got --platform" in l]
+        self.assertEqual(len(line), 1, line)
+        self.assertIn('$(ascii_printable "$PLATFORM")', line[0])
+
+
 class TestPlatformMapsAreVerifiedBeforeAnyWrite(_Scratch):
     """SEC-T672-04: a platform missing from any one per-platform piece stops the run up front."""
 

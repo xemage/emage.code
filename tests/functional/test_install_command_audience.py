@@ -23,6 +23,7 @@ The contract under test:
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -31,7 +32,8 @@ import unittest
 from pathlib import Path
 
 from tests._helpers.repo import implementation_root, knowledge_root, repo_root
-from tests.functional.test_install_projections_only import path_without_rsync, run_installer
+from tests.functional.test_install_projections_only import _snapshot, path_without_rsync, run_installer
+from tests.functional.test_install_script import _bash_functions
 
 INSTALLER = repo_root() / "scripts" / "install.sh"
 PLATFORMS_DIR = implementation_root() / "platforms"
@@ -229,8 +231,110 @@ class TestStaleCopiesAreRemoved(_InstallFixture):
         self._refresh_removes("--projections-only")
 
 
+class TestSymlinkedAuthoringMarkerIsRefused(_InstallFixture):
+    """SEC-T725-03: a link on the marker path could switch the filter off (``-f`` follows it, and
+    under ``--projections-only`` implementation/ is not a managed path). Refused before any write."""
+
+    def _plant(self, target: Path, link: str) -> None:
+        real = self.tmp / f"{target.name}-real"
+        (real / "registry").mkdir(parents=True)
+        (real / "registry" / "index.json").write_text("{}\n", encoding="utf-8")
+        if link == "implementation":
+            shutil.rmtree(target / "implementation", ignore_errors=True)
+            (target / "implementation").symlink_to(real)
+        elif link == "registry":
+            (target / "implementation").mkdir(exist_ok=True)
+            (target / "implementation" / "registry").symlink_to(real / "registry")
+        else:
+            (target / "implementation" / "registry").mkdir(parents=True, exist_ok=True)
+            (target / AUTHORING_MARKER).symlink_to(real / "registry" / "index.json")
+
+    def test_a_link_on_the_marker_path_stops_the_run_before_any_write(self) -> None:
+        for mode in ("--projections-only", "--update"):
+            for link in ("implementation", "registry", "index.json"):
+                with self.subTest(mode=mode, link=link):
+                    target = self.tmp / f"marker-link{mode}-{link.replace('.', '-')}"
+                    self.install(target, "--platform", "claude-code")
+                    self.plant_stale_copies(target)
+                    self._plant(target, link)
+                    before = _snapshot(target)
+                    proc = run_installer(INSTALLER, target, "--platform", "claude-code", mode)
+                    self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+                    self.assertTrue("authoring-checkout marker path" in proc.stderr
+                                    or "refusing to write through a symlink" in proc.stderr, proc.stderr)
+                    self.assertEqual(_snapshot(target), before, "the refused run wrote")
+
+    def test_projections_only_names_the_marker_link(self) -> None:
+        # implementation/ is not a managed path here, so only the new guard can refuse it.
+        target = self.tmp / "marker-link-message"
+        self.install(target, "--platform", "claude-code")
+        self._plant(target, "implementation")
+        proc = run_installer(INSTALLER, target, "--platform", "claude-code", "--projections-only")
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertIn("refusing a symlink on the authoring-checkout marker path", proc.stderr)
+        self.assertIn("Nothing was written.", proc.stderr)
+
+
+class TestWithholdNeverDeletesTheSource(unittest.TestCase):
+    """SEC-T725-01: when the target tree, or the directory of an entry, is the source's own
+    directory (a bind mount; a symlink is the same for ``-ef`` and stands in for it here, with the
+    symlink guard stubbed out as a bind mount would pass it), nothing is removed from it."""
+
+    def _run(self, root: Path, target_tree: Path) -> subprocess.CompletedProcess:
+        script = ("set -eu\nDRY_RUN=0\n"
+                  f"TARGET={str(root / 'target')!r}\nIMPLEMENTATION={str(root / 'impl')!r}\n"
+                  + _bash_functions("ascii_printable", "printable", "run", "withhold_authoring_only")
+                  + "\ntarget_is_authoring_checkout() { return 1; }\n"
+                  "authoring_only_paths() { printf '%s\\n' commands/prepare-release.md; }\n"
+                  "refuse_unsafe_path() { :; }\n"
+                  "withhold_authoring_only .claude\n")
+        return subprocess.run(["bash", "-c", script], capture_output=True, text=True, timeout=60, check=False)
+
+    def _layout(self, root: Path) -> Path:
+        source = root / "impl" / ".claude" / "commands"
+        source.mkdir(parents=True)
+        (source / "prepare-release.md").write_text("authoring\n", encoding="utf-8")
+        (root / "target").mkdir()
+        return source / "prepare-release.md"
+
+    def test_an_aliased_tree_or_commands_directory_keeps_the_source_file(self) -> None:
+        for alias in ("tree", "commands"):
+            with self.subTest(alias=alias), tempfile.TemporaryDirectory(prefix="emage-withhold-") as tmp:
+                root = Path(tmp)
+                source_file = self._layout(root)
+                if alias == "tree":
+                    (root / "target" / ".claude").symlink_to(root / "impl" / ".claude")
+                else:
+                    (root / "target" / ".claude").mkdir()
+                    (root / "target" / ".claude" / "commands").symlink_to(source_file.parent)
+                proc = self._run(root, root / "target" / ".claude")
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                self.assertTrue(source_file.is_file(), "the source mirror's command was deleted")
+                expected = ("no authoring-only command is removed from it" if alias == "tree"
+                            else "commands/prepare-release.md is not removed from it")
+                self.assertIn(expected, proc.stderr)
+
+    def test_a_separate_target_copy_is_still_removed_even_when_hard_linked(self) -> None:
+        for kind in ("copy", "hardlink"):
+            with self.subTest(kind=kind), tempfile.TemporaryDirectory(prefix="emage-withhold-") as tmp:
+                root = Path(tmp)
+                source_file = self._layout(root)
+                commands = root / "target" / ".claude" / "commands"
+                commands.mkdir(parents=True)
+                if kind == "copy":
+                    shutil.copyfile(source_file, commands / "prepare-release.md")
+                else:
+                    os.link(source_file, commands / "prepare-release.md")
+                proc = self._run(root, root / "target" / ".claude")
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                self.assertFalse((commands / "prepare-release.md").exists(), "the target copy was kept")
+                self.assertEqual(source_file.read_text(encoding="utf-8"), "authoring\n")
+
+
 class TestBadAuthoringOnlyEntryIsRefused(_InstallFixture):
-    def _repo_with_entry(self, name: str, entry) -> Path:
+    def _repo_with(self, name: str, mutate) -> Path:
+        """A copy of scripts/ and implementation/ whose .claude manifest data ``mutate`` edits
+        in place; ``mutate`` returning False deletes the manifest instead."""
         repo = self.tmp / name
         shutil.copytree(repo_root() / "scripts", repo / "scripts",
                         ignore=shutil.ignore_patterns("__pycache__"))
@@ -238,22 +342,125 @@ class TestBadAuthoringOnlyEntryIsRefused(_InstallFixture):
                         ignore=shutil.ignore_patterns("__pycache__", "_index"))
         manifest = repo / "implementation" / ".claude" / MANIFEST_NAME
         data = json.loads(manifest.read_text(encoding="utf-8"))
-        data["authoringOnly"] = entry
-        manifest.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+        if mutate(data) is False:
+            manifest.unlink()
+        else:
+            manifest.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
         return repo
+
+    def _assert_refused(self, name: str, mutate) -> None:
+        repo = self._repo_with(f"bad-repo-{name}", mutate)
+        target = self.tmp / f"bad-target-{name}"
+        proc = run_installer(repo / "scripts" / "install.sh", target, "--platform", "claude-code")
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertIn("authoringOnly", proc.stderr)
+        self.assertFalse(target.exists(), "the installer wrote before refusing")
 
     def test_unsafe_entries_stop_the_install_before_any_write(self) -> None:
         cases = {"parent": ["../AGENTS.md"], "absolute": ["/etc/passwd"],
                  "not-a-list": "commands/plan.md", "newline": ["a\nb"]}
         for name, entry in cases.items():
             with self.subTest(case=name):
-                repo = self._repo_with_entry(f"bad-repo-{name}", entry)
-                target = self.tmp / f"bad-target-{name}"
-                proc = run_installer(repo / "scripts" / "install.sh", target,
-                                     "--platform", "claude-code")
-                self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
-                self.assertIn("authoringOnly", proc.stderr)
-                self.assertFalse(target.exists(), "the installer wrote before refusing")
+                self._assert_refused(name, lambda data, entry=entry: data.update(authoringOnly=entry))
+
+    def test_a_missing_list_or_manifest_fails_closed(self) -> None:
+        """SEC-T725-02, SEC-T762-05: no longer read as an empty list (which kept every
+        authoring-only command in the target)."""
+        cases = {"missing-key": lambda data: data.pop("authoringOnly"),
+                 "missing-files-key": lambda data: data.pop("files"),
+                 "missing-manifest": lambda data: False}
+        for name, mutate in cases.items():
+            with self.subTest(case=name):
+                self._assert_refused(name, mutate)
+
+
+class TestAuthoringOnlyListScript(unittest.TestCase):
+    """scripts/authoring-only-paths.py on its own: each check, on a synthetic manifest."""
+
+    SCRIPT = repo_root() / "scripts" / "authoring-only-paths.py"
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory(prefix="emage-authoring-list-")
+        self.addCleanup(self._tmp.cleanup)
+        self.root = Path(self._tmp.name)
+        (self.root / "platforms").mkdir()
+        self.platform({"outputDir": ".claude", "fileMap": {"commands": {"dir": "commands", "ext": ".md"}}})
+        self.files = ["agents/a.md", "commands/plan.md", "commands/prepare-release.md", "settings.json"]
+
+    def platform(self, spec: dict, name: str = "claude-code") -> None:
+        (self.root / "platforms" / f"{name}.json").write_text(json.dumps(spec), encoding="utf-8")
+
+    def run_script(self, entries, *, tree: str = ".claude", platform: str = "claude-code",
+                   kept=("settings.json", "settings.local.json"), extra: dict | None = None):
+        data = {"platform": platform, "files": self.files, "authoringOnly": entries, **(extra or {})}
+        manifest = self.root / "manifest.json"
+        manifest.write_text(json.dumps(data), encoding="utf-8")
+        return subprocess.run(["python3", "-I", str(self.SCRIPT), str(manifest), str(self.root / "platforms"),
+                               tree, *kept], capture_output=True, text=True, timeout=60, check=False)
+
+    def assert_refused(self, proc, reason: str) -> None:
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertEqual(proc.stdout, "", "a refused list must print nothing")
+        self.assertIn(reason, proc.stderr)
+
+    def test_the_shipped_form_is_printed(self) -> None:
+        proc = self.run_script(["commands/prepare-release.md"])
+        self.assertEqual((proc.returncode, proc.stdout), (0, "commands/prepare-release.md\n"), proc.stderr)
+
+    def test_every_shipped_manifest_passes(self) -> None:
+        for manifest in platform_manifests():
+            tree = manifest["outputDir"]
+            with self.subTest(tree=tree):
+                proc = subprocess.run(
+                    ["python3", "-I", str(self.SCRIPT), str(implementation_root() / tree / MANIFEST_NAME),
+                     str(PLATFORMS_DIR), tree], capture_output=True, text=True, timeout=60, check=False)
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                self.assertEqual(proc.stdout.splitlines(), expected_authoring_only(manifest))
+
+    def test_an_entry_not_listed_in_files_is_refused(self) -> None:
+        self.assert_refused(self.run_script(["commands/not-generated.md"]), "is not listed in files")
+
+    def test_an_entry_outside_the_commands_directory_is_refused(self) -> None:
+        for entry in ("agents/a.md", "settings.json"):
+            with self.subTest(entry=entry):
+                self.assert_refused(self.run_script([entry]), "commands directory")
+
+    def test_a_nested_entry_or_the_directory_itself_is_refused(self) -> None:
+        self.files += ["commands/sub/x.md", "commands"]
+        for entry in ("commands/sub/x.md", "commands"):
+            with self.subTest(entry=entry):
+                self.assert_refused(self.run_script([entry]), "commands directory")
+
+    def test_a_platform_without_commands_may_list_nothing(self) -> None:
+        self.platform({"outputDir": ".cline", "fileMap": {}}, "cline")
+        self.assertEqual(self.run_script([], tree=".cline", platform="cline").returncode, 0)
+        self.assert_refused(self.run_script(["commands/plan.md"], tree=".cline", platform="cline"),
+                            "commands directory")
+
+    def test_an_entry_under_a_kept_name_is_refused(self) -> None:
+        # A commands directory that is also a kept project-local name (GitHub's workflows/, say).
+        self.platform({"outputDir": ".github", "fileMap": {"commands": {"dir": "workflows", "ext": ".yml"}}},
+                      "github")
+        self.files.append("workflows/release.yml")
+        proc = self.run_script(["workflows/release.yml"], tree=".github", platform="github",
+                               kept=("workflows", "CODEOWNERS"))
+        self.assert_refused(proc, "project-local name")
+
+    def test_a_platform_file_for_another_tree_is_refused(self) -> None:
+        self.assert_refused(self.run_script(["commands/prepare-release.md"], tree=".opencode"), "outputDir")
+
+    def test_missing_keys_and_bad_types_are_refused(self) -> None:
+        cases = {"no-files": ({"files": None}, "files is not a list"),
+                 "bad-platform": ({"platform": "../x"}, "plain platform name"),
+                 "unknown-platform": ({"platform": "nope"}, "unreadable")}
+        for name, (extra, reason) in cases.items():
+            with self.subTest(case=name):
+                self.assert_refused(self.run_script(["commands/prepare-release.md"], extra=extra), reason)
+        manifest = self.root / "manifest.json"
+        manifest.write_text(json.dumps({"platform": "claude-code", "files": []}), encoding="utf-8")
+        proc = subprocess.run(["python3", "-I", str(self.SCRIPT), str(manifest), str(self.root / "platforms"),
+                               ".claude"], capture_output=True, text=True, timeout=60, check=False)
+        self.assert_refused(proc, "the authoringOnly key is missing")
 
 
 if __name__ == "__main__":
