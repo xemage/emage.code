@@ -151,7 +151,7 @@ class TestMainFailsClosedBeforeAnyGitCall(_Paths):
                          "    ca_file = args.git_ca_file or ''")
         calls = self.run_main(mutant, [])  # with no file the mutant still fetches, then fails later on the fake git
         self.assertTrue(calls)
-        self.assertIn("fetch", calls[0])
+        self.assertTrue(any("fetch" in call for call in calls))  # T933: the config check comes first
 
 
 class TestNetworkGitCallsCarryThePin(_Paths):
@@ -185,7 +185,10 @@ class TestNetworkGitCallsCarryThePin(_Paths):
         self.assertEqual(fetches[1][4:], ["fetch", "--unshallow", "--tags", "origin"])
         self.assertEqual(listings, ["<empty>", "<empty>"])
         self.assertFalse(Path(self.ca_dir).exists())  # removed after the fetches
-        self.assertEqual([c for c in calls if "fetch" not in c], [["rev-parse", "--is-shallow-repository"]])
+        # T933: the TLS-key check (config --list -z) comes first, before any fetch; then the shallow test
+        self.assertEqual([c for c in calls if "fetch" not in c],
+                         [["config", "--list", "-z"], ["rev-parse", "--is-shallow-repository"]])
+        self.assertEqual(calls[0], ["config", "--list", "-z"])
 
     def test_a_full_clone_fetches_once(self):
         calls, _ = self.fetches(PR, "false")
@@ -214,6 +217,96 @@ class TestNetworkGitCallsCarryThePin(_Paths):
                 run = subprocess.run(["git", *PR.tls_git_args(tls, ["config", "--get", key])], cwd=self.dir, env=env,
                                      capture_output=True, text=True, timeout=60, check=False)
                 self.assertEqual((run.returncode, run.stdout.strip()), (0, wanted), run.stderr)
+
+
+class TestUrlSpecificTlsKeysAreRefusedBeforeTheFetches(_Paths):
+    """T933 (SEC-T920-04, SEC-T932-01): a URL-specific sslCAInfo / sslCAPath with another value, or an sslVerify that is
+    not true, stops fetch_release_refs before the first fetch, without printing a path, URL, key or value."""
+
+    SECRET = "t933-secret-user"
+
+    def run_with_config(self, config: str, module=None):
+        """fetch_release_refs with a fake git whose `config --list -z` answers ``config`` (NUL-separated entries)."""
+        calls: list[list[str]] = []
+
+        def fake_git(args):
+            calls.append(args)
+            return config if args[:1] == ["config"] else ""
+
+        with mock.patch.object(module or PR, "run_git", fake_git):
+            (module or PR).fetch_release_refs(str(self.good))
+        return calls
+
+    def refused(self, config: str, why: str, module=None) -> None:
+        with self.assertRaises(PR.ReleasePublishError) as caught:
+            self.run_with_config(config, module)
+        text = str(caught.exception)
+        self.assertIn(why, text)
+        for secret in (self.SECRET, "/other-ca", "gitlab.invalid", str(self.dir), str(self.good)):
+            self.assertNotIn(secret, text)
+
+    def test_the_happy_path_and_the_runners_own_key_pass(self):
+        own = f"http.https://gitlab.invalid.sslcainfo\n{self.good}\0"
+        for config in ("", "user.name\nx\0", own, own + "http.sslverify\ntrue\0", "http.sslverify\0",
+                       "http.https://gitlab.invalid.sslverify\ntrue\0", f"http.sslcainfo\n{self.good}\0"):
+            with self.subTest(config=config):
+                calls = self.run_with_config(config)
+                self.assertEqual(len([c for c in calls if "fetch" in c]), 1)  # the one fetch; fake rev-parse says "": no unshallow
+                self.assertEqual(calls[0], ["config", "--list", "-z"])
+
+    def test_another_ca_file_or_directory_for_a_url_is_refused_before_any_fetch(self):
+        for key, value in (("http.https://gitlab.invalid.sslcainfo", "/other-ca"),
+                           (f"http.https://{self.SECRET}@gitlab.invalid.sslcainfo", "/other-ca"),
+                           ("http.https://gitlab.invalid/group.sslcapath", "/other-ca"),
+                           ("http.https://gitlab.invalid.sslcapath", ""),
+                           ("http.https://gitlab.invalid.sslcainfo", "")):
+            with self.subTest(key=key):
+                self.refused(f"{key}\n{value}\0", "holds another value than the pin")
+        calls: list[list[str]] = []
+        with mock.patch.object(PR, "run_git", lambda a: calls.append(a) or "http.https://g.sslcainfo\n/other-ca\0"):
+            self.assertRaises(PR.ReleasePublishError, PR.fetch_release_refs, str(self.good))
+        self.assertEqual(calls, [["config", "--list", "-z"]])
+
+    def test_ssl_verify_other_than_true_is_refused(self):
+        for key in ("http.sslverify", "http.https://gitlab.invalid.sslverify", f"http.https://{self.SECRET}@gitlab.invalid.sslverify"):
+            for value in ("false", "", "no", "0", "FALSE"):
+                with self.subTest(key=key, value=value):
+                    self.refused(f"{key}\n{value}\0", "is not true")
+
+    def test_real_git_output_has_the_shape_the_check_reads(self):
+        """Local only: a throwaway global config read through GIT_CONFIG_GLOBAL, never the user's."""
+        cfg = self.dir / "gitconfig"
+        env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": str(self.dir), "GIT_CONFIG_NOSYSTEM": "1",
+               "GIT_CONFIG_GLOBAL": str(cfg)}
+        for key, value, ok in ((f"http.https://gitlab.invalid.sslCAInfo", str(self.good), True),
+                               ("http.https://gitlab.invalid.sslCAInfo", "/other-ca", False),
+                               ("http.sslVerify", "false", False), ("http.https://gitlab.invalid/a?b=c.sslVerify", "false", False)):
+            with self.subTest(key=key, value=value):
+                cfg.write_text("", encoding="utf-8")
+                subprocess.run(["git", "config", "--global", key, value], env=env, check=True, timeout=30)
+                listing = subprocess.run(["git", "config", "--list", "-z"], env=env, capture_output=True, text=True,
+                                         timeout=30, check=True).stdout
+                if ok:
+                    self.assertEqual(len([c for c in self.run_with_config(listing) if 'fetch' in c]), 1)
+                else:
+                    with self.assertRaises(PR.ReleasePublishError):
+                        self.run_with_config(listing)
+
+    def test_mutations_of_the_check_are_detected(self):
+        bad_ca = "http.https://gitlab.invalid.sslcainfo\n/other-ca\0"
+        for name, old, new, config, why in (
+                ("check not called", "        refuse_url_specific_tls_keys(tls)  # T933: before the first fetch\n", "",
+                 bad_ca, "holds another value"),
+                ("CA value not compared", 'if value != (tls.ca_file if name.endswith("cainfo") else tls.ca_path):',
+                 "if False:", bad_ca, "holds another value"),
+                ("sslVerify not checked", 'and sep and value != "true"', "and False", "http.sslverify\nfalse\0",
+                 "is not true"),
+                ("sslVerify under a URL skipped", r'http\.(.+\.)?sslverify', r"http\.sslverify",
+                 "http.https://g.sslverify\nfalse\0", "is not true")):
+            with self.subTest(name):
+                module = mutated(old, new)
+                with self.assertRaises(AssertionError):  # the mutant no longer refuses (or no longer says why)
+                    self.refused(config, why, module)
 
 
 class TestNoOtherNetworkGitCall(unittest.TestCase):

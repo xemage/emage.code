@@ -324,13 +324,19 @@ fetch the same way (SEC-T756-02): `mkdir /tmp/ca-path-empty`, then `sh scripts/c
 gate runs the same check before its fetches. The check fails the job closed when the CA file is unset, empty
 or not a regular, non-empty file, and when a URL-specific `http.<url>.sslCAInfo` or `sslCAPath` in any git
 configuration would outrank the `-c` keys or holds another value (SEC-T920-04; it is given
-`"${CI_PROJECT_URL}.git"`, never the clone URL, and prints no path, key or value). Whether the `dind` runner
+`"${CI_PROJECT_URL}.git"`, never the clone URL, and prints no path, key or value). It also fails closed when
+any of `GIT_SSL_CAINFO`, `GIT_SSL_CAPATH`, `GIT_SSL_NO_VERIFY`, `GIT_SSL_CERT`, `GIT_SSL_KEY` or
+`GIT_SSL_CERT_PASSWORD_PROTECTED` is set, even empty (git reads them after its configuration), and when an
+`http.sslVerify` or `http.<url>.sslVerify` in any scope is not `true` (T933, SEC-T932-01). `scripts/publish-release.py`
+makes the same URL-specific and `sslVerify` checks in Python before its fetches (T933, SEC-T920-04); it already
+withholds `GIT_SSL_*` from git. Whether the `dind` runner
 of `unit-tests` provides `CI_SERVER_TLS_CA_FILE` is proven only by its pipeline; if it does not, the job
 fails and the fix is on that runner, not a fallback to the image's store. The runner's own clone, which
 pins `http.<host>.sslCAInfo` to the same file itself, gets an empty `http.sslCAPath` from the `default:`
 `hooks: pre_get_sources_script` (SEC-T920-03), so libcurl does not add its compiled-in CA directory; no
 job may set its own `hooks` or `inherit`. `tests/functional/test_ci_hash_pins.py` pins these lines, the
-exact `python:3.12-alpine` digest (SEC-T918-03), and the sha256 of every script the pinned jobs call and
+exact `python:3.12-alpine` digest (SEC-T918-03; also for a registry-prefixed form, T933), every network git line of the
+branch jobs (the listed network subcommands of `NETWORK_GIT_SUBCOMMANDS`, T933), and the sha256 of every `*.py` or `*.sh` file the pinned jobs call, in any directory, and
 of `tests/fixtures/ca-chains/SHA256SUMS` (SEC-T918-01, -02): a change to one of those files fails that
 test until its hash is updated there, and that update is reviewed by the Security Engineer.
 
