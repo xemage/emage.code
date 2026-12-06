@@ -1,0 +1,8 @@
+# T931 (SEC-T918-04): a job holding `script` twice. PyYAML's safe_load keeps the second list silently;
+# tests/functional/test_ci_hash_pins.py's UniqueKeyLoader must refuse the file.
+job:
+  stage: test
+  script:
+    - echo pinned
+  script:
+    - echo replaced

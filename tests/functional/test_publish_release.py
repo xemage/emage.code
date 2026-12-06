@@ -1220,7 +1220,8 @@ class TestCiSupplyChainPins(unittest.TestCase):
 
     def test_the_release_job_pins_the_host_and_never_puts_the_token_in_argv(self):
         job = re.search(r"^release:\n(?:[ \t].*\n|\n)+", self.ci, re.M).group(0)
-        self.assertIn('--expected-host "${CI_SERVER_HOST}"', job)
+        self.assertIn("--expected-host gitlab.com --project-id", job)  # SEC-T928-05: the literal host
+        self.assertNotIn("CI_SERVER_HOST", "\n".join(ln for ln in job.splitlines() if not ln.lstrip().startswith("#")))
         self.assertNotRegex(job, r"--token(?!-env(?![\w-])|-header JOB-TOKEN(?=\s|$))")  # T686: only --token-env NAME and the fixed header option
 
 

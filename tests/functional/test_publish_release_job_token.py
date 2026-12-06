@@ -533,7 +533,9 @@ class TestTheCiJobs(unittest.TestCase):
     def test_the_release_job_uses_the_job_token_in_the_job_token_header(self):
         body = "\n".join(self.code(self.jobs["release"]))
         self.assertIn("--token-env CI_JOB_TOKEN --token-header JOB-TOKEN", body)
-        self.assertIn('--expected-host "${CI_SERVER_HOST}"', body)
+        self.assertIn("--expected-host gitlab.com --project-id", body)  # SEC-T928-05: the literal host, exactly once
+        self.assertEqual(len(re.findall(r"--expected-host\s+\S+", body)), 1)
+        self.assertNotIn("CI_SERVER_HOST", body)
         self.assertEqual(len(re.findall(r"--token-env\s+\S+", body)), 1)
         self.assertNotIn("--token-env WIKI_TOKEN", body)
         self.assertNotIn("--token-header PRIVATE-TOKEN", body)
@@ -566,8 +568,9 @@ class TestTheCiJobs(unittest.TestCase):
     def test_wiki_sync_still_runs_the_wiki_script_with_the_wiki_token(self):
         body = "\n".join(self.code(self.jobs["wiki-sync"]))
         # T927 (TD-T923-02): -I, and the API calls trust only the runner's CA file
-        self.assertIn('python3 -I scripts/sync-wiki.py --ca-file "${CI_SERVER_TLS_CA_FILE}" --expected-host "${CI_SERVER_HOST}"',
-                      body)  # SEC-T928-01: the host pin
+        self.assertIn('python3 -I scripts/sync-wiki.py --ca-file "${CI_SERVER_TLS_CA_FILE}" --expected-host gitlab.com\n',
+                      body + "\n")  # SEC-T928-01: the host pin; SEC-T928-05: the literal gitlab.com, ending the line
+        self.assertNotIn("CI_SERVER_HOST", body)
         self.assertIn('if [ -z "$WIKI_TOKEN" ]', body)
         self.assertIn('$CI_COMMIT_BRANCH == "develop"', body)
 
@@ -706,13 +709,14 @@ class TestTheDocs(unittest.TestCase):
             "job token permission and allowlist settings",
             "protected and masked",
             "only by the `wiki-sync` job",
-            "typically Developer",
+            "role **Planner**, the least role that can edit the wiki",  # TD-T929-01 (a); was "typically Developer"
             "glab release create",
             "401 or 403",
             "no variable whose value contains the job token, `WIKI_TOKEN` or the token that was passed",
         ):
             with self.subTest(needle=needle):
                 self.assertIn(needle, self.section)
+        self.assertNotIn("typically Developer", self.section)  # TD-T929-01 (a): Reporter cannot edit the wiki either
 
     def test_the_unverified_points_and_the_rehearsal_checklist_are_in_the_section(self):
         for needle in ("(unverified)", "protected tags also restrict release create, update and delete",

@@ -226,8 +226,9 @@ The project uses **Semantic Versioning** (`vMAJOR.MINOR.PATCH`) and
    unfilled placeholder in one passes this rule. Since T686 the `release` job authenticates with the GitLab job token: it reads
    `CI_JOB_TOKEN` through `--token-env CI_JOB_TOKEN --token-header JOB-TOKEN`, so the value is never
    in argv, is sent only in the `JOB-TOKEN` header (the script accepts only `PRIVATE-TOKEN` and
-   `JOB-TOKEN` as header names, and never follows a redirect), and the API host is pinned to
-   `CI_SERVER_HOST`. The `git` and `apk` child processes get an allowlisted environment, and no
+   `JOB-TOKEN` as header names, and never follows a redirect), and the API host is pinned to the
+   literal `gitlab.com` (`--expected-host gitlab.com`, SEC-T928-05; moving the project to another
+   GitLab host needs that job line changed). The `git` and `apk` child processes get an allowlisted environment, and no
    variable whose value contains the job token is passed to either of them, whatever the variable is
    called (the same token also appears as `CI_REGISTRY_PASSWORD` and inside `CI_REPOSITORY_URL`). The job no longer uses
    `WIKI_TOKEN`; see "Release token and permissions" below.
@@ -257,8 +258,9 @@ A job token acts with the permissions of that user, so:
   job holds one. The real controls are the protected `v*` tags (Maintainers) and GitLab's job token
   permission and allowlist settings (on newer GitLab versions, fine-grained job token permissions).
 - `WIKI_TOKEN` is used **only by the `wiki-sync` job** (the Wiki API does not accept job tokens). It
-  must be a **protected and masked** CI/CD variable holding a token with the minimum role that can
-  edit the wiki (typically Developer) and the `api` scope that wiki pages need. The release job does
+  must be a **protected and masked** CI/CD variable holding a project access token with role
+  **Planner**, the least role that can edit the wiki (Guest and Reporter cannot; TD-T929-01, see
+  `docs/wiki/README.md`), and the `api` scope that wiki pages need, renewed before it expires. The release job does
   not use it; its `git` and `apk` child processes also never see it.
 - What the child-process filter does, exactly: `git` and `apk` get only allowlisted variable names
   (`PATH`, `HOME`, locale, temp directory, proxy and CA-bundle variables, and the few `GIT_*` names
@@ -314,21 +316,43 @@ exists, not that `tls-ca-file` is set, so the user's check that `tls-ca-file` is
 `tls-ca-file`, `gitlab-runner verify`, restart), not in the pipeline: do not drop the guard, and do not
 widen `scripts/run-allowlisted.py`'s allowlist to pass `GIT_SSL_*` or `CI_SERVER_TLS_CA_FILE` through.
 No CI/CD variable named `CI_SERVER_TLS_CA_FILE` may exist at project, group or instance level: it would
-replace the runner's file, and no test reads those settings. The runner's own clone, before the first
-job line, is not covered by this.
+replace the runner's file, and no test reads those settings.
+
+**The other fetches and the runner's clone (T931, plan-212).** `unit-tests` and `main-develop-drift-check`
+fetch the same way (SEC-T756-02): `mkdir /tmp/ca-path-empty`, then `sh scripts/check-git-ca-pin.sh`, then
+`git -c http.sslCAInfo="${CI_SERVER_TLS_CA_FILE:?}" -c http.sslCAPath=/tmp/ca-path-empty fetch …`; the drift
+gate runs the same check before its fetches. The check fails the job closed when the CA file is unset, empty
+or not a regular, non-empty file, and when a URL-specific `http.<url>.sslCAInfo` or `sslCAPath` in any git
+configuration would outrank the `-c` keys or holds another value (SEC-T920-04; it is given
+`"${CI_PROJECT_URL}.git"`, never the clone URL, and prints no path, key or value). Whether the `dind` runner
+of `unit-tests` provides `CI_SERVER_TLS_CA_FILE` is proven only by its pipeline; if it does not, the job
+fails and the fix is on that runner, not a fallback to the image's store. The runner's own clone, which
+pins `http.<host>.sslCAInfo` to the same file itself, gets an empty `http.sslCAPath` from the `default:`
+`hooks: pre_get_sources_script` (SEC-T920-03), so libcurl does not add its compiled-in CA directory; no
+job may set its own `hooks` or `inherit`. `tests/functional/test_ci_hash_pins.py` pins these lines, the
+exact `python:3.12-alpine` digest (SEC-T918-03), and the sha256 of every script the pinned jobs call and
+of `tests/fixtures/ca-chains/SHA256SUMS` (SEC-T918-01, -02): a change to one of those files fails that
+test until its hash is updated there, and that update is reviewed by the Security Engineer.
 
 **`wiki-sync` trusts the same kind of file (T927, TD-T923-02).** The `wiki-sync` job sends `WIKI_TOKEN`
-in `PRIVATE-TOKEN`, so it runs `python3 -I scripts/sync-wiki.py --ca-file "${CI_SERVER_TLS_CA_FILE}" --expected-host "${CI_SERVER_HOST}"`.
+in `PRIVATE-TOKEN`, so it runs `python3 -I scripts/sync-wiki.py --ca-file "${CI_SERVER_TLS_CA_FILE}" --expected-host gitlab.com`.
 The script makes the same checks as `publish-release.py` (a regular, non-empty file given by an absolute
 path; `OPENSSL_CONF` and `OPENSSL_CONF_INCLUDE` refused; `CI_API_V4_URL` and `CI_PROJECT_ID` checked by
-`validate_api_target`, with the host pinned to `CI_SERVER_HOST`, SEC-T928-01) before its first API call, and
+`validate_api_target`, with the host pinned, SEC-T928-01) before its first API call, and
 builds its opener from that file alone, with redirects and plain `http://` refused; without the option it reads `CI_SERVER_TLS_CA_FILE` itself.
+The host pin is the literal `gitlab.com` in both token jobs, `wiki-sync` and `release` (SEC-T928-05, the user's
+choice of 2026-12-06), so no CI/CD variable chooses the host that receives a token; moving the project to another
+GitLab host needs those two job lines and their pins in `tests/functional/test_ci_hash_pins.py` changed. Without
+`--expected-host` the scripts still fall back to `CI_SERVER_HOST` (and refuse to run in CI with neither), for a
+manual run.
 The code is duplicated, not shared, because `publish-release.py` runs under `python3 -I` and imports
 nothing from `scripts/`; `tests/functional/test_sync_wiki_ca.py` keeps the two equivalent. `wiki-sync`
 has no `tags:`, so it runs on the `docker` runner, not on the release-gate runner, and whether that
 runner provides `CI_SERVER_TLS_CA_FILE` is not proven by a test. A missing file fails the job visibly
-(`allow_failure: true` keeps the pipeline green); it never falls back to the image's store. The fix is
-then on that runner, by the user, not in the pipeline.
+and, since TD-T929-01 (b) (the job has no `allow_failure`), turns the `develop` push pipeline red; it never
+falls back to the image's store. The fix is then on that runner, by the user, not in the pipeline. Any
+other failed sync (a page answered HTTP 401 or 403, or a GitLab wiki outage) turns that pipeline red too;
+merge request pipelines do not run the job. An unset `WIKI_TOKEN` is still a skip that exits 0.
 
 - [ ] Runtime proof (T927, the first `wiki-sync` run on `develop` after the merge): the job passed and
       the log shows the pages `[updated]` or `[created]`. That proves that the `docker` runner provides a CA

@@ -16,7 +16,8 @@ fixed allowlist (``TOKEN_HEADERS``: ``PRIVATE-TOKEN``, the default, and
 ``JOB-TOKEN``). ``--token`` is still accepted but deprecated: it prints a warning
 (never the value) because argv is world-readable on a runner.
 The API target is parsed, not prefix-matched (``validate_api_target``), the
-host can be pinned (``--expected-host``, default ``CI_SERVER_HOST``), and the
+host can be pinned (``--expected-host``, default ``CI_SERVER_HOST``; the CI job
+passes the literal ``gitlab.com``, SEC-T928-05), and the
 HTTP opener refuses every redirect, so the token header is never re-sent to a
 second location (T675).
 Every git call that reaches the network trusts only ``--git-ca-file`` (CI: the
@@ -200,7 +201,7 @@ def _api_url_problem(api_v4_url: str, expected_host: str | None) -> str | None:
 def validate_api_target(api_v4_url: str, project_id: str, expected_host: str | None = None) -> None:
     """Fail closed unless the API base is a clean https ``.../api/v4`` URL and the project id is digits.
 
-    ``expected_host`` (CI: ``CI_SERVER_HOST``) pins the host name when given, so a
+    ``expected_host`` (CI: the literal ``gitlab.com``) pins the host name when given, so a
     wrong ``--api-v4-url`` can never receive the token. The checks are on a real
     URL parse: https only, a host name, no user information, no query, no fragment.
     """
@@ -221,7 +222,7 @@ def resolve_expected_host(flag: str | None, environ: dict[str, str] | None = Non
     host = flag if flag is not None else environ.get("CI_SERVER_HOST")
     if host is None:
         if environ.get("CI"):
-            raise ReleasePublishError("--expected-host is required in CI (pass \"${CI_SERVER_HOST}\")")
+            raise ReleasePublishError("--expected-host is required in CI (the job passes --expected-host gitlab.com)")
         return None
     if not host.strip():
         raise ReleasePublishError("invalid --expected-host: must not be empty")
@@ -861,7 +862,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--expected-host",
         default=None,
-        help="pin the host of --api-v4-url (default: $CI_SERVER_HOST when set; required in CI)",
+        help="pin the host of --api-v4-url (CI: gitlab.com; default: $CI_SERVER_HOST when set; required in CI)",
     )
     parser.add_argument(
         "--git-ca-file",

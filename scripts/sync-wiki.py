@@ -16,10 +16,18 @@ Required environment:
   CI_PROJECT_ID    numeric project id                (set by GitLab CI)
   WIKI_TOKEN       project access token, scope `api` (CI/CD variable)
 
+WIKI_TOKEN (TD-T929-01): a project access token with role Planner, the least role that can write the wiki (GitLab's
+permissions table, https://docs.gitlab.com/user/permissions/, "Project permissions for wikis": Planner, Developer,
+Maintainer and Owner can create and edit pages; Guest can only view the wiki, and Reporter cannot edit it), scope
+``api``, held in a Protected and Masked CI/CD variable, and renewed before it expires. HTTP 401 (token revoked or
+expired) and 403 (role too low) get a static hint beside the [FAIL] line; no message prints the token.
+
 API target (T927, SEC-T928-01): ``CI_API_V4_URL`` and ``CI_PROJECT_ID`` are validated before any call, with the
 checks of ``validate_api_target`` in scripts/publish-release.py (https only, a host name, no user information, query
 or fragment, an ``/api/v4`` path without ``.``/``..`` segments, a digits-only project id), and the host is pinned to
-``--expected-host``, else ``CI_SERVER_HOST`` (required in CI). The opener also refuses plain ``http://``.
+``--expected-host``, else ``CI_SERVER_HOST`` (required in CI). The opener also refuses plain ``http://``. The CI job
+passes the literal ``--expected-host gitlab.com`` (SEC-T928-05), so no CI variable chooses the host that receives
+``WIKI_TOKEN``; the ``CI_SERVER_HOST`` fallback is for a manual run.
 
 TLS (T927, TD-T923-02): every API call trusts only the CA file given by ``--ca-file`` (CI: the runner's file,
 ``--ca-file "${CI_SERVER_TLS_CA_FILE}"``) or, without the option, by ``CI_SERVER_TLS_CA_FILE``. ``main()`` validates
@@ -58,6 +66,14 @@ CONTROL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f]")
 CA_FILE_VARIABLE = "CI_SERVER_TLS_CA_FILE"
 API_PATH_RE = re.compile(r"(/(?!\.{1,2}(?:/|$))[A-Za-z0-9._~-]+)*/api/v4")
 OPENSSL_CONFIG_ENV = ("OPENSSL_CONF", "OPENSSL_CONF_INCLUDE")
+# TD-T929-01 (c): a static hint for the two answers that point at WIKI_TOKEN itself. Fixed text only: no token, no URL,
+# no response header. Roles per GitLab's permissions table (docs.gitlab.com/user/permissions, wikis).
+AUTH_HINTS = {
+    401: ("hint: HTTP 401: GitLab did not accept WIKI_TOKEN; the token is probably revoked or expired. Create a new "
+          "project access token (role Planner, scope api) and update the WIKI_TOKEN CI/CD variable (docs/wiki/README.md)."),
+    403: ("hint: HTTP 403: the token's role is too low to write the wiki. It needs role Planner, Developer, Maintainer "
+          "or Owner; Guest and Reporter cannot edit wiki pages (docs/wiki/README.md)."),
+}
 
 
 class WikiSyncError(RuntimeError):
@@ -143,7 +159,7 @@ def resolve_expected_host(flag: str | None, environ: dict[str, str] | None = Non
     host = flag if flag is not None else environ.get("CI_SERVER_HOST")
     if host is None:
         if environ.get("CI"):
-            raise WikiSyncError("--expected-host is required in CI (pass \"${CI_SERVER_HOST}\")")
+            raise WikiSyncError("--expected-host is required in CI (the job passes --expected-host gitlab.com)")
         return None
     if not host.strip():
         raise WikiSyncError("invalid --expected-host: must not be empty")
@@ -232,7 +248,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                         help=f"absolute path of the only CA file the API calls trust (CI: \"${{{CA_FILE_VARIABLE}}}\"); "
                              f"default: the value of {CA_FILE_VARIABLE}")
     parser.add_argument("--expected-host", default=None,
-                        help='the only host CI_API_V4_URL may name (CI: "${CI_SERVER_HOST}"); default: $CI_SERVER_HOST, '
+                        help="the only host CI_API_V4_URL may name (CI: gitlab.com); default: $CI_SERVER_HOST, "
                              "required in CI")
     return parser.parse_args(argv)
 
@@ -287,6 +303,9 @@ def upsert_page(api: str, project_id: str, token: str, slug: str, title: str, co
         return True
 
     print(f"  [FAIL] {slug}: HTTP {code} payload={payload}")
+    hint = AUTH_HINTS.get(code)
+    if hint:
+        print(f"  {hint}")
     return False
 
 

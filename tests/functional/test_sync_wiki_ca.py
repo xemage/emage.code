@@ -23,6 +23,7 @@ import io
 import os
 import re
 import ssl
+import subprocess
 import tempfile
 import threading
 import unittest
@@ -36,17 +37,17 @@ import yaml
 
 from tests._helpers.loopback import LOOPBACK_NO_PROXY, bypass_proxies_for_loopback
 from tests._helpers.repo import repo_root
+from tests.functional.test_ci_hash_pins import WIKI_SYNC_COMMAND  # SEC-T928-05: one pinned line, host gitlab.com
 from tests.functional.test_publish_release import synthetic_ca_file
 from tests.functional.test_publish_release_api_ca import PR, _ders, _Server, _WithPki
 
 SCRIPT = repo_root() / "scripts" / "sync-wiki.py"
 CI = repo_root() / ".gitlab-ci.yml"
-WIKI_SYNC_COMMAND = ('python3 -I scripts/sync-wiki.py --ca-file "${CI_SERVER_TLS_CA_FILE}" '
-                     '--expected-host "${CI_SERVER_HOST}"')
 FAKE_TOKEN = "t927-fake-wiki-token"
 OPENSSL_SECRET = "/t927-openssl-conf-value"
 SECRET_USER = "t927-userinfo-secret"
 TOKEN_MARK = "t927-fake-wiki-token-value"
+HEADER_MARK = "t930-response-header-value"
 BAD_TOKENS = {"ends in LF": f"{TOKEN_MARK}\n", "holds CR": f"{TOKEN_MARK}\rX", "holds NUL": f"{TOKEN_MARK}\x00",
               "holds ESC": f"{TOKEN_MARK}\x1b[2J", "holds DEL": f"{TOKEN_MARK}\x7f", "holds TAB": f"\t{TOKEN_MARK}"}
 
@@ -64,6 +65,7 @@ SW = load_sync_wiki()
 class _WikiHandler(http.server.BaseHTTPRequestHandler):
     seen: list = []
     redirect_to: str | None = None
+    status: int = 200  # TD-T929-01 (c): another status answers every request with HEADER_MARK in a response header
 
     def _answer(self):
         type(self).seen.append((self.command, self.headers.get("PRIVATE-TOKEN")))
@@ -76,8 +78,10 @@ class _WikiHandler(http.server.BaseHTTPRequestHandler):
             self.send_header("Content-Length", "0")
             self.end_headers()
             return
-        body = b'{"slug": "page"}'
-        self.send_response(200)
+        body = b'{"slug": "page"}' if self.status == 200 else b'{"message": "denied"}'
+        self.send_response(self.status)
+        if self.status != 200:
+            self.send_header("WWW-Authenticate", f'Bearer realm="{HEADER_MARK}"')
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -90,8 +94,8 @@ class _WikiHandler(http.server.BaseHTTPRequestHandler):
 
 
 class _WikiPki(_WithPki):
-    def serve_wiki(self, leaf: str = "leaf", redirect_to: str | None = None) -> tuple[type, str]:
-        handler = type("Handler", (_WikiHandler,), {"seen": [], "redirect_to": redirect_to})
+    def serve_wiki(self, leaf: str = "leaf", redirect_to: str | None = None, status: int = 200) -> tuple[type, str]:
+        handler = type("Handler", (_WikiHandler,), {"seen": [], "redirect_to": redirect_to, "status": status})
         server = _Server(("127.0.0.1", 0), handler)
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         context.load_cert_chain(self.pki.chain(leaf), self.pki.dir / f"{leaf}.key")
@@ -204,6 +208,67 @@ class TestALocalTlsServer(_WikiPki):
             with self.assertRaisesRegex(urllib.error.URLError, "CERTIFICATE_VERIFY_FAILED"):
                 SW.main(["--ca-file", str(self.pki.unrelated), *pin])
         self.assertEqual(handler.seen, [("PUT", FAKE_TOKEN)])
+
+
+class TestAuthFailureHints(_WikiPki):
+    """TD-T929-01 (c): on HTTP 401 and 403 the [FAIL] line gets a static hint naming the cause; never the token, the
+    URL or a response header. Through main() against a local TLS server, with a fake token."""
+
+    def _sync(self, status: int) -> tuple[int, str, list]:
+        handler, url = self.serve_wiki(status=status)
+        wiki = self.pki.dir / f"wiki-{status}"
+        wiki.mkdir()
+        for name in ("one.md", "two.md"):
+            (wiki / name).write_text("# Page\n", encoding="utf-8")
+        env = {"CI_API_V4_URL": url, "CI_PROJECT_ID": "1", "WIKI_TOKEN": FAKE_TOKEN}
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.dict(os.environ, env), mock.patch.object(SW, "WIKI_DIR", wiki), \
+                mock.patch.object(SW, "OPENER", SW.OPENER), redirect_stdout(out), redirect_stderr(err):
+            code = SW.main(["--ca-file", str(self.pki.intermediate), "--expected-host", "127.0.0.1"])
+        return code, out.getvalue() + err.getvalue(), handler.seen
+
+    def test_401_and_403_print_their_hint_once_per_failed_page_and_nothing_secret(self):
+        causes = {401: "probably revoked or expired", 403: "role is too low"}
+        for status, cause in causes.items():
+            with self.subTest(status=status):
+                code, text, seen = self._sync(status)
+                self.assertEqual(code, 1)
+                self.assertEqual(seen, [("PUT", FAKE_TOKEN), ("POST", FAKE_TOKEN)] * 2)  # the token was sent
+                self.assertEqual(text.count(f"[FAIL] one: HTTP {status}"), 1)
+                self.assertEqual(text.count(SW.AUTH_HINTS[status]), 2)
+                self.assertIn(cause, SW.AUTH_HINTS[status])
+                self.assertNotIn(causes[401 if status == 403 else 403], text)  # the other code's cause is not named
+                for secret in (FAKE_TOKEN, HEADER_MARK, "/wikis"):
+                    self.assertNotIn(secret, text)
+                # the API base (validated: https, no user information) is named once, by the existing "Syncing" line
+                self.assertEqual(text.count("127.0.0.1"), 1)
+                self.assertTrue(text.startswith("Syncing 2 wiki page(s) to project 1 via https://127.0.0.1:"))
+
+    def test_the_hints_are_static_and_name_the_role(self):
+        self.assertEqual(sorted(SW.AUTH_HINTS), [401, 403])
+        for status, hint in SW.AUTH_HINTS.items():
+            with self.subTest(status=status):
+                self.assertTrue(hint.startswith(f"hint: HTTP {status}: "))
+                self.assertIn("Planner", hint)
+                self.assertNotRegex(hint, r"[{}%]|https?://|glpat-")
+        self.assertIn("Guest and Reporter cannot", SW.AUTH_HINTS[403])
+
+    def test_no_hint_for_any_other_answer(self):
+        for status, payload in ((404, {"message": "404 Not Found"}), (500, None), (302, None), (422, {"x": 1})):
+            out = io.StringIO()
+            with self.subTest(status=status), mock.patch.object(SW, "request", return_value=(status, payload)), \
+                    redirect_stdout(out):
+                self.assertFalse(SW.upsert_page("https://h/api/v4", "1", FAKE_TOKEN, "s", "t", "c"))
+                self.assertIn(f"[FAIL] s: HTTP {status}", out.getvalue())
+                self.assertNotIn("hint:", out.getvalue())
+
+    def test_the_hint_follows_the_code_of_the_failing_request(self):
+        """PUT 404 (no such page) then POST 403: the hint is the one for the POST's code, printed after [FAIL]."""
+        out = io.StringIO()
+        with mock.patch.object(SW, "request", side_effect=[(404, None), (403, None)]), redirect_stdout(out):
+            self.assertFalse(SW.upsert_page("https://h/api/v4", "1", FAKE_TOKEN, "s", "t", "c"))
+        lines = out.getvalue().splitlines()
+        self.assertEqual(lines, ["  [FAIL] s: HTTP 403 payload=None", f"  {SW.AUTH_HINTS[403]}"])
 
 
 def _refusal_cases(test: unittest.TestCase) -> tuple[dict, dict]:
@@ -555,7 +620,8 @@ class _Normalise(ast.NodeTransformer):
 
 
 def _normalised_body(path: Path, qualname: str) -> str:
-    """The function's arguments and body with docstrings dropped, every str constant and f-string replaced by "S", and
+    """The function's arguments and body with docstrings dropped, message text replaced by "S" (only the string arguments
+    of ``raise E(...)`` and string ``return`` values, see _Normalise; every other literal is compared, SEC-T928-04), and
     the two error classes renamed "E"; the function's own name is not compared."""
     tree = ast.parse(path.read_text(encoding="utf-8"))
     scope = tree.body
@@ -589,10 +655,31 @@ class TestTheWikiSyncJob(unittest.TestCase):
     def test_the_script_line_passes_the_runner_ca_file_and_host_under_isolated_mode(self):
         self.assertEqual(wiki_sync_line_problems(self.job), [])
 
-    def test_the_job_keeps_allow_failure_and_the_default_runner(self):
-        self.assertIs(self.job["allow_failure"], True)
+    def test_the_job_fails_the_pipeline_and_keeps_the_default_runner(self):
+        # TD-T929-01 (b): was assertIs(allow_failure, True) (T927); now no allow_failure anywhere in the job, so a
+        # failed sync turns the develop push pipeline red (the pin itself: test_ci_hash_pins.token_job_problems).
+        self.assertNotIn("allow_failure", self.job)
+        self.assertTrue(all("allow_failure" not in rule for rule in self.job["rules"]))
+        self.assertNotIn("when", self.job)
         self.assertNotIn("tags", self.job)
         self.assertNotIn("variables", self.job)  # nothing such as OPENSSL_CONF or a CA override is set here
+
+    def _guard(self, env: dict[str, str]) -> subprocess.CompletedProcess:
+        """The job's first step, as written, then a marker line the skip must never reach; sh -e like the runner."""
+        return subprocess.run(["sh", "-ec", self.job["script"][0] + "\necho T930-AFTER-THE-GUARD"],
+                              env={"PATH": "/usr/bin:/bin", **env}, capture_output=True, text=True, timeout=30, check=False)
+
+    def test_an_unset_or_empty_wiki_token_is_a_skip_with_exit_0(self):
+        """TD-T929-01 (b): without allow_failure, the skip must stay a success: exit 0, before the sync line."""
+        for name, env in (("unset", {}), ("empty", {"WIKI_TOKEN": ""})):
+            with self.subTest(name):
+                run = self._guard(env)
+                self.assertEqual(run.returncode, 0, run.stderr)
+                self.assertIn("WIKI_TOKEN is not set", run.stdout)
+                self.assertNotIn("T930-AFTER-THE-GUARD", run.stdout)
+        run = self._guard({"WIKI_TOKEN": FAKE_TOKEN})
+        self.assertEqual((run.returncode, run.stdout), (0, "T930-AFTER-THE-GUARD\n"))  # set: no skip, nothing printed
+        self.assertNotIn(FAKE_TOKEN, run.stdout + run.stderr)
 
     def test_the_docs_name_the_line_and_the_runtime_proof(self):
         for doc in ("CONTRIBUTING.md", "docs/wiki/mcp-pin-bump-checklist.md"):
@@ -606,11 +693,12 @@ class TestTheWikiSyncJob(unittest.TestCase):
         """SEC-T928-03: the same check as above, run on mutated copies of the parsed job, must report a problem."""
         line = WIKI_SYNC_COMMAND
         lines = {"no CA file": line.replace(' --ca-file "${CI_SERVER_TLS_CA_FILE}"', ""),
-                 "no host pin": line.replace(' --expected-host "${CI_SERVER_HOST}"', ""),
+                 "no host pin": line.replace(" --expected-host gitlab.com", ""),
+                 "the host from a CI variable": line.replace("gitlab.com", '"${CI_SERVER_HOST}"'),
                  "no -I": line.replace("python3 -I ", "python3 "),
                  "another variable": line.replace("CI_SERVER_TLS_CA_FILE", "SSL_CERT_FILE"),
                  "a default store": line.replace('"${CI_SERVER_TLS_CA_FILE}"', '"${CI_SERVER_TLS_CA_FILE:-/etc/ssl/cert.pem}"'),
-                 "another host": line.replace("${CI_SERVER_HOST}", "evil.example")}
+                 "another host": line.replace("gitlab.com", "evil.example")}
         for name, bad in lines.items():
             job = copy.deepcopy(self.job)
             job["script"][-1] = bad
