@@ -63,6 +63,7 @@ from __future__ import annotations
 
 import copy
 import datetime as dt
+import hashlib
 import os
 import re
 import shlex
@@ -125,17 +126,34 @@ DRIFT_GATE_CA_GUARD = ('test -f "${CI_SERVER_TLS_CA_FILE:-}" && test -s "${CI_SE
                        '"main-develop-drift-gate needs the runner CA pin (tls-ca-file), see CONTRIBUTING.md" >&2; exit 1; }')
 DRIFT_GATE_CA_MKDIR = f"{RUN_ALLOWLISTED} -- mkdir {DRIFT_GATE_CA_PATH}"
 GIT_TLS_OPTIONS = f'-c http.sslCAInfo="${{CI_SERVER_TLS_CA_FILE:?}}" -c http.sslCAPath={DRIFT_GATE_CA_PATH}'
+# T931 (SEC-T920-04, SEC-T756-02, plan-212): before each pinned fetch, no URL-specific http.<url>.ssl* key may outrank the
+# -c keys (scripts/check-git-ca-pin.sh, which also fails closed on a bad CA file); the URL carries no credentials.
+GIT_CA_PIN_CHECK = (f'sh scripts/check-git-ca-pin.sh "${{CI_SERVER_TLS_CA_FILE:-}}" {DRIFT_GATE_CA_PATH} '
+                    '"${CI_PROJECT_URL:-}.git"')
+DRIFT_GATE_CA_CHECK = f"{RUN_ALLOWLISTED} -- {GIT_CA_PIN_CHECK}"
 DRIFT_GATE_FETCHES = [f"{KEEP_JOB_TOKEN} git {GIT_TLS_OPTIONS} fetch origin main develop --depth=1",
                       f"{KEEP_JOB_TOKEN} git {GIT_TLS_OPTIONS} fetch --force origin 'refs/tags/*:refs/tags/*'"]
 DRIFT_GATE_DRIFT = f"{RUN_ALLOWLISTED} -- python3 -I scripts/check-main-develop-drift.py --main-ref origin/main --develop-ref origin/develop"
 DRIFT_GATE_TREE = f'{RUN_ALLOWLISTED} -- python3 -I scripts/check-release-tag-tree.py --tag "${{CI_COMMIT_TAG}}" --main-ref origin/main'
 RELEASE_JOB = "release"
+# SEC-T928-05 (plan-212, the user 2026-12-06: "Literal gitlab.com (Recommended)"): the two jobs that send a token to the
+# GitLab API pin its host as the literal gitlab.com, not "${CI_SERVER_HOST}", so no CI variable chooses that host.
+EXPECTED_HOST = "gitlab.com"
 RELEASE_COMMAND = ('python3 -I scripts/publish-release.py --tag "${CI_COMMIT_TAG}" --api-v4-url "${CI_API_V4_URL}" '
-                   '--expected-host "${CI_SERVER_HOST}" --project-id "${CI_PROJECT_ID}" '
+                   f'--expected-host {EXPECTED_HOST} --project-id "${{CI_PROJECT_ID}}" '
                    '--token-env CI_JOB_TOKEN --token-header JOB-TOKEN --git-ca-file "${CI_SERVER_TLS_CA_FILE}"')
 RELEASE_ARTIFACTS = {"paths": ["CHANGELOG.md"], "expire_in": "never"}
+WIKI_SYNC_JOB = "wiki-sync"
+WIKI_SYNC_COMMAND = ('python3 -I scripts/sync-wiki.py --ca-file "${CI_SERVER_TLS_CA_FILE}" '
+                     f'--expected-host {EXPECTED_HOST}')
+# The job lines that send a token to the GitLab API, by job and script: each must be exactly its pinned line.
+TOKEN_JOB_COMMANDS = {RELEASE_JOB: ("scripts/publish-release.py", RELEASE_COMMAND),
+                      WIKI_SYNC_JOB: ("scripts/sync-wiki.py", WIKI_SYNC_COMMAND)}
 RELEASE_GATE_RULES = [{"if": r"$CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$/"}]
-PINNED_IMAGE = re.compile(r"python:3\.12-alpine@sha256:[0-9a-f]{64}")
+# T931 (SEC-T918-03, plan-212): the exact digest, not only its shape. A digest bump changes this line and the jobs
+# (docs/wiki/mcp-pin-bump-checklist.md section 3; the release-gate runner's allowed_images too) and is reviewed.
+PYTHON_IMAGE = "python:3.12-alpine@sha256:e064671ca452259bab50e8e2c7bd896e39e9a343bb06ca25234adf6fe18d0fc7"
+PINNED_IMAGE = re.compile(re.escape(PYTHON_IMAGE))
 ANY_PINNED_IMAGE = re.compile(r"[a-z0-9./-]+:[A-Za-z0-9._-]+@sha256:[0-9a-f]{64}")
 GATE_KEYS = {"stage", "image", "tags", "before_script", "script", "rules"}
 RELEASE_GATE_TAG = "release-gate"  # T810 (SEC-T741-17): the user's dedicated project runner (plan-159)
@@ -156,8 +174,8 @@ PINNED_JOBS = {
             "stage": "release", "tags": RELEASE_GATE_TAGS, "variables": {"GIT_DEPTH": "1", "GIT_STRATEGY": "clone"},
             "rules": RELEASE_GATE_RULES,
             "before_script": [*DRIFT_GATE_CA_BEFORE_APK, DRIFT_GATE_APK, *DRIFT_GATE_CA_AFTER_APK],
-            "script": [DRIFT_GATE_CA_GUARD, DRIFT_GATE_CA_MKDIR, *DRIFT_GATE_FETCHES, DRIFT_GATE_REMOVE, DRIFT_GATE_DRIFT,
-                       DRIFT_GATE_TREE],
+            "script": [DRIFT_GATE_CA_GUARD, DRIFT_GATE_CA_MKDIR, DRIFT_GATE_CA_CHECK, *DRIFT_GATE_FETCHES, DRIFT_GATE_REMOVE,
+                       DRIFT_GATE_DRIFT, DRIFT_GATE_TREE],
         },
     },
     RELEASE_JOB: {
@@ -171,7 +189,21 @@ PINNED_JOBS = {
 REFUSED_TOP_LEVEL = ("include", "workflow", "spec", "image", "services", "cache", "before_script", "after_script")
 FILE_VARIABLES = {"GIT_DEPTH": "20", "GIT_SUBMODULE_STRATEGY": "none"}
 FILE_STAGES = ["lint", "test", "verify", "sync", "wiki-sync", "release"]
-DEFAULT_KEYS = {"image", "interruptible", "tags"}
+DEFAULT_KEYS = {"image", "interruptible", "tags", "hooks"}
+# T931 (SEC-T920-03, plan-212): before the runner's clone, an empty CA directory for git (libcurl's compiled-in CA path
+# would otherwise be trusted beside the runner's http.<host>.sslCAInfo). Exactly these lines; no job sets its own hooks
+# or opts out of default, so every job's clone gets them.
+DEFAULT_HOOKS = {"pre_get_sources_script": ['GIT_CA_PATH_EMPTY="$(mktemp -d)"',
+                                            'git config --global http.sslCAPath "${GIT_CA_PATH_EMPTY:?}"']}
+# T931 (SEC-T756-02 rest, plan-212): the fetches outside the tag jobs, each job's lines in this order and contiguous.
+BRANCH_FETCH_JOBS = {
+    "unit-tests": ("before_script", [f"mkdir {DRIFT_GATE_CA_PATH}", GIT_CA_PIN_CHECK,
+                                     f"git {GIT_TLS_OPTIONS} fetch --depth=1 origin tag v8.0.0",
+                                     f"git {GIT_TLS_OPTIONS} fetch --depth=1 origin tag v10.0.0"]),
+    "main-develop-drift-check": ("script", [f"mkdir {DRIFT_GATE_CA_PATH}", GIT_CA_PIN_CHECK,
+                                            f"git {GIT_TLS_OPTIONS} fetch origin main develop --depth=1",
+                                            f"git {GIT_TLS_OPTIONS} fetch --force origin 'refs/tags/*:refs/tags/*'"]),
+}
 DEFAULT_TAGS = ["docker"]  # the runner of every job without its own `tags`; the three tag jobs set RELEASE_GATE_TAGS
 FILE_LEVEL_KEYS = {"default", "variables", "stages", *REFUSED_TOP_LEVEL}
 NOT_TAG_CONDITIONS = {  # none of these is true in a tag pipeline, where CI_COMMIT_BRANCH is not set
@@ -427,6 +459,27 @@ def file_level_problems(ci: dict) -> list[str]:
         problems.append(f"default.tags must be exactly {DEFAULT_TAGS!r}")
     if default["interruptible"] is not True:  # `is`: 1 == True in Python, and 1 is not what GitLab accepts here
         problems.append("default.interruptible must be exactly true")
+    if default["hooks"] != DEFAULT_HOOKS:
+        problems.append(f"default.hooks must be exactly {DEFAULT_HOOKS!r} (SEC-T920-03)")
+    return problems
+
+
+def hook_and_fetch_problems(ci: dict) -> list[str]:
+    """T931: no job sets hooks or inherit (each job's clone gets DEFAULT_HOOKS), and outside the tag jobs every line that
+    runs git fetch is one of BRANCH_FETCH_JOBS's pinned lines, after the empty directory and the check, in order."""
+    problems = []
+    for name, job in ci.items():
+        if isinstance(job, dict) and ("hooks" in job or "inherit" in job) and name != "default":
+            problems.append(f"{name}: a job's own hooks or inherit is refused; the default hooks must reach its clone")
+    for name, (field, pinned) in BRANCH_FETCH_JOBS.items():
+        job = ci.get(name)
+        lines = [str(x) for key in APK_FIELDS for x in (job.get(key) or [])] if isinstance(job, dict) else []
+        fetches = [x for x in lines if re.search(r"\bgit\b", x) and "fetch" in x]
+        steps = (job or {}).get(field) or [] if isinstance(job, dict) else []
+        start = steps.index(pinned[0]) if pinned[0] in steps else -1
+        if fetches != pinned[2:] or start < 0 or steps[start:start + len(pinned)] != pinned:
+            problems.append(f"{name}: the fetches must be exactly the pinned lines, after the empty CA directory and "
+                            "scripts/check-git-ca-pin.sh (SEC-T756-02, SEC-T920-04)")
     return problems
 
 
@@ -519,7 +572,7 @@ def ci_pin_problems(ci_text: str) -> list[str]:
     try:
         lines = merge_key_lines(ci_text)
         spelling = spelling_problems(ci_text)
-        ci = yaml.safe_load(ci_text)
+        ci = load_ci(ci_text)  # T931 (SEC-T918-04): a duplicate key is refused
     except yaml.YAMLError as failure:
         return [f"the CI file does not load as one plain document: {getattr(failure, 'problem', failure)}"]
     if not isinstance(ci, dict):
@@ -536,6 +589,116 @@ def ci_pin_problems(ci_text: str) -> list[str]:
     for name in PINNED_JOBS:
         problems += pinned_job_problems(name, ci.get(name))
     problems += ca_python_job_problems(ci.get(CA_PYTHON_JOB))  # T917 (SEC-T915-01..03)
+    problems += token_job_problems(ci)  # SEC-T928-05
+    problems += hook_and_fetch_problems(ci)  # T931
+    problems += python_image_problems(ci)  # T931 (SEC-T918-03)
+    problems += script_hash_problems(ci)  # T931 (SEC-T918-01, -02)
+    return problems
+
+
+# T931 (SEC-T918-01, plan-212): the content of every script the pinned jobs name (SCRIPT_HASH_JOBS), by sha256. A job
+# line pin says nothing about what the script does; this does. Changing one of these scripts fails the test until the
+# hash here is updated, and that update is a change to review (Security Engineer), not a formality.
+SCRIPT_HASH_JOBS = ("release-docs-gate", "main-develop-drift-gate", "release", "ca-chain-check-python", "wiki-sync",
+                    "unit-tests", "main-develop-drift-check")
+SCRIPT_SHA256 = {
+    "scripts/check-ca-chains.sh": "8c4bc203e14266eb4f182493f4e5c22f80c9e30f8303f03ac341d2acfc210f15",
+    "scripts/check-git-ca-pin.sh": "0bb66f6b49c7ef7919a08b5291dfa4de9e1e70da7237f30f0e9f340f208578bd",
+    "scripts/check-main-develop-drift.py": "631be275ced543029d4b25649e79b61a24338313937a2c07002327373f82a2db",
+    "scripts/check-release-tag-tree.py": "aa49f8310cd86534227bfaa2edc6d2277d7e90df086d7deb10980573d5fdd6b0",
+    "scripts/publish-release.py": "3360d3a4933c05ab7f0ddce940c05a6a3a244db646ce3f0eedb0c568dd183850",
+    "scripts/run-allowlisted.py": "df07217f9d147151a72ae6cbe9005dc8aba92aaddebb65db91a8bfdcf65022f3",
+    "scripts/sync-wiki.py": "a4ffa864476e4612f4b711ce35ad9ce01fe111f7982f75165fc441bdc7def1c9",
+    "scripts/verify-release-docs.py": "a0aeecc98eca213df89aedb72497634404d3c452b2b569d4200cffc123d8554e",
+}
+SCRIPT_IN_LINE = re.compile(r"scripts/[A-Za-z0-9_.-]+\.(?:py|sh)")
+# T931 (SEC-T918-02): `sha256sum -c SHA256SUMS` in the CA jobs checks the fixtures against a file in the same directory,
+# which the same edit could change. Its own hash, pinned here outside that directory, closes the loop.
+CA_FIXTURE_SUMS = "tests/fixtures/ca-chains/SHA256SUMS"
+CA_FIXTURE_SUMS_SHA256 = "c5b7312393ddbc40c357e84dea854c725f13524cd801f13b9f938667627d2cdf"
+
+
+def called_scripts(ci: dict) -> set[str]:
+    """Every scripts/*.py or scripts/*.sh named in a line of the SCRIPT_HASH_JOBS."""
+    found = set()
+    for name in SCRIPT_HASH_JOBS:
+        job = ci.get(name) if isinstance(ci.get(name), dict) else {}
+        for field in ("before_script", "script", "after_script"):
+            for line in job.get(field) or []:
+                found |= set(SCRIPT_IN_LINE.findall(str(line)))
+    return found
+
+
+def script_hash_problems(ci: dict, root: Path = ROOT) -> list[str]:
+    """SEC-T918-01, -02: the called scripts are exactly SCRIPT_SHA256's, each with its pinned content; and SHA256SUMS."""
+    problems = []
+    called = called_scripts(ci)
+    if called != set(SCRIPT_SHA256):
+        problems.append(f"the scripts the pinned jobs call {sorted(called)} differ from SCRIPT_SHA256's {sorted(SCRIPT_SHA256)}: "
+                        "add or remove the entry in tests/functional/test_ci_hash_pins.py and have it reviewed (SEC-T918-01)")
+    pinned = {**SCRIPT_SHA256, CA_FIXTURE_SUMS: CA_FIXTURE_SUMS_SHA256}
+    for path, want in sorted(pinned.items()):
+        file = root / path
+        got = hashlib.sha256(file.read_bytes()).hexdigest() if file.is_file() else "missing"
+        if got != want:
+            problems.append(f"{path} changed (sha256 {got}, pinned {want}): if the change is intended, update its hash in "
+                            "tests/functional/test_ci_hash_pins.py (SCRIPT_SHA256 or CA_FIXTURE_SUMS_SHA256) and have the "
+                            "change reviewed by the Security Engineer (SEC-T918-01, SEC-T918-02)")
+    return problems
+
+
+def python_image_problems(ci: dict) -> list[str]:
+    """SEC-T918-03: every python:3.12-alpine image in the file is exactly PYTHON_IMAGE."""
+    return [f"{name}: image {job.get('image')!r} is not exactly {PYTHON_IMAGE!r} (SEC-T918-03)"
+            for name, job in ci.items() if isinstance(job, dict)
+            and str(job.get("image", "")).startswith("python:") and job.get("image") != PYTHON_IMAGE]
+
+
+class UniqueKeyLoader(yaml.SafeLoader):
+    """T931 (SEC-T918-04): a SafeLoader that refuses a mapping holding the same key twice. PyYAML keeps the last value
+    silently, so a second `script:` or `rules:` after the pinned one would be judged on what PyYAML kept. GitLab's own
+    reading of a duplicate is not relied on here: the file must not hold one. Merge keys are refused before loading."""
+
+    def construct_mapping(self, node, deep=False):
+        if isinstance(node, yaml.MappingNode):
+            seen = []
+            for key_node, _ in node.value:
+                if key_node.tag == "tag:yaml.org,2002:merge":
+                    continue
+                key = self.construct_object(key_node, deep=True)
+                if key in seen:
+                    raise yaml.constructor.ConstructorError(None, None, f"found a duplicate key {key!r} (SEC-T918-04)",
+                                                            key_node.start_mark)
+                seen.append(key)
+        return super().construct_mapping(node, deep=deep)
+
+
+def load_ci(ci_text: str):
+    return yaml.load(ci_text, Loader=UniqueKeyLoader)  # noqa: S506 -- a SafeLoader subclass
+
+
+def token_job_problems(ci: dict) -> list[str]:
+    """SEC-T928-05: in release and wiki-sync, every line that runs the token-sending script is exactly its pinned line
+    (host gitlab.com), there is exactly one, and no line of the job names CI_SERVER_HOST. TD-T929-01 (b): wiki-sync
+    has no allow_failure, on the job or on any of its rules, so a failed sync turns the develop pipeline red."""
+    problems = []
+    for name, (script, command) in TOKEN_JOB_COMMANDS.items():
+        job = ci.get(name)
+        if not isinstance(job, dict):
+            problems.append(f"{name}: the job is missing")
+            continue
+        lines = [x for key in ("before_script", "script") for x in (job.get(key) or [])]
+        runs = [x for x in lines if script in str(x)]
+        if runs != [command]:
+            problems.append(f"{name}: {script} must run exactly once, as the pinned line with --expected-host "
+                            f"{EXPECTED_HOST} (SEC-T928-05)")
+        if any("CI_SERVER_HOST" in str(x) for x in lines):
+            problems.append(f"{name}: no line may name CI_SERVER_HOST; the host pin is the literal {EXPECTED_HOST}")
+    wiki = ci.get(WIKI_SYNC_JOB)
+    rules = wiki.get("rules") if isinstance(wiki, dict) else None
+    if isinstance(wiki, dict) and ("allow_failure" in wiki or any(
+            isinstance(rule, dict) and "allow_failure" in rule for rule in (rules if isinstance(rules, list) else []))):
+        problems.append(f"{WIKI_SYNC_JOB}: allow_failure is refused (TD-T929-01): a failed sync must turn the pipeline red")
     return problems
 
 
@@ -1255,7 +1418,9 @@ class TestCiReleaseJobAndDefaultValues(_CiMutations):
         forms = {"exit 0 first": f"    - exit 0\n{self.LINE}", "a line after it": f"{self.LINE}    - echo done\n",
                  "softened": self.LINE.replace("\n", " || true\n"), "only a comment": f"    # {self.LINE.strip()}\n    - exit 0\n",
                  "another credential": self.LINE.replace("--token-env CI_JOB_TOKEN", "--token-env WIKI_TOKEN"),
-                 "another host check": self.LINE.replace("${CI_SERVER_HOST}", "evil.example")}
+                 "another host check": self.LINE.replace(f"--expected-host {EXPECTED_HOST}", "--expected-host evil.example"),
+                 "the host from a CI variable": self.LINE.replace(f"--expected-host {EXPECTED_HOST}",
+                                                                  '--expected-host "${CI_SERVER_HOST}"')}
         for name, new in forms.items():
             with self.subTest(name):
                 self._assert_ci_refused(self._mutated_job(self.LINE, new, RELEASE_JOB), "does not run the gate as pinned")
@@ -1381,8 +1546,9 @@ class TestCiFilePin(_CiMutations):
 
     def test_mutation_another_key_in_default_is_refused(self):
         old = "  interruptible: true\n"
-        for new in (f"{old}  after_script:\n    - echo done\n", f"{old}  hooks:\n    pre_get_sources_script: exit 0\n",
-                    f"{old}  retry: 2\n", ""):
+        # T931: default now holds hooks, so a second `hooks:` would be a duplicate key; it is refused by the loader
+        # (SEC-T918-04), and another hooks value by the exact pin below (test_mutation_other_default_hooks_are_refused)
+        for new in (f"{old}  after_script:\n    - echo done\n", f"{old}  retry: 2\n", ""):
             with self.subTest(new):
                 self._assert_ci_refused(self._in_file(old, new), "default must hold exactly")
 
@@ -1499,7 +1665,8 @@ CA_PYTHON_APK = "apk add --no-cache 'openssl~=3.5' 'git~=2.54'"
 APK_REQUIRED = {CA_PYTHON_JOB: CA_PYTHON_APK, DRIFT_GATE_JOB: DRIFT_GATE_APK}
 # T919 adds the CA guard and the two fetches, whose `$` is the pinned CA file (expanded by the job shell).
 APK_PERMITTED = {CA_PYTHON_JOB: (CA_PYTHON_APK,),
-                 DRIFT_GATE_JOB: (DRIFT_GATE_APK, DRIFT_GATE_CA_GUARD, *DRIFT_GATE_FETCHES, DRIFT_GATE_REMOVE, DRIFT_GATE_TREE)}
+                 DRIFT_GATE_JOB: (DRIFT_GATE_APK, DRIFT_GATE_CA_GUARD, DRIFT_GATE_CA_CHECK, *DRIFT_GATE_FETCHES,
+                                  DRIFT_GATE_REMOVE, DRIFT_GATE_TREE)}  # T931 adds the CA-pin check
 APK_FIELDS = ("before_script", "script", "after_script")
 APK_TRIGGERS = ("apk", "$", "`", "eval")
 
@@ -1542,7 +1709,9 @@ def ca_job_pairing_problems(ci: dict) -> list[str]:
     if not mr.get("image") or mr.get("image") != gate.get("image"):
         problems.append(f"{DRIFT_GATE_JOB} image {gate.get('image')!r} != {CA_PYTHON_JOB} image {mr.get('image')!r}")
     default = ci.get("default", {})
-    if not isinstance(default, dict) or any(key in default for key in (*APK_FIELDS, "hooks")):
+    # T931: the one hooks value allowed is DEFAULT_HOOKS, which installs nothing (SEC-T920-03)
+    if not isinstance(default, dict) or any(key in default for key in APK_FIELDS) or \
+            default.get("hooks", DEFAULT_HOOKS) != DEFAULT_HOOKS:
         problems.append("`default:` is not a mapping or carries a script field or hooks that would reach the two CA jobs (SEC-T912-03)")
     if unwrapped(DRIFT_GATE_APK) != shlex.split(CA_PYTHON_APK):
         problems.append("the pinned apk lines of the two jobs differ in their argument lists")
@@ -2046,7 +2215,8 @@ class TestCiT919TagJobsUseThePinnedChain(_CiMutations):
 
     def test_the_guard_and_the_empty_directory_come_before_every_fetch_and_the_removal(self):
         script = yaml.safe_load(self.ci)[DRIFT_GATE_JOB]["script"]
-        self.assertEqual(script[:4], [DRIFT_GATE_CA_GUARD, DRIFT_GATE_CA_MKDIR, *DRIFT_GATE_FETCHES])
+        # T931 (SEC-T920-04): the check comes between the empty directory and the first fetch
+        self.assertEqual(script[:5], [DRIFT_GATE_CA_GUARD, DRIFT_GATE_CA_MKDIR, DRIFT_GATE_CA_CHECK, *DRIFT_GATE_FETCHES])
         self.assertLess(script.index(DRIFT_GATE_FETCHES[-1]), script.index(DRIFT_GATE_REMOVE))
         self.assertNotIn(CA_FILE_VARIABLE, " ".join(script[script.index(DRIFT_GATE_REMOVE):]))
 
@@ -2176,3 +2346,287 @@ class TestCiT919TagJobsUseThePinnedChain(_CiMutations):
                 ci[job]["script"] = [line, *ci[job]["script"]]
                 self.assertIn((job, line), network_git_lines(ci))
                 self.assertTrue(pinned_job_problems(job, ci[job]))
+
+
+class TestCiTokenJobsPinTheHostLiterally(_CiMutations):
+    """SEC-T928-05 (plan-212): release and wiki-sync pass --expected-host gitlab.com, the literal the user chose, so a
+    CI/CD variable named CI_SERVER_HOST cannot move the host that receives the job token or WIKI_TOKEN. Each mutation is
+    a one-line text edit of the real file, confirmed applied, and ci_pin_problems must refuse it."""
+
+    def test_the_two_lines_as_they_are_pass(self):
+        ci = yaml.safe_load(self.ci)
+        self.assertEqual(token_job_problems(ci), [])
+        self.assertEqual(ci[WIKI_SYNC_JOB]["script"][-1], WIKI_SYNC_COMMAND)
+        self.assertIn(RELEASE_COMMAND, ci[RELEASE_JOB]["script"])
+        for command in (RELEASE_COMMAND, WIKI_SYNC_COMMAND):
+            words = unwrapped(command)
+            with self.subTest(command=words[2]):
+                self.assertEqual(words.count("--expected-host"), 1)
+                self.assertEqual(words[words.index("--expected-host") + 1], "gitlab.com")
+                self.assertNotIn("CI_SERVER_HOST", command)
+
+    def test_mutation_another_host_pin_is_refused(self):
+        pin = f"--expected-host {EXPECTED_HOST}"
+        forms = {"back to CI_SERVER_HOST": '--expected-host "${CI_SERVER_HOST}"',
+                 "CI_SERVER_HOST unquoted": "--expected-host $CI_SERVER_HOST",
+                 "another host": "--expected-host evil.example",
+                 "a host suffix": "--expected-host gitlab.com.evil.example",
+                 "no pin": "--expected-host-x gitlab.com"}
+        for job, (_, command) in TOKEN_JOB_COMMANDS.items():
+            for name, new in forms.items():
+                with self.subTest(job=job, mutation=name):
+                    bad = self._mutated_job(f"    - {command}\n", f"    - {command.replace(pin, new)}\n", job)
+                    self._assert_ci_refused(bad, f"{job}: ")
+                    self.assertTrue(token_job_problems(yaml.safe_load(bad)))
+
+    def test_mutation_a_second_call_or_a_ci_server_host_line_is_refused(self):
+        for job, (_, command) in TOKEN_JOB_COMMANDS.items():
+            line = f"    - {command}\n"
+            for name, new in (("a second call", f"{line}{line}"),
+                              ("a line naming CI_SERVER_HOST", f'    - export X="${{CI_SERVER_HOST}}"\n{line}')):
+                with self.subTest(job=job, mutation=name):
+                    self._assert_ci_refused(self._mutated_job(line, new, job), f"{job}: ")
+
+
+class TestCiWikiSyncFailsTheDevelopPipeline(_CiMutations):
+    """TD-T929-01 (b) (plan-212, the user's "Drop allow_failure (Recommended)"): wiki-sync has no allow_failure, so a
+    failed sync turns the develop push pipeline red. Replaces the T927 assertion that it kept `allow_failure: true`."""
+
+    LAST = "        - .gitlab-ci.yml\n"
+    RULE = """    - if: '$CI_COMMIT_BRANCH == "develop"'\n"""
+
+    def test_the_job_as_it_is_has_no_allow_failure(self):
+        job = yaml.safe_load(self.ci)[WIKI_SYNC_JOB]
+        self.assertNotIn("allow_failure", job)
+        self.assertTrue(all("allow_failure" not in rule for rule in job["rules"]))
+        self.assertEqual(token_job_problems(yaml.safe_load(self.ci)), [])
+
+    def test_mutation_allow_failure_back_is_refused(self):
+        forms = {"on the job": f"{self.LAST}  allow_failure: true\n",
+                 "with exit codes": f"{self.LAST}  allow_failure:\n    exit_codes: 1\n",
+                 "false is still refused": f"{self.LAST}  allow_failure: false\n",
+                 "on the rule": f"{self.LAST}      allow_failure: true\n"}
+        for name, new in forms.items():
+            with self.subTest(name):
+                self._assert_ci_refused(self._mutated_job(self.LAST, new, WIKI_SYNC_JOB), "allow_failure is refused")
+
+
+DUPLICATE_KEY_FIXTURE = ROOT / "tests" / "fixtures" / "ci-pins" / "duplicate-key.yml"
+
+
+class TestCiT931StrictLoaderImageAndScriptHashes(_CiMutations):
+    """T931 (SEC-T918-01 to -04, plan-212)."""
+
+    def test_the_loader_refuses_the_duplicate_key_fixture_that_safe_load_accepts(self):
+        text = DUPLICATE_KEY_FIXTURE.read_text(encoding="utf-8")
+        self.assertEqual(yaml.safe_load(text)["job"]["script"], ["echo replaced"])  # what PyYAML alone would judge
+        with self.assertRaisesRegex(yaml.YAMLError, "duplicate key 'script'"):
+            load_ci(text)
+        self.assertEqual(load_ci("a:\n  b: 1\n  c: 2\nd: [1]\n"), {"a": {"b": 1, "c": 2}, "d": [1]})
+
+    def test_mutation_a_duplicate_key_in_the_real_file_is_refused(self):
+        for job, old, new in ((RELEASE_JOB, "  stage: release\n", "  stage: release\n  stage: test\n"),
+                              (WIKI_SYNC_JOB, "  stage: wiki-sync\n", "  stage: wiki-sync\n  script: [exit 0]\n"),
+                              ("unit-tests", "  stage: test\n", "  stage: test\n  before_script: [exit 0]\n")):
+            with self.subTest(job=job):
+                self._assert_ci_refused(self._in_job(old, new, job), "duplicate key")
+        self._assert_ci_refused(self._in_file("  interruptible: true\n", "  interruptible: true\n  hooks: {}\n"),
+                                "duplicate key 'hooks'")
+
+    def test_the_python_image_is_exactly_the_pinned_digest(self):
+        ci = load_ci(self.ci)
+        self.assertEqual(python_image_problems(ci), [])
+        self.assertEqual({job["image"] for job in ci.values() if isinstance(job, dict) and "python" in str(job.get("image"))},
+                         {PYTHON_IMAGE})
+        other = PYTHON_IMAGE[:-1] + ("0" if PYTHON_IMAGE[-1] != "0" else "1")  # same shape, another digest
+        for job in (RELEASE_JOB, CA_PYTHON_JOB, WIKI_SYNC_JOB, "unit-tests"):
+            with self.subTest(job=job):
+                bad = self._mutated_job(f"  image: {PYTHON_IMAGE}\n", f"  image: {other}\n", job)
+                self._assert_ci_refused(bad, "(SEC-T918-03)")
+
+    def test_the_called_scripts_match_their_pinned_hashes(self):
+        ci = load_ci(self.ci)
+        self.assertEqual(called_scripts(ci), set(SCRIPT_SHA256))
+        self.assertEqual(script_hash_problems(ci), [])
+
+    def test_mutation_a_changed_script_or_fixture_sums_file_is_refused(self):
+        ci = load_ci(self.ci)
+        for path in (*SCRIPT_SHA256, CA_FIXTURE_SUMS):
+            with self.subTest(path), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                for name in (*SCRIPT_SHA256, CA_FIXTURE_SUMS):
+                    (root / name).parent.mkdir(parents=True, exist_ok=True)
+                    (root / name).write_bytes((ROOT / name).read_bytes())
+                self.assertEqual(script_hash_problems(ci, root), [])
+                (root / path).write_bytes((ROOT / path).read_bytes() + b"\n# changed\n")
+                problems = script_hash_problems(ci, root)
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn(f"{path} changed", problems[0])
+                self.assertIn("have the change reviewed by the Security Engineer", problems[0])
+
+    def test_mutation_a_new_script_in_a_pinned_job_is_refused(self):
+        for job, line in ((WIKI_SYNC_JOB, "python3 scripts/new-step.py"), ("unit-tests", "sh scripts/check-ca-chains.sh x"),
+                          (RELEASE_JOB, "python3 -I scripts/run-allowlisted.py -- python3 -I scripts/other.py")):
+            with self.subTest(job=job):
+                ci = copy.deepcopy(load_ci(self.ci))
+                ci[job]["script"] = [*ci[job]["script"], line]
+                if job == "unit-tests":  # an already pinned script named by another pinned job: no new entry needed
+                    self.assertEqual(script_hash_problems(ci), [])
+                    continue
+                self.assertTrue(any("differ from SCRIPT_SHA256" in p for p in script_hash_problems(ci)))
+
+
+class TestCiT931CloneHookAndBranchFetches(_CiMutations):
+    """T931 (SEC-T920-03, SEC-T756-02 rest, SEC-T920-04, plan-212): the default pre_get_sources_script hook, no job
+    escaping it, and the four fetches of unit-tests and main-develop-drift-check pinned to the runner's CA file."""
+
+    HOOK = "    pre_get_sources_script:\n"
+
+    def test_the_file_as_it_is_passes(self):
+        ci = load_ci(self.ci)
+        self.assertEqual(ci["default"]["hooks"], DEFAULT_HOOKS)
+        self.assertEqual(hook_and_fetch_problems(ci), [])
+        for name, (field, pinned) in BRANCH_FETCH_JOBS.items():
+            steps = ci[name][field]
+            with self.subTest(name):
+                start = steps.index(pinned[0])
+                self.assertEqual(steps[start:start + 4], pinned)
+                for fetch in pinned[2:]:
+                    self.assertEqual(unwrapped(fetch)[:5], ["git", "-c", f"http.sslCAInfo=${{{CA_FILE_VARIABLE}:?}}", "-c",
+                                                            f"http.sslCAPath={DRIFT_GATE_CA_PATH}"])
+        hook = DEFAULT_HOOKS["pre_get_sources_script"]
+        self.assertNotIn("TOKEN", " ".join(hook))
+        self.assertNotRegex(" ".join(hook), r"\becho\b|\bprintf\b|\benv\b|\bset\b")
+
+    def test_mutation_another_default_hook_is_refused(self):
+        line_a, line_b = (f"      - {x}\n" for x in DEFAULT_HOOKS["pre_get_sources_script"])
+        forms = {"the config line dropped": (line_b, ""),
+                 "the store directory": (line_b, '      - git config --global http.sslCAPath /etc/ssl/certs\n'),
+                 "a line added": (line_b, f"{line_b}      - apk add --no-cache curl\n"),
+                 "no :? guard": (line_b, line_b.replace(":?", "")),
+                 "another hook": (self.HOOK, "    post_get_sources_script:\n")}
+        for name, (old, new) in forms.items():
+            with self.subTest(name):
+                self._assert_ci_refused(self._in_file(old, new), "default.hooks must be exactly")
+        self._assert_ci_refused(self._in_file(f"  hooks:\n{self.HOOK}{line_a}{line_b}", ""), "default must hold exactly")
+
+    def test_mutation_a_job_with_its_own_hooks_or_inherit_is_refused(self):
+        for job, old in (("unit-tests", "  stage: test\n"), ("markdown-links", "  stage: lint\n"),
+                         ("main-develop-drift-check", "  stage: verify\n")):
+            for name, added in (("hooks", "  hooks:\n    pre_get_sources_script: [true]\n"),
+                                ("inherit", "  inherit:\n    default: false\n"),
+                                ("inherit a list", "  inherit:\n    default: [image]\n")):
+                with self.subTest(job=job, key=name):
+                    self._assert_ci_refused(self._mutated_job(old, f"{old}{added}", job), "own hooks or inherit is refused")
+
+    def test_mutation_an_unpinned_branch_fetch_is_refused(self):
+        for name, (_, pinned) in BRANCH_FETCH_JOBS.items():
+            mkdir, check, first, second = (f"    - {x}\n" for x in pinned)
+            forms = {"the store again": (first, f"    - {pinned[2].replace(GIT_TLS_OPTIONS + ' ', '')}\n"),
+                     "no empty CA path": (first, first.replace(f" -c http.sslCAPath={DRIFT_GATE_CA_PATH}", "")),
+                     "a default store": (second, second.replace("${CI_SERVER_TLS_CA_FILE:?}",
+                                                                "${CI_SERVER_TLS_CA_FILE:-/etc/ssl/cert.pem}")),
+                     "the check dropped": (check, ""),
+                     "the directory dropped": (mkdir, ""),
+                     "the check after a fetch": (f"{check}{first}", f"{first}{check}"),
+                     "a third fetch": (second, f"{second}    - git fetch origin main\n"),
+                     "a URL with credentials": (check, check.replace('"${CI_PROJECT_URL:-}.git"', '"${CI_REPOSITORY_URL}"'))}
+            for form, (old, new) in forms.items():
+                with self.subTest(job=name, mutation=form):
+                    self._assert_ci_refused(self._mutated_job(old, new, name), f"{name}: the fetches must be exactly")
+
+
+class TestCheckGitCaPinScript(unittest.TestCase):
+    """T931 (SEC-T920-04, SEC-T756-02): scripts/check-git-ca-pin.sh in a throwaway repository with synthetic files and
+    fake URLs; it must fail closed on each bad input and never print a path, URL, key or value."""
+
+    SCRIPT = ROOT / "scripts" / "check-git-ca-pin.sh"
+    URL = "https://gitlab.invalid/group/project.git"
+    SECRET = "t931-secret-user"
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.d = Path(tmp.name)
+        (self.d / "home").mkdir()
+        (self.d / "empty").mkdir()
+        (self.d / "ca.pem").write_text("synthetic CA placeholder\n", encoding="utf-8")
+        self.env = {"PATH": "/usr/bin:/bin", "HOME": str(self.d / "home"), "GIT_CONFIG_NOSYSTEM": "1"}
+        subprocess.run(["git", "init", "-q", str(self.d / "repo")], env=self.env, check=True, timeout=30)
+
+    def run_check(self, ca: str | None = None, ca_dir: str | None = None, url: str | None = None):
+        args = [str(self.d / "ca.pem") if ca is None else ca, str(self.d / "empty") if ca_dir is None else ca_dir,
+                self.URL if url is None else url]
+        return subprocess.run(["sh", str(self.SCRIPT), *args], cwd=self.d / "repo", env=self.env, capture_output=True,
+                              text=True, timeout=30, check=False)
+
+    def git_config(self, *args: str, scope: str = "--local") -> None:
+        cwd = self.d / "repo"
+        subprocess.run(["git", "config", scope, *args], cwd=cwd, env=self.env, check=True, timeout=30)
+
+    def assert_refused(self, run, why: str) -> None:
+        self.assertEqual(run.returncode, 1, run.stdout + run.stderr)
+        self.assertIn(why, run.stderr)
+        self.assertEqual(run.stdout, "")
+        for secret in (self.SECRET, "/other-ca", "gitlab.invalid", str(self.d)):
+            self.assertNotIn(secret, run.stderr)
+
+    def test_a_clean_repository_passes(self):
+        run = self.run_check()
+        self.assertEqual((run.returncode, run.stdout, run.stderr), (0, "", ""))
+
+    def test_the_runners_own_url_specific_key_naming_the_same_file_passes(self):
+        self.git_config("http.https://gitlab.invalid.sslCAInfo", str(self.d / "ca.pem"))
+        self.assertEqual(self.run_check().returncode, 0)
+
+    def test_a_bad_ca_file_is_refused(self):
+        (self.d / "empty.pem").write_bytes(b"")
+        (self.d / "a-dir").mkdir()
+        os.symlink(self.d / "missing.pem", self.d / "dangling.pem")
+        os.mkfifo(self.d / "fifo.pem")
+        for name, value in (("unset", ""), ("empty file", str(self.d / "empty.pem")), ("directory", str(self.d / "a-dir")),
+                            ("dangling link", str(self.d / "dangling.pem")), ("fifo", str(self.d / "fifo.pem")),
+                            ("device", os.devnull), ("missing", str(self.d / "missing.pem"))):
+            with self.subTest(name):
+                self.assert_refused(self.run_check(ca=value), "is unset, empty or not a regular, non-empty file")
+
+    def test_a_ca_directory_that_is_not_empty_or_not_a_directory_is_refused(self):
+        (self.d / "full").mkdir()
+        (self.d / "full" / "cert.pem").write_text("x\n", encoding="utf-8")
+        for value in (str(self.d / "full"), str(self.d / "ca.pem"), "", str(self.d / "nope")):
+            with self.subTest(value=value):
+                self.assert_refused(self.run_check(ca_dir=value), "not an empty directory")
+
+    def test_a_url_with_credentials_or_without_https_is_refused(self):
+        for url, why in ((f"https://{self.SECRET}:pw@gitlab.invalid/g/p.git", "must not carry user information"),
+                         (f"https://{self.SECRET}@gitlab.invalid/g/p.git", "must not carry user information"),
+                         ("http://gitlab.invalid/g/p.git", "must start with https://"), (".git", "must start with https://")):
+            with self.subTest(url=url):
+                self.assert_refused(self.run_check(url=url), why)
+
+    def test_a_url_specific_key_that_outranks_the_pin_is_refused(self):
+        for scope in ("--local", "--global"):
+            for key, value in (("http.https://gitlab.invalid.sslCAInfo", "/other-ca"),
+                               ("http.https://gitlab.invalid/group.sslCAPath", "/other-ca"),
+                               ("http.https://gitlab.invalid.sslCAPath", "")):
+                with self.subTest(scope=scope, key=key):
+                    self.git_config(key, value, scope=scope)
+                    self.assert_refused(self.run_check(), "outranks the pinned value")
+                    self.git_config("--unset", key, scope=scope)
+
+    def test_a_key_for_a_url_with_a_user_is_refused_although_the_url_does_not_match_it(self):
+        self.git_config(f"http.https://{self.SECRET}@gitlab.invalid.sslCAInfo", "/other-ca")
+        self.assert_refused(self.run_check(), "holds another value than the pin")
+        self.git_config("--unset", f"http.https://{self.SECRET}@gitlab.invalid.sslCAInfo")
+        self.git_config(f"http.https://{self.SECRET}@other.invalid.sslCAPath", "/other-ca")
+        self.assert_refused(self.run_check(), "holds another value than the pin")
+
+    def test_a_key_given_through_the_environment_is_seen(self):
+        self.env.update({"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "http.https://gitlab.invalid.sslCAInfo",
+                         "GIT_CONFIG_VALUE_0": "/other-ca"})
+        self.assert_refused(self.run_check(), "outranks the pinned value")
+
+    def test_a_wrong_argument_count_is_refused(self):
+        run = subprocess.run(["sh", str(self.SCRIPT), "a", "b"], cwd=self.d / "repo", env=self.env, capture_output=True,
+                             text=True, timeout=30, check=False)
+        self.assert_refused(run, "usage:")

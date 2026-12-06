@@ -53,6 +53,14 @@ default:
   interruptible: true
   tags:
     - docker
+  # T931 (SEC-T920-03, plan-212): before the runner's clone, which carries the job token, git gets an empty CA directory,
+  # so libcurl cannot add its compiled-in CA path (/etc/ssl/certs on Alpine) beside the CA file the runner pins for the
+  # clone as http.<host>.sslCAInfo (= CI_SERVER_TLS_CA_FILE). GitLab runs these commands before cloning, in the helper;
+  # they touch no token and print nothing. No job may set its own hooks or opt out of default (test_ci_hash_pins).
+  hooks:
+    pre_get_sources_script:
+      - GIT_CA_PATH_EMPTY="$(mktemp -d)"
+      - git config --global http.sslCAPath "${GIT_CA_PATH_EMPTY:?}"
 
 variables:
   GIT_DEPTH: "20"
@@ -121,8 +129,13 @@ unit-tests:
     # test_install_cursor_removal installs a real `git archive v8.0.0` tree, test_install_removed_platform_v11 one of
     # v10.0.0 (T771, ADR-013 D5); GIT_DEPTH is shallow and tags are not fetched by default (each test FAILS
     # in CI when its tag is missing).
-    - git fetch --depth=1 origin tag v8.0.0
-    - git fetch --depth=1 origin tag v10.0.0
+    # T931 (SEC-T756-02, SEC-T920-04, plan-212): the fetches trust only the runner's CA file and an empty CA directory,
+    # as in main-develop-drift-gate; scripts/check-git-ca-pin.sh fails the job closed first when the file is unset, empty
+    # or not a regular, non-empty file, or when a URL-specific http.<url>.ssl* key would outrank the -c keys.
+    - mkdir /tmp/ca-path-empty
+    - sh scripts/check-git-ca-pin.sh "${CI_SERVER_TLS_CA_FILE:-}" /tmp/ca-path-empty "${CI_PROJECT_URL:-}.git"
+    - git -c http.sslCAInfo="${CI_SERVER_TLS_CA_FILE:?}" -c http.sslCAPath=/tmp/ca-path-empty fetch --depth=1 origin tag v8.0.0
+    - git -c http.sslCAInfo="${CI_SERVER_TLS_CA_FILE:?}" -c http.sslCAPath=/tmp/ca-path-empty fetch --depth=1 origin tag v10.0.0
     # Hash-locked (SEC-T675-09): the job binds the host Docker socket, so nothing floats. The lock holds
     # pyyaml, jsonschema, requests, pyarrow, cryptography and mcp==2.2.0 with every transitive dependency.
     - 'python3 -m pip install --no-cache-dir --disable-pip-version-check --require-hashes --only-binary=:all: -r ci/requirements-ci.txt'
@@ -224,8 +237,11 @@ main-develop-drift-check:
   before_script:
     - apk add --no-cache 'git~=2.54'
   script:
-    - git fetch origin main develop --depth=1
-    - git fetch --force origin 'refs/tags/*:refs/tags/*'
+    # T931 (SEC-T756-02, SEC-T920-04, plan-212): as in unit-tests and main-develop-drift-gate.
+    - mkdir /tmp/ca-path-empty
+    - sh scripts/check-git-ca-pin.sh "${CI_SERVER_TLS_CA_FILE:-}" /tmp/ca-path-empty "${CI_PROJECT_URL:-}.git"
+    - git -c http.sslCAInfo="${CI_SERVER_TLS_CA_FILE:?}" -c http.sslCAPath=/tmp/ca-path-empty fetch origin main develop --depth=1
+    - git -c http.sslCAInfo="${CI_SERVER_TLS_CA_FILE:?}" -c http.sslCAPath=/tmp/ca-path-empty fetch --force origin 'refs/tags/*:refs/tags/*'
     - python3 scripts/check-main-develop-drift.py --main-ref origin/main --develop-ref origin/develop
   allow_failure: true
   rules:
@@ -262,17 +278,20 @@ wiki-sync:
       fi
     # T927 (TD-T923-02): the wiki API calls trust only the runner's CA file. The script refuses, before the first call, a
     # --ca-file that is empty or not a regular, non-empty file (an unset CI_SERVER_TLS_CA_FILE expands to ""), and
-    # OPENSSL_CONF/OPENSSL_CONF_INCLUDE; the job then fails visibly (allow_failure keeps the pipeline green). -I as in
+    # OPENSSL_CONF/OPENSSL_CONF_INCLUDE; the job then fails, and since TD-T929-01 (b) (plan-212, the user's choice) no
+    # allow_failure: a failed sync turns the develop push pipeline red, so it gets noticed (MR pipelines do not run this
+    # job; a GitLab wiki outage also shows red on develop). An unset WIKI_TOKEN is still a skip, exit 0. -I as in
     # the release job (T887): a committed scripts/json.py or similar cannot shadow a module in a job holding a token.
     # SEC-T928-01: CI_API_V4_URL and CI_PROJECT_ID are validated (https, /api/v4, digits) and the host pinned.
-    - python3 -I scripts/sync-wiki.py --ca-file "${CI_SERVER_TLS_CA_FILE}" --expected-host "${CI_SERVER_HOST}"
+    # SEC-T928-05 (plan-212, the user's choice): the pin is the literal gitlab.com, not CI_SERVER_HOST, so no CI variable
+    # chooses the host that receives WIKI_TOKEN. Moving the project to another GitLab host needs this line changed.
+    - python3 -I scripts/sync-wiki.py --ca-file "${CI_SERVER_TLS_CA_FILE}" --expected-host gitlab.com
   rules:
     - if: '$CI_COMMIT_BRANCH == "develop"'
       changes:
         - docs/wiki/**/*
         - scripts/sync-wiki.py
         - .gitlab-ci.yml
-  allow_failure: true
 
 release-docs-gate:
   stage: release
@@ -348,6 +367,8 @@ main-develop-drift-gate:
     # file lives in ${CI_PROJECT_DIR}.tmp, so the guard and the fetches stay before the removal below.
     - test -f "${CI_SERVER_TLS_CA_FILE:-}" && test -s "${CI_SERVER_TLS_CA_FILE:-}" || { echo "main-develop-drift-gate needs the runner CA pin (tls-ca-file), see CONTRIBUTING.md" >&2; exit 1; }
     - python3 -I scripts/run-allowlisted.py -- mkdir /tmp/ca-path-empty
+    # T931 (SEC-T920-04): no URL-specific http.<url>.sslCAInfo/sslCAPath may outrank the -c keys of the fetches below.
+    - python3 -I scripts/run-allowlisted.py -- sh scripts/check-git-ca-pin.sh "${CI_SERVER_TLS_CA_FILE:-}" /tmp/ca-path-empty "${CI_PROJECT_URL:-}.git"
     - python3 -I scripts/run-allowlisted.py --keep CI_JOB_TOKEN -- git -c http.sslCAInfo="${CI_SERVER_TLS_CA_FILE:?}" -c http.sslCAPath=/tmp/ca-path-empty fetch origin main develop --depth=1
     - python3 -I scripts/run-allowlisted.py --keep CI_JOB_TOKEN -- git -c http.sslCAInfo="${CI_SERVER_TLS_CA_FILE:?}" -c http.sslCAPath=/tmp/ca-path-empty fetch --force origin 'refs/tags/*:refs/tags/*'
     # T884 (SEC-T751-01): the last line that needs the clone credential is done, so its file goes (see release-docs-gate);
@@ -383,7 +404,9 @@ release:
     # (see main-develop-drift-gate for what that file is without tls-ca-file). The script refuses, before any git or API
     # call, a --git-ca-file that is empty or not a regular, non-empty file (an unset CI_SERVER_TLS_CA_FILE expands to
     # ""), and OPENSSL_CONF/OPENSSL_CONF_INCLUDE (T927, SEC-T922-01).
-    - python3 -I scripts/publish-release.py --tag "${CI_COMMIT_TAG}" --api-v4-url "${CI_API_V4_URL}" --expected-host "${CI_SERVER_HOST}" --project-id "${CI_PROJECT_ID}" --token-env CI_JOB_TOKEN --token-header JOB-TOKEN --git-ca-file "${CI_SERVER_TLS_CA_FILE}"
+    # SEC-T928-05 (plan-212, the user's choice): the API host pin is the literal gitlab.com, not CI_SERVER_HOST, as in
+    # wiki-sync. Moving the project to another GitLab host needs this line changed.
+    - python3 -I scripts/publish-release.py --tag "${CI_COMMIT_TAG}" --api-v4-url "${CI_API_V4_URL}" --expected-host gitlab.com --project-id "${CI_PROJECT_ID}" --token-env CI_JOB_TOKEN --token-header JOB-TOKEN --git-ca-file "${CI_SERVER_TLS_CA_FILE}"
   artifacts:
     paths:
       - CHANGELOG.md
