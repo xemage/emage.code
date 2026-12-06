@@ -343,6 +343,28 @@ def tls_git_args(tls: GitTls, args: list[str]) -> list[str]:
     return ["-c", f"http.sslCAInfo={tls.ca_file}", "-c", f"http.sslCAPath={tls.ca_path}", *args]
 
 
+def refuse_url_specific_tls_keys(tls: GitTls) -> None:
+    """T933 (SEC-T920-04, SEC-T932-01): before the fetches, no configuration git reads (any scope, includes too) may
+    hold a URL-specific http.<url>.sslCAInfo / sslCAPath other than the pin, which would outrank the URL-less -c keys of
+    tls_git_args, nor an http.sslVerify or http.<url>.sslVerify other than true. The same rules as
+    scripts/check-git-ca-pin.sh, in Python because that script needs a credential-free project URL this script does not
+    have, and because run_git's allowlisted child environment must apply to the check too. The runner's own
+    http.<host>.sslCAInfo naming the same file passes. ``config --list -z`` is used, not ``--get-regexp``: it exits 0
+    when nothing matches and splits name from value without ambiguity ("name\\nvalue", entries ended by NUL). The
+    messages name no path, URL, key or value."""
+    for entry in run_git(["config", "--list", "-z"]).split("\0"):
+        name, sep, value = entry.partition("\n")
+        name = name.lower()
+        if not name.startswith("http."):
+            continue
+        if re.fullmatch(r"http\..+\.ssl(cainfo|capath)", name):
+            if value != (tls.ca_file if name.endswith("cainfo") else tls.ca_path):
+                raise ReleasePublishError("refusing to fetch: a URL-specific http.<url>.sslCAInfo or sslCAPath holds "
+                                          "another value than the pin")
+        elif re.fullmatch(r"http\.(.+\.)?sslverify", name) and sep and value != "true":
+            raise ReleasePublishError("refusing to fetch: an http.sslVerify or http.<url>.sslVerify key is not true")
+
+
 def ensure_full_history(tls: GitTls) -> None:
     """Unshallow CI clones so release notes include the full commit range."""
     is_shallow = run_git(["rev-parse", "--is-shallow-repository"]).strip()
@@ -354,6 +376,7 @@ def fetch_release_refs(ca_file: str) -> None:
     """The two network git calls of a release, both with the pinned CA; the empty CA directory is removed after."""
     with tempfile.TemporaryDirectory(prefix="git-ca-path-empty-") as empty:
         tls = GitTls(ca_file, empty)
+        refuse_url_specific_tls_keys(tls)  # T933: before the first fetch
         # TL-T761-11: with FF_GIT_URLS_WITHOUT_TOKENS on, this fetch carries no credential (CI_JOB_TOKEN is withheld
         # from git): fine while the project is public, a closed failure if not. Do not widen the allowlist; see
         # CONTRIBUTING.md.

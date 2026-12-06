@@ -267,7 +267,8 @@ class TestMainBuildsTheOpenerFirst(unittest.TestCase):
             with self.assertRaisesRegex(PR.ReleasePublishError, "stop after"):
                 PR.main()
             self.assertEqual(PR.OPENER, "built")
-        self.assertEqual(events, [("opener", ca_file), ("git", "fetch")])
+        # T933: the first git call is the TLS-key check (config --list -z), still after the opener and before any fetch
+        self.assertEqual(events, [("opener", ca_file), ("git", "config")])
 
 
 if __name__ == "__main__":

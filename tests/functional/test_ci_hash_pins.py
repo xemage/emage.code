@@ -464,6 +464,16 @@ def file_level_problems(ci: dict) -> list[str]:
     return problems
 
 
+def is_network_git_line(line: str) -> bool:
+    """T933 (SEC-T932-02): a line that names git and a network subcommand (NETWORK_GIT_SUBCOMMANDS, defined below) as
+    words, also behind `sh -c`, a variable or an `env` prefix: it reads the raw text, not an argv. A hyphen, dot or word
+    character on either side keeps `scripts/check-git-ca-pin.sh` and `git-fetch` out of the match, so a fetch in
+    other words still fails the pin and the one-line check script does not."""
+    word = r"(?<![\w.-]){}(?![\w.-])"
+    return bool(re.search(word.format("git"), line)
+                and re.search(word.format("(?:" + "|".join(map(re.escape, sorted(NETWORK_GIT_SUBCOMMANDS))) + ")"), line))
+
+
 def hook_and_fetch_problems(ci: dict) -> list[str]:
     """T931: no job sets hooks or inherit (each job's clone gets DEFAULT_HOOKS), and outside the tag jobs every line that
     runs git fetch is one of BRANCH_FETCH_JOBS's pinned lines, after the empty directory and the check, in order."""
@@ -474,7 +484,7 @@ def hook_and_fetch_problems(ci: dict) -> list[str]:
     for name, (field, pinned) in BRANCH_FETCH_JOBS.items():
         job = ci.get(name)
         lines = [str(x) for key in APK_FIELDS for x in (job.get(key) or [])] if isinstance(job, dict) else []
-        fetches = [x for x in lines if re.search(r"\bgit\b", x) and "fetch" in x]
+        fetches = [x for x in lines if is_network_git_line(x)]  # T933 (SEC-T932-02): pull, ls-remote, clone, ... too
         steps = (job or {}).get(field) or [] if isinstance(job, dict) else []
         start = steps.index(pinned[0]) if pinned[0] in steps else -1
         if fetches != pinned[2:] or start < 0 or steps[start:start + len(pinned)] != pinned:
@@ -600,18 +610,21 @@ def ci_pin_problems(ci_text: str) -> list[str]:
 # line pin says nothing about what the script does; this does. Changing one of these scripts fails the test until the
 # hash here is updated, and that update is a change to review (Security Engineer), not a formality.
 SCRIPT_HASH_JOBS = ("release-docs-gate", "main-develop-drift-gate", "release", "ca-chain-check-python", "wiki-sync",
-                    "unit-tests", "main-develop-drift-check")
+                    "unit-tests", "main-develop-drift-check", "ca-chain-check-node")  # T933: + ca-chain-check-node (SEC-T932-02)
 SCRIPT_SHA256 = {
     "scripts/check-ca-chains.sh": "8c4bc203e14266eb4f182493f4e5c22f80c9e30f8303f03ac341d2acfc210f15",
-    "scripts/check-git-ca-pin.sh": "0bb66f6b49c7ef7919a08b5291dfa4de9e1e70da7237f30f0e9f340f208578bd",
+    "scripts/check-git-ca-pin.sh": "643860ea6801862941fd0440e5fe6e37100bd8241a96628d6a3685051a199c1e",
     "scripts/check-main-develop-drift.py": "631be275ced543029d4b25649e79b61a24338313937a2c07002327373f82a2db",
     "scripts/check-release-tag-tree.py": "aa49f8310cd86534227bfaa2edc6d2277d7e90df086d7deb10980573d5fdd6b0",
-    "scripts/publish-release.py": "3360d3a4933c05ab7f0ddce940c05a6a3a244db646ce3f0eedb0c568dd183850",
+    "scripts/publish-release.py": "a83fddfe57cb48f555cc685d101ddcd3268982040a74fa4335b6ab1012978c14",
     "scripts/run-allowlisted.py": "df07217f9d147151a72ae6cbe9005dc8aba92aaddebb65db91a8bfdcf65022f3",
     "scripts/sync-wiki.py": "a4ffa864476e4612f4b711ce35ad9ce01fe111f7982f75165fc441bdc7def1c9",
+    "tests/run.py": "e1f4c4fe507cd10e9176923165915704bb0fe6a6cfe647577681b6544f8f62ae",  # T933: the unit-tests job's runner, found by the any-directory match
     "scripts/verify-release-docs.py": "a0aeecc98eca213df89aedb72497634404d3c452b2b569d4200cffc123d8554e",
 }
-SCRIPT_IN_LINE = re.compile(r"scripts/[A-Za-z0-9_.-]+\.(?:py|sh)")
+# T933 (SEC-T932-02): any repository-relative *.py or *.sh path, in any directory (tests/run.py too), not only scripts/. A
+# `$DIR/x.sh` or an absolute path is read as relative too, so it fails closed against SCRIPT_SHA256 instead of escaping.
+SCRIPT_IN_LINE = re.compile(r"(?<![\w.-])(?:[A-Za-z0-9_.-]+/)*[A-Za-z0-9_.-]+\.(?:py|sh)(?![\w.-])")
 # T931 (SEC-T918-02): `sha256sum -c SHA256SUMS` in the CA jobs checks the fixtures against a file in the same directory,
 # which the same edit could change. Its own hash, pinned here outside that directory, closes the loop.
 CA_FIXTURE_SUMS = "tests/fixtures/ca-chains/SHA256SUMS"
@@ -619,13 +632,13 @@ CA_FIXTURE_SUMS_SHA256 = "c5b7312393ddbc40c357e84dea854c725f13524cd801f13b9f9386
 
 
 def called_scripts(ci: dict) -> set[str]:
-    """Every scripts/*.py or scripts/*.sh named in a line of the SCRIPT_HASH_JOBS."""
+    """Every repository-relative *.py or *.sh path named in a line of the SCRIPT_HASH_JOBS (T933: any directory)."""
     found = set()
     for name in SCRIPT_HASH_JOBS:
         job = ci.get(name) if isinstance(ci.get(name), dict) else {}
         for field in ("before_script", "script", "after_script"):
             for line in job.get(field) or []:
-                found |= set(SCRIPT_IN_LINE.findall(str(line)))
+                found |= {path.removeprefix("./") for path in SCRIPT_IN_LINE.findall(str(line))}
     return found
 
 
@@ -648,10 +661,26 @@ def script_hash_problems(ci: dict, root: Path = ROOT) -> list[str]:
 
 
 def python_image_problems(ci: dict) -> list[str]:
-    """SEC-T918-03: every python:3.12-alpine image in the file is exactly PYTHON_IMAGE."""
-    return [f"{name}: image {job.get('image')!r} is not exactly {PYTHON_IMAGE!r} (SEC-T918-03)"
-            for name, job in ci.items() if isinstance(job, dict)
-            and str(job.get("image", "")).startswith("python:") and job.get("image") != PYTHON_IMAGE]
+    """SEC-T918-03, T933 (SEC-T932-02): every python image in the file, written as a string or as `{name: ...}`, is exactly
+    PYTHON_IMAGE, after docker.io/library/ or docker.io/ is stripped. "A python image" is any whose repository part ends in
+    `python` (python, library/python, registry.example/mirror/python), so a registry prefix does not escape the pin."""
+    problems = []
+    for name, job in ci.items():
+        if not isinstance(job, dict):
+            continue
+        image = job.get("image")
+        text = image.get("name") if isinstance(image, dict) else image
+        if not isinstance(text, str):
+            continue
+        repository = text.split("@", 1)[0]
+        if ":" in repository.rsplit("/", 1)[-1]:
+            repository = repository.rsplit(":", 1)[0]
+        if repository.rsplit("/", 1)[-1] != "python":
+            continue
+        normal = text.removeprefix("docker.io/library/").removeprefix("docker.io/")
+        if normal != PYTHON_IMAGE:
+            problems.append(f"{name}: image {text!r} is not exactly {PYTHON_IMAGE!r} (SEC-T918-03)")
+    return problems
 
 
 class UniqueKeyLoader(yaml.SafeLoader):
@@ -2536,6 +2565,81 @@ class TestCiT931CloneHookAndBranchFetches(_CiMutations):
                     self._assert_ci_refused(self._mutated_job(old, new, name), f"{name}: the fetches must be exactly")
 
 
+class TestCiT933PinTestGaps(_CiMutations):
+    """T933 (plan-213, SEC-T932-02): the three tripwire gaps of T931, each shown by a mutation that must now be refused."""
+
+    def test_the_file_as_it_is_passes(self):
+        ci = load_ci(self.ci)
+        self.assertEqual(hook_and_fetch_problems(ci), [])
+        self.assertEqual(python_image_problems(ci), [])
+        self.assertEqual(script_hash_problems(ci), [])
+        self.assertIn("ca-chain-check-node", SCRIPT_HASH_JOBS)
+        self.assertIn("tests/run.py", called_scripts(ci))
+
+    def test_is_network_git_line_reads_words_not_substrings(self):
+        for line in ("git pull", "git ls-remote origin", "git remote update", "git clone https://x/y.git", "env git push",
+                     'sh -c "git pull"', "git -c a=b fetch", "git fetch origin"):
+            with self.subTest(line=line):
+                self.assertTrue(is_network_git_line(line))
+        for line in (GIT_CA_PIN_CHECK, f"mkdir {DRIFT_GATE_CA_PATH}", "git status", "git config --global a b",
+                     "echo fetch", "pip install gitpython"):
+            with self.subTest(line=line):
+                self.assertFalse(is_network_git_line(line))
+
+    def test_mutation_any_network_git_subcommand_in_a_branch_job_is_refused(self):
+        for name, (_, pinned) in BRANCH_FETCH_JOBS.items():
+            second = f"    - {pinned[3]}\n"
+            for added in ("git pull", "git ls-remote origin", "git remote update", "git clone https://gitlab.invalid/g/p.git x",
+                          "git -c http.sslCAInfo=/other-ca fetch origin", "git push origin develop", "sh -c 'git pull'"):
+                with self.subTest(job=name, added=added):
+                    self._assert_ci_refused(self._mutated_job(second, f"{second}    - {added}\n", name),
+                                            f"{name}: the fetches must be exactly")
+
+    def test_mutation_a_registry_prefixed_python_image_is_refused(self):
+        other = PYTHON_IMAGE[:-1] + ("0" if PYTHON_IMAGE[-1] != "0" else "1")
+        for job in (RELEASE_JOB, CA_PYTHON_JOB, WIKI_SYNC_JOB, "unit-tests"):
+            for prefix in ("docker.io/library/", "docker.io/", "registry.invalid/mirror/", "library/"):
+                with self.subTest(job=job, prefix=prefix):
+                    bad = self._mutated_job(f"  image: {PYTHON_IMAGE}\n", f"  image: {prefix}{other}\n", job)
+                    self._assert_ci_refused(bad, "(SEC-T918-03)")
+        ci = copy.deepcopy(load_ci(self.ci))
+        ci["unit-tests"]["image"] = {"name": f"registry.invalid/python:3.12@sha256:{'0' * 64}"}
+        self.assertEqual(len(python_image_problems(ci)), 1)
+
+    def test_a_prefixed_form_of_the_same_digest_and_other_images_pass(self):
+        ci = copy.deepcopy(load_ci(self.ci))
+        ci["unit-tests"]["image"] = "docker.io/library/" + PYTHON_IMAGE
+        ci["wiki-sync"]["image"] = "docker.io/" + PYTHON_IMAGE
+        ci["markdown-links"]["image"] = {"name": "registry.invalid/other/tool:1@sha256:" + "0" * 64}
+        self.assertEqual(python_image_problems(ci), [])
+
+    def test_mutation_a_script_outside_scripts_or_in_the_node_job_must_be_pinned(self):
+        for job, line in (("ca-chain-check-node", "sh scripts/new-step.sh"), ("ca-chain-check-node", "python3 tools/other.py"),
+                          ("ca-chain-check-node", 'sh "$DIR/x.sh"'), ("unit-tests", "python3 tests/other.py"),
+                          ("wiki-sync", "sh ci/new-step.sh"), (RELEASE_JOB, "python3 -I ./scripts/not-pinned.py")):
+            with self.subTest(job=job, line=line):
+                ci = copy.deepcopy(load_ci(self.ci))
+                field = "before_script" if "before_script" in ci[job] and job == "unit-tests" else "script"
+                ci[job][field] = [*ci[job][field], line]
+                self.assertTrue(any("differ from SCRIPT_SHA256" in p for p in script_hash_problems(ci)))
+
+    def test_mutation_the_node_jobs_own_script_is_covered_and_tests_run_py_is_hash_pinned(self):
+        ci = copy.deepcopy(load_ci(self.ci))
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name in (*SCRIPT_SHA256, CA_FIXTURE_SUMS):
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_bytes((ROOT / name).read_bytes())
+            self.assertEqual(script_hash_problems(ci, root), [])
+            (root / "tests/run.py").write_bytes((ROOT / "tests/run.py").read_bytes() + b"\n# changed\n")
+            self.assertTrue(any("tests/run.py changed" in p for p in script_hash_problems(ci, root)))
+        ci["ca-chain-check-node"]["script"] = [*ci["ca-chain-check-node"]["script"], "sh scripts/check-git-ca-pin.sh a b c"]
+        self.assertEqual(script_hash_problems(ci), [])  # already pinned: no new entry needed, and the walk accepts it
+        job_less = copy.deepcopy(ci)
+        job_less["ca-chain-check-node"]["script"] = ["sh scripts/only-in-node.sh"]
+        self.assertTrue(any("differ from SCRIPT_SHA256" in p for p in script_hash_problems(job_less)))
+
+
 class TestCheckGitCaPinScript(unittest.TestCase):
     """T931 (SEC-T920-04, SEC-T756-02): scripts/check-git-ca-pin.sh in a throwaway repository with synthetic files and
     fake URLs; it must fail closed on each bad input and never print a path, URL, key or value."""
@@ -2551,7 +2655,8 @@ class TestCheckGitCaPinScript(unittest.TestCase):
         (self.d / "home").mkdir()
         (self.d / "empty").mkdir()
         (self.d / "ca.pem").write_text("synthetic CA placeholder\n", encoding="utf-8")
-        self.env = {"PATH": "/usr/bin:/bin", "HOME": str(self.d / "home"), "GIT_CONFIG_NOSYSTEM": "1"}
+        self.env = {"PATH": "/usr/bin:/bin", "HOME": str(self.d / "home"), "GIT_CONFIG_NOSYSTEM": "1",
+                    "GIT_CONFIG_GLOBAL": str(self.d / "home" / "gitconfig")}  # T933: a throwaway file, never the user's
         subprocess.run(["git", "init", "-q", str(self.d / "repo")], env=self.env, check=True, timeout=30)
 
     def run_check(self, ca: str | None = None, ca_dir: str | None = None, url: str | None = None):
@@ -2630,3 +2735,67 @@ class TestCheckGitCaPinScript(unittest.TestCase):
         run = subprocess.run(["sh", str(self.SCRIPT), "a", "b"], cwd=self.d / "repo", env=self.env, capture_output=True,
                              text=True, timeout=30, check=False)
         self.assert_refused(run, "usage:")
+
+    GIT_SSL_NAMES = ("GIT_SSL_CAINFO", "GIT_SSL_CAPATH", "GIT_SSL_NO_VERIFY", "GIT_SSL_CERT", "GIT_SSL_KEY",
+                     "GIT_SSL_CERT_PASSWORD_PROTECTED")
+
+    def test_a_git_ssl_variable_is_refused_even_when_empty_and_its_value_is_not_printed(self):
+        """T933 (SEC-T932-01): the name alone decides; git reads these after its configuration."""
+        for name in self.GIT_SSL_NAMES:
+            for value in ("", "1", "/other-ca", self.SECRET):
+                with self.subTest(name=name, value=value):
+                    self.env[name] = value
+                    run = self.run_check()
+                    self.assert_refused(run, f"{name} is set")
+                    self.assertNotIn(value or "\0", run.stderr)
+                    del self.env[name]
+            self.assertEqual(self.run_check().returncode, 0)
+
+    def test_ssl_verify_other_than_true_is_refused_in_every_scope_and_form(self):
+        """T933 (SEC-T932-01): plain and URL-specific, local, global and through the environment."""
+        why = "is not true"
+        for scope in ("--local", "--global"):
+            for key in ("http.sslVerify", "http.https://gitlab.invalid.sslVerify", "http.https://gitlab.invalid/group.sslVerify",
+                        f"http.https://{self.SECRET}@gitlab.invalid.sslVerify", "http.https://other.invalid.sslVerify"):
+                for value in ("false", "no", "0", "off", ""):
+                    with self.subTest(scope=scope, key=key, value=value):
+                        self.git_config(key, value, scope=scope)
+                        self.assert_refused(self.run_check(), why)
+                        self.git_config("--unset", key, scope=scope)
+        self.env.update({"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "http.sslVerify", "GIT_CONFIG_VALUE_0": "false"})
+        self.assert_refused(self.run_check(), why)
+
+    def test_ssl_verify_true_or_bare_passes(self):
+        self.git_config("http.sslVerify", "true")
+        self.git_config("http.https://gitlab.invalid.sslVerify", "true")
+        self.assertEqual(self.run_check().returncode, 0)
+        (self.d / "home" / "gitconfig").write_text('[http]\n\tsslVerify\n', encoding="utf-8")  # a bare key is true
+        self.assertEqual(self.run_check().returncode, 0)
+
+    def test_the_new_checks_are_mutation_tested(self):
+        """T933: each rule, removed from a COPY of the script, lets its bad input through."""
+        text = self.SCRIPT.read_text(encoding="utf-8")
+        mutants = {
+            "GIT_SSL_CAINFO": ('[ -z "${GIT_SSL_CAINFO+x}" ] || fail', "true || fail"),
+            "GIT_SSL_CAPATH": ('[ -z "${GIT_SSL_CAPATH+x}" ] || fail', "true || fail"),
+            "GIT_SSL_NO_VERIFY": ('[ -z "${GIT_SSL_NO_VERIFY+x}" ] || fail', "true || fail"),
+            "GIT_SSL_CERT": ('[ -z "${GIT_SSL_CERT+x}" ] || fail', "true || fail"),
+            "GIT_SSL_KEY": ('[ -z "${GIT_SSL_KEY+x}" ] || fail', "true || fail"),
+            "GIT_SSL_CERT_PASSWORD_PROTECTED": ('[ -z "${GIT_SSL_CERT_PASSWORD_PROTECTED+x}" ] ||', "true ||"),
+            "sslverify": ('[ "$value" = true ] || exit 1', "true"),
+        }
+        for name, (old, new) in mutants.items():
+            with self.subTest(name):
+                self.assertEqual(text.count(old), 1, old)
+                copy = self.d / f"mutant-{name}.sh"
+                copy.write_text(text.replace(old, new), encoding="utf-8")
+                if name == "sslverify":
+                    self.git_config("http.sslVerify", "false")
+                else:
+                    self.env[name] = ""
+                run = subprocess.run(["sh", str(copy), str(self.d / "ca.pem"), str(self.d / "empty"), self.URL],
+                                     cwd=self.d / "repo", env=self.env, capture_output=True, text=True, timeout=30, check=False)
+                self.assertEqual(run.returncode, 0, "the mutant must let the bad input through: " + run.stderr)
+                self.env.pop(name, None)
+                if name == "sslverify":
+                    self.git_config("--unset", "http.sslVerify")

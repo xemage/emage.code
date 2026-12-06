@@ -18,7 +18,13 @@
 #   5. no URL-specific http.<url>.sslCAInfo or sslCAPath, in any scope, holds another value (this covers a key whose URL
 #      names a user, which the credential-free URL of check 4 does not match). The runner's own
 #      http.<host>.sslCAInfo, which names the same CA file, passes.
-# The messages name no path, URL, key or value: a configuration key can hold a URL with credentials.
+#   6. none of GIT_SSL_CAINFO, GIT_SSL_CAPATH, GIT_SSL_NO_VERIFY, GIT_SSL_CERT, GIT_SSL_KEY and
+#      GIT_SSL_CERT_PASSWORD_PROTECTED is set, even to an empty value (T933, SEC-T932-01): git reads them after its
+#      configuration, so they would replace the -c pins or switch verification off. Only the name is tested;
+#   7. every http.sslVerify and http.<url>.sslVerify, in any scope, is true (T933, SEC-T932-01). A key without a value
+#      counts as true, as it does for git.
+# The messages name no path, URL, key or value: a configuration key can hold a URL with credentials. Items 6 and 7 name
+# the variable or the key family only, never a value.
 set -u
 
 fail() {
@@ -41,6 +47,15 @@ esac
 case ${url#https://} in
     *@*) fail "the URL must not carry user information" ;;
 esac
+
+# Item 6: the test is on the name alone (${NAME+x} is non-empty when NAME is set, also when empty); no value is read.
+[ -z "${GIT_SSL_CAINFO+x}" ] || fail "GIT_SSL_CAINFO is set; it would replace the pinned CA file"
+[ -z "${GIT_SSL_CAPATH+x}" ] || fail "GIT_SSL_CAPATH is set; it would replace the pinned CA directory"
+[ -z "${GIT_SSL_NO_VERIFY+x}" ] || fail "GIT_SSL_NO_VERIFY is set; it would turn certificate verification off"
+[ -z "${GIT_SSL_CERT+x}" ] || fail "GIT_SSL_CERT is set; a GIT_SSL_* variable may not change the TLS settings of the fetches"
+[ -z "${GIT_SSL_KEY+x}" ] || fail "GIT_SSL_KEY is set; a GIT_SSL_* variable may not change the TLS settings of the fetches"
+[ -z "${GIT_SSL_CERT_PASSWORD_PROTECTED+x}" ] ||
+    fail "GIT_SSL_CERT_PASSWORD_PROTECTED is set; a GIT_SSL_* variable may not change the TLS settings of the fetches"
 
 pinned_git() {
     git -c http.sslCAInfo="$ca_file" -c http.sslCAPath="$ca_dir" "$@"
@@ -68,5 +83,22 @@ if [ -n "$listed" ]; then
             esac
         done
     } || fail "a URL-specific http.<url>.sslCAInfo or sslCAPath holds another value than the pin"
+fi
+
+# Item 7: http.sslVerify and http.<url>.sslVerify, in any scope (includes and GIT_CONFIG_* are read too).
+status=0
+verify=$(pinned_git config --get-regexp '^http\.(.+\.)?sslverify$') || status=$?
+[ "$status" -eq 0 ] || [ "$status" -eq 1 ] || fail "git config --get-regexp failed"
+if [ -n "$verify" ]; then
+    printf '%s\n' "$verify" | {
+        while IFS= read -r line; do
+            case $line in
+                http.*" "*) value=${line#* } ;;
+                http.*) value=true ;;  # no value: git reads a bare key as true
+                *) exit 1 ;;
+            esac
+            [ "$value" = true ] || exit 1
+        done
+    } || fail "an http.sslVerify or http.<url>.sslVerify key is not true"
 fi
 exit 0
