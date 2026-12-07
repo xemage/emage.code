@@ -743,3 +743,4 @@ Append-only log. Entries move here after the orchestrator marks a task `done`.
 | T942 | Batch AC round 2: notice-scan strength (plan-218; the user: "second batch AC round") | devops-engineer | 2026-12-07 | `b6efe697`; SEC-T941-01, -02, -03 fixed |
 | T943 | Security review of T942 (plan-218) | security-engineer | 2026-12-07 | `docs/artifacts/security-review-t943-batch-ac-round-2-v1.md`, CONDITIONAL_PASS (C1 met by the plan Outcome); SEC-T943-01 to -05 new LOW |
 | T944 | Tracked-debt register v41 (plan-219; the user: "v41 go") | tech-lead | 2026-12-07 | `docs/artifacts/tracked-debt-register-v41.md` (`a119209b`); 823 ids, 73 tracked-LOW; batch AC holds SEC-T943-01 to -05 |
+| T945 | Record the SEC-T702-09 ruling (plan-220; the user: "SEC-T702-09 go") | orchestrator | 2026-12-07 | `docs/plans/plan-220-sec-t702-09-record.md`; no conflict: fixed since v22 (shipped v12.0.0), the v11.0.0 acceptance is history; register v42 drops v41 § 7 question 3 |
