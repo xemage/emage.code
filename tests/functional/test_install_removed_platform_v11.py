@@ -612,13 +612,28 @@ class TestInstallerSourceForGemini(unittest.TestCase):
 NOTICE_FUNCTIONS = ("notice_previous_cursor_install", "notice_previous_pi_install",
                     "notice_previous_gemini_install", "previous_install_detected",
                     "manifest_declares_platform")
-WRITE_OR_DELETE = r"\b(rm|mv|cp|rsync|mkdir|tee|touch|chmod|ln|sed|install_tree_into|run)\b"
+# SEC-T938-02: unlink, truncate, dd (of=), shred, install, chown, rmdir and find -delete added.
+WRITE_OR_DELETE = (r"\b(rm|rmdir|unlink|mv|cp|rsync|mkdir|tee|touch|truncate|dd|shred|install|chmod|chown|ln"
+                   r"|sed|install_tree_into|run)\b|-delete\b")
 
 
 def _function_body(text: str, name: str) -> str:
     match = re.search(rf"^{name}\(\) \{{\n(.*?)^\}}", text, re.S | re.M)
     assert match, f"function {name} not found in install.sh"
     return match.group(1)
+
+
+def _body_violation(line: str) -> str | None:
+    """Why a notice body line may write or delete, or None. Comment lines are skipped; an `echo`
+    line may name any command in its text but may redirect only to `>&2`."""
+    stripped = line.strip()
+    if not stripped or stripped.startswith("#"):
+        return None
+    if not stripped.startswith("echo ") and re.search(WRITE_OR_DELETE, stripped):
+        return "write or delete command"
+    if ">" in re.sub(r"\s>&2$", "", stripped):
+        return "redirection other than >&2"
+    return None
 
 
 class TestNoticeBodiesNeverWrite(unittest.TestCase):
@@ -632,13 +647,24 @@ class TestNoticeBodiesNeverWrite(unittest.TestCase):
     def test_no_body_line_writes_deletes_or_redirects(self) -> None:
         for name in NOTICE_FUNCTIONS:
             for line in _function_body(self.TEXT, name).splitlines():
-                stripped = line.strip()
-                if not stripped or stripped.startswith("#"):
-                    continue
-                with self.subTest(function=name, line=stripped):
-                    if not stripped.startswith("echo "):
-                        self.assertNotRegex(stripped, WRITE_OR_DELETE)
-                    self.assertNotRegex(re.sub(r"\s>&2$", "", stripped), r">")
+                with self.subTest(function=name, line=line.strip()):
+                    self.assertIsNone(_body_violation(line))
+
+    def test_an_injected_write_or_delete_is_flagged(self) -> None:
+        """SEC-T938-02 mutation case: each command injected into a copy of every notice body is
+        flagged; the same words inside an `echo` message are not."""
+        injected = ('unlink "$dir/x"', 'truncate -s 0 "$dir/x"', 'dd if=/dev/null of="$dir/x"',
+                    'shred -u "$dir/x"', 'install -m 600 /dev/null "$dir/x"', 'find "$dir" -delete',
+                    'rmdir "$dir"', 'chown nobody "$dir/x"')
+        for name in NOTICE_FUNCTIONS[:3]:
+            lines = _function_body(self.TEXT, name).splitlines()
+            for command in injected:
+                with self.subTest(function=name, command=command):
+                    mutated = [*lines[:2], f"  {command}", *lines[2:]]
+                    flagged = [(l, _body_violation(l)) for l in mutated if _body_violation(l)]
+                    self.assertEqual(flagged, [(f"  {command}", "write or delete command")])
+                    message = f'  echo "  run: {command}" >&2'
+                    self.assertIsNone(_body_violation(message), message)
 
     def test_the_manifest_reader_opens_only_its_argument_without_following_or_blocking(self) -> None:
         body = _function_body(self.TEXT, "manifest_declares_platform")

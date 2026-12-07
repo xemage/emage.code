@@ -446,6 +446,37 @@ class TestAuthoringOnlyListScript(unittest.TestCase):
                                kept=("workflows", "CODEOWNERS"))
         self.assert_refused(proc, "project-local name")
 
+    def test_a_kept_name_at_any_depth_is_refused(self) -> None:
+        """SEC-T938-01: rsync --exclude=<name> keeps a file of that name at any depth, so a kept
+        name as the last (or any) component is the project's own, not only as the first."""
+        self.files.append("commands/copilot-instructions.md")
+        proc = self.run_script(["commands/copilot-instructions.md"], kept=("copilot-instructions.md",))
+        self.assert_refused(proc, "project-local name")
+
+    def test_a_dot_component_is_refused(self) -> None:
+        """SEC-T938-01: `commands/.` names the directory itself; it is not a plain relative path."""
+        self.files += ["commands/.", "commands/./plan.md"]
+        for entry in ("commands/.", "commands/./plan.md"):
+            with self.subTest(entry=entry):
+                self.assert_refused(self.run_script([entry]), "is not a plain relative path")
+
+    def test_every_shipped_manifest_passes_with_the_installer_kept_names(self) -> None:
+        """The kept names are the arrays install.sh passes (tree_kept_names), read from its source."""
+        installer = (repo_root() / "scripts" / "install.sh").read_text(encoding="utf-8")
+        arrays = {".github": "GITHUB", ".opencode": "OPENCODE", ".claude": "CLAUDE", ".cline": "CLINE"}
+        for manifest in platform_manifests():
+            tree = manifest["outputDir"]
+            with self.subTest(tree=tree):
+                match = re.search(rf"^{arrays[tree]}_LOCAL_PATHS=\((.*?)\)", installer, re.S | re.M)
+                self.assertIsNotNone(match, tree)
+                kept = match.group(1).split()
+                self.assertTrue(kept, tree)
+                proc = subprocess.run(
+                    ["python3", "-I", str(self.SCRIPT), str(implementation_root() / tree / MANIFEST_NAME),
+                     str(PLATFORMS_DIR), tree, *kept], capture_output=True, text=True, timeout=60, check=False)
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                self.assertEqual(proc.stdout.splitlines(), expected_authoring_only(manifest))
+
     def test_a_platform_file_for_another_tree_is_refused(self) -> None:
         self.assert_refused(self.run_script(["commands/prepare-release.md"], tree=".opencode"), "outputDir")
 

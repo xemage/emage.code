@@ -15,9 +15,10 @@ printed when every check passes, so a bad list can never be read as a shorter on
 * The manifest must be a JSON object with an ``authoringOnly`` and a ``files`` key, each a
   list of strings (the generator always writes both), and a plain ``platform`` name.
 * ``PLATFORMS_DIR/<platform>.json`` must name TREE as its ``outputDir``.
-* Each entry must be a plain relative path, be listed in ``files``, lie directly in the
-  platform's commands directory (``fileMap.commands.dir``; a platform without one may list
-  nothing) and not be under a KEPT_NAME.
+* Each entry must be a plain relative path (no ``.`` or ``..`` component), be listed in
+  ``files``, lie directly in the platform's commands directory (``fileMap.commands.dir``; a
+  platform without one may list nothing) and have no component that is a KEPT_NAME (the
+  installer's rsync ``--exclude=<name>`` matches a kept name at any depth; SEC-T938-01).
 """
 from __future__ import annotations
 
@@ -71,14 +72,17 @@ def _commands_dir(data: dict, platforms_dir: str, tree: str, manifest: str) -> s
 
 def _check_entry(rel: str, files: set[str], commands_dir: str | None, kept: set[str]) -> str | None:
     """The reason entry ``rel`` is refused, or None."""
-    if not SAFE.fullmatch(rel) or ".." in rel.split("/"):
+    parts = rel.split("/")
+    if not SAFE.fullmatch(rel) or "." in parts or ".." in parts:
         return "is not a plain relative path"
     if rel not in files:
         return "is not listed in files"
     prefix = f"{commands_dir}/" if commands_dir else None
     if prefix is None or not rel.startswith(prefix) or "/" in rel[len(prefix):]:
         return "is not a file directly in the platform's commands directory"
-    if rel.split("/", 1)[0] in kept:
+    # install_tree_into passes each kept name as rsync --exclude=<name>, which matches the last
+    # component at any depth, so every component is checked, not only the first (SEC-T938-01).
+    if any(part in kept for part in parts):
         return "is under a project-local name that the installer keeps"
     return None
 
