@@ -584,13 +584,19 @@ class TestInstallerSourceForGemini(unittest.TestCase):
 
     def test_installer_source_has_no_delete_or_write_path_for_gemini(self) -> None:
         """The only mentions of .gemini are the read-only detection and the messages."""
-        for number, line in enumerate(self.TEXT.splitlines(), 1):
-            if not re.search(r"\.gemini\b", line):
-                continue
-            code = line.split("#", 1)[0]
-            with self.subTest(line=number):
-                self.assertNotRegex(code, r"\b(rm|mv|cp|rsync|mkdir|tee|touch|chmod|ln|sed|install_tree_into|run)\b")
-                self.assertNotRegex(code, r">\s*\S*\.gemini\b")
+        self.assertEqual(_gemini_line_violations(self.TEXT), [])
+
+    def test_an_injected_gemini_write_outside_the_notice_is_flagged(self) -> None:
+        """SEC-T941-02 mutation case: the scan uses the shared WRITE_OR_DELETE, so a write or delete
+        that names .gemini anywhere in the installer, outside the notice bodies too, is flagged."""
+        injected = ('unlink "$TARGET/.gemini/settings.json"', 'find "$TARGET/.gemini" -delete',
+                    'shred -u "$TARGET/.gemini/.env"', 'rmdir "$TARGET/.gemini"',
+                    'truncate -s 0 "$TARGET/.gemini/settings.json"', 'cat x > "$TARGET/.gemini/x"')
+        lines = self.TEXT.splitlines()
+        for command in injected:
+            with self.subTest(command=command):
+                mutated = "\n".join([*lines, command])
+                self.assertEqual([n for n, _ in _gemini_line_violations(mutated)], [len(lines) + 1])
 
     def test_the_notice_reads_only_the_two_markers(self) -> None:
         """No `.env` anywhere in the notice or the shared detection; outside the messages they name
@@ -615,6 +621,36 @@ NOTICE_FUNCTIONS = ("notice_previous_cursor_install", "notice_previous_pi_instal
 # SEC-T938-02: unlink, truncate, dd (of=), shred, install, chown, rmdir and find -delete added.
 WRITE_OR_DELETE = (r"\b(rm|rmdir|unlink|mv|cp|rsync|mkdir|tee|touch|truncate|dd|shred|install|chmod|chown|ln"
                    r"|sed|install_tree_into|run)\b|-delete\b")
+# SEC-T941-03: the shell lines of the notice bodies are checked against an allowlist of command
+# words as well (a denylist cannot name every writer: perl, sort -o, curl, wget, tar, patch, ed,
+# awk, node, ...). The only other command allowed is the manifest reader's exact launch line.
+SHELL_COMMANDS = frozenset({"local", "return", "fi", "test", "[[", "previous_install_detected",
+                            "manifest_declares_platform"})
+SHELL_KEYWORDS = ("if", "then", "elif", "else", "!")
+READER_LAUNCH = "  python3 -I - \"$1\" \"$2\" <<'PY_MANIFEST'"
+READER_END = "PY_MANIFEST"
+# SEC-T941-01: an `echo` line is exempt only as a whole plain message to stderr. The message may
+# hold `$(printable "$var")` and plain `$var`/`${var}` expansions, nothing else that runs code.
+_VAR = r"\$(?:\w+|\{\w+\})"
+ECHO_MESSAGE = re.compile(rf'echo "(?:[^"\\`$]|\\.|\$\(printable "{_VAR}"\)|{_VAR})*" >&2')
+# SEC-T941-03: Python-level writes and deletes in the manifest reader.
+PYTHON_WRITE = (r"\.write\w*\(|\bos\.(remove|rename|replace|rmdir|unlink|truncate)\b|\bshutil\."
+                r"|\bO_(WRONLY|RDWR|CREAT|TRUNC|APPEND)\b|(?<![\w.])open\(")
+
+
+def _gemini_line_violations(text: str) -> list[tuple[int, str]]:
+    """(line number, reason) for each installer line that names `.gemini` and carries a write or
+    delete command (the shared WRITE_OR_DELETE, SEC-T941-02) or a redirection into `.gemini`."""
+    found = []
+    for number, line in enumerate(text.splitlines(), 1):
+        if not re.search(r"\.gemini\b", line):
+            continue
+        code = line.split("#", 1)[0]
+        if re.search(WRITE_OR_DELETE, code):
+            found.append((number, "write or delete command"))
+        elif re.search(r">\s*\S*\.gemini\b", code):
+            found.append((number, "redirection into .gemini"))
+    return found
 
 
 def _function_body(text: str, name: str) -> str:
@@ -623,17 +659,73 @@ def _function_body(text: str, name: str) -> str:
     return match.group(1)
 
 
+def _command_words(line: str) -> list[str]:
+    """The command word of each simple command on a shell line: `[[ ... ]]` is one word (it runs
+    nothing without a substitution, refused before this), and leading keywords are skipped."""
+    line = re.sub(r"\[\[ [^\]]* \]\]", "[[", line.strip()).removesuffix("\\")
+    words = []
+    for segment in re.split(r";|&&|\|\||\|", line):
+        tokens = segment.split()
+        while tokens and tokens[0] in SHELL_KEYWORDS:
+            tokens = tokens[1:]
+        if tokens:
+            words.append(tokens[0])
+    return words
+
+
 def _body_violation(line: str) -> str | None:
-    """Why a notice body line may write or delete, or None. Comment lines are skipped; an `echo`
-    line may name any command in its text but may redirect only to `>&2`."""
+    """Why a notice body shell line may write or delete, or None. Comment lines are skipped; an
+    `echo` line must be exactly a plain message to `>&2` (SEC-T941-01); any other line has no write
+    or delete command, no substitution, no `>`, and only allowlisted command words."""
     stripped = line.strip()
     if not stripped or stripped.startswith("#"):
         return None
-    if not stripped.startswith("echo ") and re.search(WRITE_OR_DELETE, stripped):
+    if stripped.startswith("echo"):
+        return None if ECHO_MESSAGE.fullmatch(stripped) else "echo line is not a plain message to >&2"
+    if re.search(WRITE_OR_DELETE, stripped):
         return "write or delete command"
-    if ">" in re.sub(r"\s>&2$", "", stripped):
+    if re.search(r"\$\(|`|<\(", stripped):
+        return "command or process substitution"
+    if ">" in stripped:
         return "redirection other than >&2"
+    if line == READER_LAUNCH:
+        return None
+    unknown = [word for word in _command_words(stripped) if word not in SHELL_COMMANDS]
+    return f"command not on the allowlist: {unknown[0]}" if unknown else None
+
+
+def _python_violation(line: str) -> str | None:
+    """Why a line of the manifest reader's Python may write or delete, or None."""
+    if re.search(WRITE_OR_DELETE, line) or re.search(PYTHON_WRITE, line):
+        return "python write or delete"
     return None
+
+
+def _body_violations(body: str) -> list[tuple[str, str]]:
+    """(line, reason) for each violating line of a function body; the lines between the reader's
+    launch line and its heredoc end are Python and get the Python check."""
+    found, python = [], False
+    for line in body.splitlines():
+        if python:
+            python = line != READER_END
+            reason = _python_violation(line) if python else None
+        else:
+            python = line == READER_LAUNCH
+            reason = _body_violation(line)
+        if reason:
+            found.append((line, reason))
+    return found
+
+
+def _reader_violations(body: str) -> list[str]:
+    """SEC-T941-03: the manifest reader's Python is in its read-only form."""
+    checks = (("os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW" in body, "not opened O_RDONLY"),
+              (not re.search(r"\bO_(WRONLY|RDWR|CREAT|TRUNC|APPEND)\b", body), "write open flag"),
+              (body.count("fdopen(") == 1 and 'os.fdopen(fd, "rb")' in body, "not fdopen(fd, \"rb\")"),
+              (not re.search(PYTHON_WRITE, body), "python write or delete"),
+              (len(re.findall(r"os\.open\(", body)) == 1, "not exactly one os.open"),
+              ("stat.S_ISREG(os.fstat(" in body, "no regular-file check"))
+    return [reason for ok, reason in checks if not ok]
 
 
 class TestNoticeBodiesNeverWrite(unittest.TestCase):
@@ -646,9 +738,27 @@ class TestNoticeBodiesNeverWrite(unittest.TestCase):
 
     def test_no_body_line_writes_deletes_or_redirects(self) -> None:
         for name in NOTICE_FUNCTIONS:
-            for line in _function_body(self.TEXT, name).splitlines():
-                with self.subTest(function=name, line=line.strip()):
-                    self.assertIsNone(_body_violation(line))
+            with self.subTest(function=name):
+                self.assertEqual(_body_violations(_function_body(self.TEXT, name)), [])
+
+    def test_only_the_manifest_reader_has_a_heredoc(self) -> None:
+        """The Python-check window of _body_violations opens only at the reader's launch line."""
+        for name in NOTICE_FUNCTIONS:
+            with self.subTest(function=name):
+                expected = 1 if name == "manifest_declares_platform" else 0
+                heredocs = re.findall(r"<<-?\s*['\"]?[A-Za-z_]", _function_body(self.TEXT, name))
+                self.assertEqual(len(heredocs), expected)
+                self.assertEqual(_function_body(self.TEXT, name).splitlines().count(READER_LAUNCH), expected)
+
+    def _assert_flagged(self, injected: tuple[str, ...], reason: str) -> None:
+        for name in NOTICE_FUNCTIONS[:3]:
+            lines = _function_body(self.TEXT, name).splitlines()
+            for command in injected:
+                with self.subTest(function=name, command=command):
+                    mutated = "\n".join([*lines[:2], f"  {command}", *lines[2:]])
+                    found = _body_violations(mutated)
+                    self.assertEqual([line for line, _ in found], [f"  {command}"])
+                    self.assertTrue(found[0][1].startswith(reason), found)
 
     def test_an_injected_write_or_delete_is_flagged(self) -> None:
         """SEC-T938-02 mutation case: each command injected into a copy of every notice body is
@@ -656,22 +766,54 @@ class TestNoticeBodiesNeverWrite(unittest.TestCase):
         injected = ('unlink "$dir/x"', 'truncate -s 0 "$dir/x"', 'dd if=/dev/null of="$dir/x"',
                     'shred -u "$dir/x"', 'install -m 600 /dev/null "$dir/x"', 'find "$dir" -delete',
                     'rmdir "$dir"', 'chown nobody "$dir/x"')
-        for name in NOTICE_FUNCTIONS[:3]:
-            lines = _function_body(self.TEXT, name).splitlines()
-            for command in injected:
-                with self.subTest(function=name, command=command):
-                    mutated = [*lines[:2], f"  {command}", *lines[2:]]
-                    flagged = [(l, _body_violation(l)) for l in mutated if _body_violation(l)]
-                    self.assertEqual(flagged, [(f"  {command}", "write or delete command")])
-                    message = f'  echo "  run: {command}" >&2'
-                    self.assertIsNone(_body_violation(message), message)
+        self._assert_flagged(injected, "write or delete command")
+        for command in injected:
+            message = f'  echo "  run: {command.replace(chr(34), "")}" >&2'
+            self.assertIsNone(_body_violation(message), message)
+
+    def test_an_echo_line_that_does_more_than_print_is_flagged(self) -> None:
+        """SEC-T941-01 mutation case: only a plain `echo "<message>" >&2` line is exempt."""
+        injected = ('echo "note" | tee "$dir/f" >&2', 'echo "note" && rm -rf "$dir"',
+                    'echo "$(rm -rf "$dir")" >&2', 'echo "`unlink "$dir/x"`" >&2',
+                    'echo "note" >&2; rm -rf "$dir"', 'echo "${dir:-$(touch "$dir/x")}" >&2',
+                    'echo "$(printable "$(rm -rf "$dir")")" >&2', 'echo "note" > "$dir/f"')
+        self._assert_flagged(injected, "echo line is not a plain message to >&2")
+
+    def test_a_command_off_the_allowlist_is_flagged(self) -> None:
+        """SEC-T941-03 mutation case: writers that no denylist entry names are refused."""
+        injected = ("perl -pi -e 's/a/b/' \"$dir/x\"", 'sort -o "$dir/x" "$dir/x"',
+                    'curl -so "$dir/x" https://example.invalid/', 'wget -qO "$dir/x" https://example.invalid/',
+                    'tar -xf /dev/null -C "$dir"', 'patch "$dir/x" /dev/null', 'ed -s "$dir/x"',
+                    'awk -i inplace 1 "$dir/x"', 'node -e 1', '"$cmd" "$dir"',
+                    'if [[ -d "$dir" ]]; then python3 -c 1; fi')
+        self._assert_flagged(injected, "command not on the allowlist")
+        self._assert_flagged(('local x="$(id)"', 'local y=`id`', 'test -f <(id)'),
+                             "command or process substitution")
 
     def test_the_manifest_reader_opens_only_its_argument_without_following_or_blocking(self) -> None:
         body = _function_body(self.TEXT, "manifest_declares_platform")
-        self.assertEqual(re.findall(r"(?<![\w.])open\(", body), [], "only os.open may open a file")
-        self.assertEqual(len(re.findall(r"os\.open\(", body)), 1)
-        self.assertIn("os.O_NONBLOCK | os.O_NOFOLLOW", body)
-        self.assertIn("stat.S_ISREG(os.fstat(", body)
+        self.assertEqual(_reader_violations(body), [])
+
+    def test_a_write_form_in_the_manifest_reader_is_flagged(self) -> None:
+        """SEC-T941-03 mutation case: each write form put into a copy of the reader is flagged."""
+        body = _function_body(self.TEXT, "manifest_declares_platform")
+        anchor = "    data = handle.read(1 << 20)\n"
+        mutants = {"O_RDWR": body.replace("os.O_RDONLY", "os.O_RDWR"),
+                   "O_WRONLY": body.replace("os.O_RDONLY", "os.O_WRONLY"),
+                   "O_CREAT": body.replace("os.O_NOFOLLOW", "os.O_NOFOLLOW | os.O_CREAT"),
+                   "O_TRUNC": body.replace("os.O_NOFOLLOW", "os.O_NOFOLLOW | os.O_TRUNC"),
+                   "O_APPEND": body.replace("os.O_NOFOLLOW", "os.O_NOFOLLOW | os.O_APPEND"),
+                   "wb": body.replace('"rb"', '"wb"'), "r+b": body.replace('"rb"', '"r+b"')}
+        for call in ('handle.write(b"")', 'handle.writelines([])', "os.remove(path)", "os.rename(path, path)",
+                     "os.replace(path, path)", "os.rmdir(path)", "os.unlink(path)", "os.truncate(path, 0)",
+                     "shutil.rmtree(path)", 'Path(path).write_text("")', 'open(path, "w")'):
+            mutants[call] = body.replace(anchor, f"{anchor}    {call}\n")
+        for label, mutant in mutants.items():
+            with self.subTest(mutation=label):
+                self.assertNotEqual(mutant, body)
+                self.assertNotEqual(_reader_violations(mutant), [])
+                if label not in ("wb", "r+b"):  # the line scan sees flags and calls, not the mode
+                    self.assertNotEqual(_body_violations(mutant), [])
 
 
 class TestManifestReaderNeverBlocks(unittest.TestCase):
