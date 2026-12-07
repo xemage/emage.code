@@ -740,3 +740,5 @@ Append-only log. Entries move here after the orchestrator marks a task `done`.
 | T939 | Tracked-debt register v40 (plan-216; the user: "Checv40 go") | tech-lead | 2026-12-07 | `docs/artifacts/tracked-debt-register-v40.md` (`8db2bfa5`); 815 ids, 70 tracked-LOW; batch I ended, new batch AC (SEC-T938-01, -02) |
 | T940 | Batch AC: kept-name and notice-scan fixes (plan-217; the user: "AC go") | devops-engineer | 2026-12-07 | `21def5ea`, `b33bbeba`; SEC-T938-01, SEC-T938-02 fixed |
 | T941 | Security review of T940 (plan-217) | security-engineer | 2026-12-07 | `docs/artifacts/security-review-t941-batch-ac-v1.md`, CONDITIONAL_PASS (C1 met by the plan Outcome); SEC-T941-01, -02, -03 new LOW |
+| T942 | Batch AC round 2: notice-scan strength (plan-218; the user: "second batch AC round") | devops-engineer | 2026-12-07 | `b6efe697`; SEC-T941-01, -02, -03 fixed |
+| T943 | Security review of T942 (plan-218) | security-engineer | 2026-12-07 | `docs/artifacts/security-review-t943-batch-ac-round-2-v1.md`, CONDITIONAL_PASS (C1 met by the plan Outcome); SEC-T943-01 to -05 new LOW |
