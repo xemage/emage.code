@@ -23,6 +23,7 @@ Gemini CLI's own folder, so the planted install carries a user ``settings.json``
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -249,7 +250,7 @@ class TestPreviousPiInstallIsNoticedAndNeverTouched(_InstallCase):
         for number, line in enumerate(INSTALLER.read_text(encoding="utf-8").splitlines(), 1):
             if not re.search(r"\.pi\b", line):
                 continue
-            code = line.split("#", 1)[0]
+            code = line  # T949: the full line, as for .gemini (SEC-T943-05); no .pi line has a comment after code
             with self.subTest(line=number):
                 self.assertNotRegex(code, r"\b(rm|mv|cp|rsync|mkdir|tee|touch|chmod|ln|sed|install_tree_into|run)\b")
                 self.assertNotRegex(code, r">\s*\S*\.pi\b")
@@ -591,7 +592,9 @@ class TestInstallerSourceForGemini(unittest.TestCase):
         that names .gemini anywhere in the installer, outside the notice bodies too, is flagged."""
         injected = ('unlink "$TARGET/.gemini/settings.json"', 'find "$TARGET/.gemini" -delete',
                     'shred -u "$TARGET/.gemini/.env"', 'rmdir "$TARGET/.gemini"',
-                    'truncate -s 0 "$TARGET/.gemini/settings.json"', 'cat x > "$TARGET/.gemini/x"')
+                    'truncate -s 0 "$TARGET/.gemini/settings.json"', 'cat x > "$TARGET/.gemini/x"',
+                    # T949 (SEC-T943-05): a `#` in a string or in `${#...}` no longer ends the scanned part
+                    'x="#"; rm -rf "$TARGET/.gemini"', 'n=${#a}; unlink "$TARGET/.gemini/x"')
         lines = self.TEXT.splitlines()
         for command in injected:
             with self.subTest(command=command):
@@ -645,7 +648,7 @@ def _gemini_line_violations(text: str) -> list[tuple[int, str]]:
     for number, line in enumerate(text.splitlines(), 1):
         if not re.search(r"\.gemini\b", line):
             continue
-        code = line.split("#", 1)[0]
+        code = line  # T949 (SEC-T943-05): the full line; a cut at the first `#` hid `x="#"; rm ...` and `${#a}`
         if re.search(WRITE_OR_DELETE, code):
             found.append((number, "write or delete command"))
         elif re.search(r">\s*\S*\.gemini\b", code):
@@ -688,6 +691,8 @@ def _body_violation(line: str) -> str | None:
         return "command or process substitution"
     if ">" in stripped:
         return "redirection other than >&2"
+    if "&" in stripped.replace("&&", ""):  # T949 (SEC-T943-01): `a & b` runs b in the background
+        return "background command (& that is not part of &&)"
     if line == READER_LAUNCH:
         return None
     unknown = [word for word in _command_words(stripped) if word not in SHELL_COMMANDS]
@@ -726,6 +731,91 @@ def _reader_violations(body: str) -> list[str]:
               (len(re.findall(r"os\.open\(", body)) == 1, "not exactly one os.open"),
               ("stat.S_ISREG(os.fstat(" in body, "no regular-file check"))
     return [reason for ok, reason in checks if not ok]
+
+
+# T949 (SEC-T943-04, plan-223): exact-text pins, an allowlist in front of the heuristics above. Three
+# rounds of source scans each found narrower bypasses (SEC-T943-02 open quotes across lines, -03
+# code run at expansion time); a pinned body admits no line that is not already in it. The bodies
+# are pinned by sha256 like SCRIPT_SHA256 in test_ci_hash_pins.py (the Cursor notice alone is 1.7 kB
+# of messages), and the manifest reader's Python by its exact text, so its review is a plain diff.
+# Changing a pinned body fails the test until the pin here is updated, and that update is a change
+# for the Security Engineer to review, not a formality. The heuristics stay as a second layer.
+NOTICE_BODY_SHA256 = {
+    "notice_previous_cursor_install": "24b5cda914ccef51b7ce9c0f18af75e85c6593807d390e842da0964bd209788d",
+    "notice_previous_pi_install": "348870a58dd7b7463bbd6c0baad306b315fd91a37241f051fe3c5a633ea180b6",
+    "notice_previous_gemini_install": "a55389ef1f0d6eec20de13087f55f9aada0165aa4925d1b3649fd02e42d83921",
+    "previous_install_detected": "bda1c8207e6a1a9cb1f2935dbb5110c2d8855a2e3ebb4df2465c928b7864a709",
+    "manifest_declares_platform": "9e3e8671c201291f65d057de67a377d69371b00991d645d94e7a32632bebf612",
+}
+EXPECTED_READER = r'''import os
+import re
+import stat
+import sys
+
+path, platform = sys.argv[1:3]
+try:
+    fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW | getattr(os, "O_NOCTTY", 0))
+except OSError:
+    sys.exit(1)
+with os.fdopen(fd, "rb") as handle:
+    if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
+        sys.exit(1)
+    data = handle.read(1 << 20)
+pattern = rb'"platform"[ \t\v\f\r]*:[ \t\v\f\r]*"' + re.escape(platform.encode()) + rb'"'
+sys.exit(0 if re.search(pattern, data) else 1)'''
+PIN_ADVICE = ("update the pin in tests/functional/test_install_removed_platform_v11.py and have the change "
+              "reviewed by the Security Engineer (SEC-T943-04)")
+
+
+def _pin_message(what: str) -> str:
+    """The mismatch message: it names what differs and never prints the body."""
+    return f"{what} differs from its pin: {PIN_ADVICE}"
+
+
+def _body_pin_problem(name: str, body: str) -> str | None:
+    if hashlib.sha256(body.encode("utf-8")).hexdigest() == NOTICE_BODY_SHA256[name]:
+        return None
+    return _pin_message(f"the body of {name}() in scripts/install.sh")
+
+
+def _reader_text(body: str) -> str | None:
+    """The Python between the reader's one launch line and its one heredoc end, or None."""
+    lines = body.splitlines()
+    if lines.count(READER_LAUNCH) != 1 or lines.count(READER_END) != 1:
+        return None
+    start, end = lines.index(READER_LAUNCH), lines.index(READER_END)
+    return "\n".join(lines[start + 1:end]) if start < end else None
+
+
+def _reader_pin_problem(body: str) -> str | None:
+    return None if _reader_text(body) == EXPECTED_READER else _pin_message(
+        "the manifest reader's Python (PY_MANIFEST heredoc of manifest_declares_platform())")
+
+
+def _definition_count(text: str, name: str) -> int:
+    """Definitions of shell function `name` (`name()`, `name ()`, `function name`); bash runs the last."""
+    return len(re.findall(rf"^[ \t]*(?:function[ \t]+{name}\b|{name}[ \t]*\([ \t]*\))", text, re.M))
+
+
+def _closing_line_rest(text: str, name: str) -> str | None:
+    """What follows the `}` that ends the pinned body on its line, or None if the frame is not found.
+    A redirection there (`} >"$dir/x"`) applies to every call and is outside the body pin."""
+    match = re.search(rf"^{name}\(\) \{{\n.*?^\}}([^\n]*)", text, re.S | re.M)
+    return match.group(1) if match else None
+
+
+def _pin_problems(text: str) -> list[str]:
+    problems = []
+    for name in NOTICE_FUNCTIONS:
+        if _definition_count(text, name) != 1:
+            problems.append(f"{name}() is not defined exactly once in scripts/install.sh: {PIN_ADVICE}")
+            continue
+        if _closing_line_rest(text, name) != "":
+            problems.append(f"{name}() does not end on a line that is exactly `}}`: {PIN_ADVICE}")
+            continue
+        problems.append(_body_pin_problem(name, _function_body(text, name)))
+    problems.append(_reader_pin_problem(_function_body(text, "manifest_declares_platform")))
+    return [problem for problem in problems if problem]
 
 
 class TestNoticeBodiesNeverWrite(unittest.TestCase):
@@ -790,6 +880,14 @@ class TestNoticeBodiesNeverWrite(unittest.TestCase):
         self._assert_flagged(('local x="$(id)"', 'local y=`id`', 'test -f <(id)'),
                              "command or process substitution")
 
+    def test_a_background_command_is_flagged(self) -> None:
+        """SEC-T943-01 mutation case: a single `&` runs the next command in the background, so any
+        `&` on a non-echo line that is not part of `&&` is refused."""
+        injected = ("test -d \"$dir\" & perl -pi -e 's/a/b/' \"$dir/x\"", '[[ -d "$dir" ]] & perl -e 1',
+                    'return 0 & perl -e 1', 'local x=1 &')
+        self._assert_flagged(injected, "background command")
+        self.assertIsNone(_body_violation('  if [[ -d "$dir" ]] && test -f "$dir/x"; then return 0; fi'))
+
     def test_the_manifest_reader_opens_only_its_argument_without_following_or_blocking(self) -> None:
         body = _function_body(self.TEXT, "manifest_declares_platform")
         self.assertEqual(_reader_violations(body), [])
@@ -814,6 +912,121 @@ class TestNoticeBodiesNeverWrite(unittest.TestCase):
                 self.assertNotEqual(_reader_violations(mutant), [])
                 if label not in ("wb", "r+b"):  # the line scan sees flags and calls, not the mode
                     self.assertNotEqual(_body_violations(mutant), [])
+
+
+class TestNoticeBodiesArePinned(unittest.TestCase):
+    """T949 (SEC-T943-04; SEC-T943-02 and -03 for the pinned bodies): the five bodies and the
+    manifest reader are exactly the reviewed text. Mutation cases: the example lines of each T943
+    finding, put into a copy of each body, and every one-character change of each body are refused."""
+
+    TEXT = INSTALLER.read_text(encoding="utf-8")
+    # SEC-T943-01 to -03: the bypass lines of security-review-t943-batch-ac-round-2-v1.md § 2.
+    FINDING_LINES = {
+        "SEC-T943-01": ("test -d \"$dir\" & perl -pi -e 's/a/b/' \"$dir/x\"",),
+        "SEC-T943-02": ("local m='", "echo \"x' ; perl -pi -e 1 \"$dir/x\" ; echo '\" >&2", "local n='"),
+        # The review's middle line has inner `"` that ECHO_MESSAGE already refuses; without them it
+        # passes every heuristic, and only the pin refuses it.
+        "SEC-T943-02 no inner quotes": ("local m='", "echo \"x' ; perl -pi -e 1 x ; echo '\" >&2", "local n='"),
+        "SEC-T943-03 @P": ("local x=$'\\x24(perl -e 1)'", 'local y="${x@P}"'),
+        "SEC-T943-03 -eq": ("local x=$'a[\\x24(perl -e 1)]'", "if [[ $x -eq 0 ]]; then return 0; fi"),
+    }
+    # SEC-T943-04: Python calls that pass PYTHON_WRITE and _reader_violations.
+    READER_CALLS = ('io.open(path, "w")', 'codecs.open(path, "w")', 'Path(path).open("w")',
+                    "os.renames(path, path)", "os.removedirs(path)", "os.symlink(path, path)",
+                    "os.link(path, path)", "os.makedirs(path)", "os.utime(path)", 'os.system("true")',
+                    'os.popen("true")', 'subprocess.Popen(["true"])', 'subprocess.call(["true"])',
+                    'exec("1")', 'eval("1")', '__import__("shutil")', 'getattr(os, "remove")(path)')
+    READER_ANCHOR = "    data = handle.read(1 << 20)\n"
+
+    def _body(self, name: str) -> str:
+        return _function_body(self.TEXT, name)
+
+    def test_the_bodies_and_the_reader_match_their_pins(self) -> None:
+        self.assertEqual(set(NOTICE_BODY_SHA256), set(NOTICE_FUNCTIONS))
+        self.assertEqual(_pin_problems(self.TEXT), [])
+
+    def test_each_pinned_function_is_defined_once(self) -> None:
+        """A second definition later in the file would replace the pinned one at run time."""
+        for name in NOTICE_FUNCTIONS:
+            with self.subTest(function=name):
+                self.assertEqual(_definition_count(self.TEXT, name), 1)
+                for form in (f"{name}() {{ return 0; }}", f"function {name} {{ return 0; }}",
+                             f"  {name} () {{ return 0; }}"):
+                    problems = _pin_problems(f"{self.TEXT}\n{form}\n")
+                    self.assertEqual(len(problems), 1, problems)
+                    self.assertIn(f"{name}() is not defined exactly once", problems[0])
+
+    def test_nothing_follows_the_closing_brace(self) -> None:
+        """A redirection after the closing `}` applies to every call; the body pin does not see it."""
+        for name in NOTICE_FUNCTIONS:
+            body = self._body(name)
+            for rest in (' >"$dir/x"', ' 2>"$TARGET/.gemini/x"', " &", "; rm -rf \"$TARGET/.pi\""):
+                with self.subTest(function=name, rest=rest):
+                    frame = f"{name}() {{\n{body}}}\n"
+                    self.assertEqual(self.TEXT.count(frame), 1)
+                    mutated = self.TEXT.replace(frame, f"{name}() {{\n{body}}}{rest}\n")
+                    self.assertEqual(_pin_problems(mutated),
+                                     [f"{name}() does not end on a line that is exactly `}}`: {PIN_ADVICE}"])
+
+    def _assert_refused(self, name: str, mutated: str, injected: str) -> None:
+        problem = _body_pin_problem(name, mutated)
+        self.assertIsNotNone(problem)
+        self.assertIn(f"{name}()", problem)
+        self.assertIn("Security Engineer", problem)
+        self.assertNotIn(injected.strip(), problem)
+
+    def test_the_finding_lines_are_refused_by_the_pin(self) -> None:
+        for name in NOTICE_FUNCTIONS:
+            lines = self._body(name).splitlines(keepends=True)
+            for finding, injected in self.FINDING_LINES.items():
+                with self.subTest(function=name, finding=finding):
+                    block = "".join(f"  {line}\n" for line in injected)
+                    self._assert_refused(name, "".join([*lines[:2], block, *lines[2:]]), block)
+
+    def test_the_reader_write_forms_are_refused_by_both_pins(self) -> None:
+        body = self._body("manifest_declares_platform")
+        self.assertIn(self.READER_ANCHOR, body)
+        for call in self.READER_CALLS:
+            with self.subTest(call=call):
+                mutated = body.replace(self.READER_ANCHOR, f"{self.READER_ANCHOR}    {call}\n")
+                problem = _reader_pin_problem(mutated)
+                self.assertIsNotNone(problem)
+                self.assertIn("Security Engineer", problem)
+                self.assertNotIn(call, problem)
+                self._assert_refused("manifest_declares_platform", mutated, call)
+
+    def test_the_reader_must_be_one_heredoc(self) -> None:
+        body = self._body("manifest_declares_platform")
+        for label, mutated in (("no launch", body.replace(READER_LAUNCH + "\n", "")),
+                               ("second end", body.replace("import os\n", f"import os\n{READER_END}\n", 1)),
+                               ("end before launch", f"{READER_END}\n{body}")):
+            with self.subTest(mutation=label):
+                self.assertIsNotNone(_reader_pin_problem(mutated))
+
+    @staticmethod
+    def _one_character_changes(text: str):
+        """Each position replaced by another character, and each position deleted."""
+        for index, char in enumerate(text):
+            other = "x" if char != "x" else "y"
+            yield f"replace {index}", text[:index] + other + text[index + 1:]
+            yield f"delete {index}", text[:index] + text[index + 1:]
+        yield "append", text + " "
+
+    def test_every_one_character_change_of_a_body_is_refused(self) -> None:
+        for name in NOTICE_FUNCTIONS:
+            body = self._body(name)
+            accepted = [label for label, mutated in self._one_character_changes(body)
+                        if _body_pin_problem(name, mutated) is None]
+            with self.subTest(function=name):
+                self.assertEqual(accepted, [])
+
+    def test_every_one_character_change_of_the_reader_is_refused(self) -> None:
+        body = self._body("manifest_declares_platform")
+        reader = _reader_text(body)
+        self.assertEqual(reader, EXPECTED_READER)
+        accepted = [label for label, mutated in self._one_character_changes(reader)
+                    if _reader_pin_problem(body.replace(reader, mutated)) is None]
+        self.assertEqual(accepted, [])
 
 
 class TestManifestReaderNeverBlocks(unittest.TestCase):
