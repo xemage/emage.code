@@ -56,11 +56,21 @@ default:
   # T931 (SEC-T920-03, plan-212): before the runner's clone, which carries the job token, git gets an empty CA directory,
   # so libcurl cannot add its compiled-in CA path (/etc/ssl/certs on Alpine) beside the CA file the runner pins for the
   # clone as http.<host>.sslCAInfo (= CI_SERVER_TLS_CA_FILE). GitLab runs these commands before cloning, in the helper;
-  # they touch no token and print nothing. No job may set its own hooks or opt out of default (test_ci_hash_pins).
+  # they touch no token. No job may set its own hooks or opt out of default (test_ci_hash_pins).
+  # T946 (SEC-T932-03, plan-221, observation only): the runner writes `git config --global http.<host>.sslCAInfo
+  # "$CI_SERVER_TLS_CA_FILE"` before these hooks (docker executor, not a shared env), so the last five lines report, as
+  # fixed words only, whether the CA file variable is set, whether it is a non-empty file, whether git resolves an
+  # sslCAInfo for CI_SERVER_URL, whether that is the runner's CA file, and whether GIT_SSL_CAINFO is set. They print no
+  # path, URL or value, change no trust and always exit 0.
   hooks:
     pre_get_sources_script:
       - GIT_CA_PATH_EMPTY="$(mktemp -d)"
       - git config --global http.sslCAPath "${GIT_CA_PATH_EMPTY:?}"
+      - test -n "${CI_SERVER_TLS_CA_FILE:-}" && echo ca-file-var=yes || echo ca-file-var=no
+      - test -f "${CI_SERVER_TLS_CA_FILE:-}" && test -s "${CI_SERVER_TLS_CA_FILE:-}" && echo ca-file-nonempty=yes || echo ca-file-nonempty=no
+      - git config --get-urlmatch http.sslCAInfo "${CI_SERVER_URL:-}" >/dev/null 2>&1 && echo clone-ca-config=yes || echo clone-ca-config=no
+      - test -n "${CI_SERVER_TLS_CA_FILE:-}" && test "$(git config --get-urlmatch http.sslCAInfo "${CI_SERVER_URL:-}" 2>/dev/null)" = "${CI_SERVER_TLS_CA_FILE}" && echo clone-ca-is-ca-file=yes || echo clone-ca-is-ca-file=no
+      - test -z "${GIT_SSL_CAINFO+x}" && echo git-ssl-cainfo-var=no || echo git-ssl-cainfo-var=yes
 
 variables:
   GIT_DEPTH: "20"
