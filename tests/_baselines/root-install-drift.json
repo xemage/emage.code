@@ -94,15 +94,8 @@
     "Emptied 2026-11-19 by T864 (plan-177, the user's approval of 2026-11-19: \"Refresh, keep python pin (Recommended)\"): the root self-install was refreshed with `scripts/install.sh --target <worktree> --platform all --projections-only`; the 3 paths declared by T859 now match a fresh install, and no other root file changed.",
     "Declared 2026-11-29 by T924 (plan-209, the user's decision of 2026-11-29 \"Bump\"): the `brave` pin in servers.yaml moves from `@brave/brave-search-mcp-server@2.1.5` to `@2.2.0` (still launched with `--transport stdio`), and then, by the T924 follow-up (SEC-T925-02, the user's choice of 2026-11-29 \"Turn it off (Recommended)\"), launched with `--disabled-tools brave_answers` after it: 4 paths = the generated MCP configs of the 4 platforms; root not refreshed (T926, a separate step that needs the user's approval at that moment).",
     "Emptied 2026-11-29 by T926 (plan-209, the user's approval of 2026-11-29: \"Refresh now (Recommended)\"): the root self-install was refreshed with `scripts/install.sh --target <worktree> --platform all --projections-only`; it changed exactly the 4 declared root MCP configs, each only in the brave launch line (`@2.2.0 --transport stdio --disabled-tools brave_answers`).",
-    "Declared 2026-12-09 by T958 (plan-229, ADR-017 rows R1 to R5: the cited plan or checkpoint section and the top-level session's comparison, the dated statement made before the user is asked and its reference point, and the Release gate input in the `validation-gates` skill; the two `mitigation` insertions and the citing duty of item 2 in the `release-manager` agent): 7 paths = the validation-gates skill on 4 platforms and the release-manager agent on 3 (.cline maps no agent); root not refreshed (a separate step that needs the user's approval at that moment)."
+    "Declared 2026-12-09 by T958 (plan-229, ADR-017 rows R1 to R5: the cited plan or checkpoint section and the top-level session's comparison, the dated statement made before the user is asked and its reference point, and the Release gate input in the `validation-gates` skill; the two `mitigation` insertions and the citing duty of item 2 in the `release-manager` agent): 7 paths = the validation-gates skill on 4 platforms and the release-manager agent on 3 (.cline maps no agent); root not refreshed (a separate step that needs the user's approval at that moment).",
+    "Emptied 2026-12-09 by the user-approved --projections-only refresh T960 (7 paths: the T958 ADR-017 edits to the release-manager agent and the validation-gates skill)."
   ],
-  "drift": [
-    ".claude/agents/release-manager.md",
-    ".claude/skills/validation-gates/SKILL.md",
-    ".cline/skills/validation-gates/SKILL.md",
-    ".github/agents/release-manager.agent.md",
-    ".github/skills/validation-gates/SKILL.md",
-    ".opencode/agents/release-manager.md",
-    ".opencode/skills/validation-gates/SKILL.md"
-  ]
+  "drift": []
 }
