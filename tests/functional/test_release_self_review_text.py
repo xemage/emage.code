@@ -1,5 +1,5 @@
-"""T693/T721/T736/T801/T805 -- text pins for the release self-review ruling, the batch D rulings, ADR-012, ADR-015
-and ADR-016.
+"""T693/T721/T736/T801/T805/T958 -- text pins for the release self-review ruling, the batch D rulings, ADR-012,
+ADR-015, ADR-016 and ADR-017.
 
 T693 implemented `docs/artifacts/ruling-p112-p41-o1-release-self-review-v1.md` section 5.1, hunks E1 to E3.
 T720 rewrote those three lines under `docs/artifacts/rulings-batch-d-v1.md` (R1 to R3); T721 re-pins them and
@@ -29,7 +29,16 @@ adds the pins SEC-T693-08 asked for (`docs/artifacts/security-review-t693-releas
   a later release), W1 (what the outcome record says), W2 ("An acceptance covers") and W3 (the plan's deadline in
   the Release gate inputs), each clause by name, with the user-only sentence of ADR-011 (SEC-T802-02).
   `PinsMatchRulings` compares D1, D2 and W1 to W3 with ADR-016, C1's second sentence (up to "tracked-debt
-  register") and third sentence with ADR-015, and keeps ADR-015's own C1 text pinned as `C1_TEXT_ADR_015`.
+  register") and third sentence with ADR-015, and keeps ADR-015's own C1 text pinned as `C1_TEXT_ADR_015`;
+- T958 (plan-229, the apply task of ADR-017): R1 (the verdict cites the plan or checkpoint section with its commit
+  and the date the question was put; the top-level session compares and the acceptance fails closed), R2 (the dated
+  statement is made before the user is asked; a review's reference point), R3 (two insertions in the `mitigation`
+  slot), R4 (a Release gate input after W3) and R5 (the release manager's citing duty in item 2), each clause by name.
+  The older texts stay pinned as `B1_RECORD_ADR_012`, `B1_TEXT_ADR_012`, `D2_TEXT_ADR_016` and
+  `C2_MITIGATION_ADR_015`, and `PinsMatchRulings` compares R1 to R5 with ADR-017. T958 also pins SEC-T806-03 (the
+  "An acceptance never covers" sentence) and the rest of SEC-T736-01: ADR-012 B2 in `security-engineer.md`,
+  SEC-T720-05 in `orchestrator.md` Phase 5, the hotfix scope line of `release-workflow` § Guidelines, and the
+  TD-T725-01 wording in `validate-tasks`, `validate-workflow`, `testing-strategy` and `release-workflow`.
 
 Each pin is checked in the knowledge source and in every generated projection. The projection list is
 checked against the `fileMap` of the platform manifests that `sync.mjs` reads. `MutationProof` restores the
@@ -57,11 +66,16 @@ PR_PATH = knowledge_root() / "commands" / "prepare-release.md"
 TPL_PATH = docs_root() / "releases" / "_template.md"
 VG_PATH = knowledge_root() / "skills" / "validation-gates" / "SKILL.md"
 RW_PATH = knowledge_root() / "skills" / "release-workflow" / "SKILL.md"
+SE_PATH = AGENTS / "security-engineer.md"
+VT_PATH = knowledge_root() / "commands" / "validate-tasks.md"
+VW_PATH = knowledge_root() / "commands" / "validate-workflow.md"
+TS_PATH = knowledge_root() / "skills" / "testing-strategy" / "SKILL.md"
 RULINGS_PATH = docs_root() / "artifacts" / "rulings-batch-d-v1.md"
 ADR_012_PATH = docs_root() / "decisions" / "ADR-012-medium-acceptance-record.md"
 ADR_015_PATH = docs_root() / "decisions" / "ADR-015-medium-plan-without-fix-and-passed-deadline.md"
 ADR_011_PATH = docs_root() / "decisions" / "ADR-011-user-accepted-medium-at-release.md"
 ADR_016_PATH = docs_root() / "decisions" / "ADR-016-security-engineer-confirmation-as-validity-condition.md"
+ADR_017_PATH = docs_root() / "decisions" / "ADR-017-medium-acceptance-record-provenance.md"
 PLAN_133_PATH = docs_root() / "plans" / "plan-133-batch-h-release-gate-text.md"
 PLATFORMS = implementation_root() / "platforms"
 
@@ -83,6 +97,10 @@ VG_MIRRORS = tuple(
     for platform in ("claude", "cline", "github", "opencode")
 )
 RW_MIRRORS = tuple(p.replace("validation-gates", "release-workflow") for p in VG_MIRRORS)
+SE_MIRRORS = tuple(p.replace("release-manager", "security-engineer") for p in RM_MIRRORS)
+VT_MIRRORS = tuple(p.replace("prepare-release", "validate-tasks") for p in PR_MIRRORS)
+VW_MIRRORS = tuple(p.replace("prepare-release", "validate-workflow") for p in PR_MIRRORS)
+TS_MIRRORS = tuple(p.replace("validation-gates", "testing-strategy") for p in VG_MIRRORS)
 
 # --- E1 (R1) ---------------------------------------------------------------------------------------------
 E1_BEFORE = "4. Track blocker metadata in release notes: blocker ID, owner, ETA, mitigation."
@@ -185,17 +203,32 @@ VG_RULES_HEADING = "### Verdict Rules"
 B1_OPENING = "**Security findings never qualify for CONDITIONAL_PASS, except one graded medium as stated below.**"
 B1_RELEASE = "the release version the user was asked about"
 B1_PLAN_SHOWN = "its remediation plan (owner, fix, deadline) as shown to the user"
-B1_RECORD = (
+# ADR-012 row B1's first sentence as that record gives it; ADR-017 row R1 extends it in the live text.
+B1_RECORD_ADR_012 = (
     "The acceptance holds only if the release verdict records the user's words verbatim with the date, the "
     "finding's id and grade, " + B1_RELEASE + ", and " + B1_PLAN_SHOWN + "."
 )
+# --- ADR-017 R1 (T958): the cited section and the top-level session's comparison (SEC-T735-06) --------------
+R1_CITES = "and cites the plan or checkpoint section that records the question verbatim"
+R1_COMMIT = ", with the commit that recorded it"
+R1_DATE_PUT = "and the date the question was put"
+R1_SOURCE = ", " + R1_CITES + R1_COMMIT + " " + R1_DATE_PUT
+B1_RECORD = B1_RECORD_ADR_012[:-1] + R1_SOURCE + "."
+R1_COMPARES = (
+    "Before the release is merged, the top-level session's recorded verification compares the verdict's record of "
+    "the user's words, the release version and the plan with that section"
+)
+R1_MISMATCH = "if the section is missing or does not match"
+R1_VOID = R1_MISMATCH + ", the acceptance does not hold."
+R1_COMPARE = R1_COMPARES + "; " + R1_VOID
 B1_NEW_ACCEPTANCE = "Moving the deadline later or changing the fix needs the user's new acceptance"
 B1_LAPSED = "a deadline that passes before the release ships counts as moved later"  # SEC-T735-02
 B1_OWNER = (  # SEC-T735-01
     "A change of the plan's owner needs no new acceptance, but the verdict records both the owner shown to the "
     "user and the current owner."
 )
-B1_TEXT = B1_RECORD + " " + B1_NEW_ACCEPTANCE + ", and " + B1_LAPSED + ". " + B1_OWNER
+B1_TEXT_ADR_012 = B1_RECORD_ADR_012 + " " + B1_NEW_ACCEPTANCE + ", and " + B1_LAPSED + ". " + B1_OWNER
+B1_TEXT = B1_RECORD + " " + R1_COMPARE + " " + B1_NEW_ACCEPTANCE + ", and " + B1_LAPSED + ". " + B1_OWNER
 B1_CLAUSES = {
     "release version": B1_RELEASE, "plan as shown to the user": B1_PLAN_SHOWN,
     "new acceptance": B1_NEW_ACCEPTANCE, "lapsed deadline": B1_LAPSED, "owner change": B1_OWNER, "whole text": B1_TEXT,
@@ -238,15 +271,23 @@ D1_CONSEQUENCE = "A plan that lacks " + D1_FOUR + " " + D1_NOT_VALID + ", and " 
 D1_TEXT = C1_PLAN_DOES + ", " + C1_CONFIRMED + "; " + C1_CITED + ". " + D1_CONSEQUENCE
 D2_LATER = "At a later release that ships the finding"  # O-C
 D2_DATED = "the Security Engineer's dated statement"
-D2_FOR_RELEASE = ", for that release, that it still holds."
+D2_FOR_RELEASE_ADR_016 = ", for that release, that it still holds."
+D2_TEXT_ADR_016 = D2_LATER + ", an earlier review confirms only with " + D2_DATED + D2_FOR_RELEASE_ADR_016
+# ADR-017 R2 (T958, SEC-T806-01): the statement is made before the user is asked, and its reference point.
+R2_BEFORE_ASKED = "made for that release before the user is asked"
+D2_FOR_RELEASE = ", " + R2_BEFORE_ASKED + ", that it still holds."
 D2_TEXT = D2_LATER + ", an earlier review confirms only with " + D2_DATED + D2_FOR_RELEASE
+R2_REFERENCE = (
+    "A review is made for the release it names, or, if it names none, for the first release the user is asked about "
+    'after its date; "earlier" and "later" count from that release.'
+)
 W1_PAREN = (  # SEC-T802-01
     "(whether a harness fix now exists and whether the outside closer is still right; a fix that now exists is a "
     "changed fix)"
 )
 W1_TEXT = "and " + C1_OUTCOME + " " + W1_PAREN + "."
 C1_SENTENCE_2 = C1_SENTENCE_2_ADR_015[:-1] + " " + W1_PAREN + "."
-C1_RULE_1 = D1_TEXT + " " + D2_TEXT + " " + C1_SENTENCE_2
+C1_RULE_1 = D1_TEXT + " " + D2_TEXT + " " + R2_REFERENCE + " " + C1_SENTENCE_2
 C1_TEXT = C1_RULE_1 + " " + C1_RULE_2
 W2_TEXT = "An acceptance covers only the release it was given for:"  # SEC-T802-02
 W2_TEXT_ADR_011 = "It covers only the release it was given for:"
@@ -263,19 +304,55 @@ W3_LINE = (
     "not yet fixed, " + W3_TEXT + " each blocks this release until it is fixed or the user accepts it for this "
     "release)"
 )
+# --- ADR-017 R4 (Release gate input after W3) and R5 (release-manager item 2) (T958) ------------------------
+R4_INPUT_DATE = "the Security Engineer's confirming review with its date"
+R4_INPUT_LINE = (
+    "- For every security finding graded medium that the user accepted for this release: the plan or checkpoint "
+    "section that records the question verbatim, with its commit and the date the question was put, and, if the "
+    "plan's fix is \"none possible in the harness\", " + R4_INPUT_DATE + " and, at a later release, the Security "
+    "Engineer's dated statement for this release (\u00a7 Verdict Rules)"
+)
+RM_ITEM_2 = "2. Require explicit risk acceptance for any `conditional_pass` prior to production deployment."
+RM_RECORDS = (
+    "You record the user's acceptance in the verdict; you never grant, extend or infer one, and an acceptance given "
+    "for an earlier release does not cover this one."
+)
+R5_NO_SELF_COMPARE = "you do not compare your record with that source yourself"
+R5_DUTY = (
+    "In the `mitigation` slot you cite where the question was put on record; " + R5_NO_SELF_COMPARE + ", because "
+    "the top-level session's verification before the merge does (skill `validation-gates` \u00a7 Verdict Rules)."
+)
 ADR_016_CLAUSES = {
-    "and only when": D1_ONLY_WHEN, "before the user is asked": D1_BEFORE_ASKED,
+    # T958: with their commas, since ADR-017 R1 and R2 also say "the acceptance does not hold" and "before the user
+    # is asked".
+    "and only when": D1_ONLY_WHEN, "before the user is asked": ", " + D1_BEFORE_ASKED + ",",
     "citing duty after the semicolon": D1_CITING_DUTY, "consequence sentence": D1_CONSEQUENCE,
-    "any one of these four": D1_FOUR, "not a valid plan": D1_NOT_VALID, "the acceptance does not hold": D1_VOID,
+    "any one of these four": D1_FOUR, "not a valid plan": D1_NOT_VALID, "the acceptance does not hold": ", and " + D1_VOID + ".",
     "D1 whole text": D1_TEXT, "D2 whole text": D2_TEXT, "D2 later release": D2_LATER,
     "D2 dated statement": D2_DATED, "D2 for that release": D2_FOR_RELEASE,
-    "D2 directly after D1": D1_TEXT + " " + D2_TEXT + " " + C1_IS_DEADLINE,
+    "D2 directly after D1": D1_TEXT + " " + D2_TEXT + " " + R2_REFERENCE + " " + C1_IS_DEADLINE,
     "W1 parenthesis": W1_PAREN, "W1 whole text": W1_TEXT, "W2 an acceptance covers": W2_TEXT,
     "W2 sentence directly after C1": C1_TEXT + " " + W2_SENTENCE,
     "user-only acceptance": USER_ONLY + " " + B1_RECORD,
 }
 # The wording ADR-016 replaced; it must not return to the paragraph.
 ADR_016_OLD = (C1_CONFIRMED_ADR_015, C1_CITED_ADR_015, W2_TEXT_ADR_011, C1_OUTCOME + ".")
+# The wording ADR-017 replaced; it must not return to the paragraph. ADR-017 names D2; B1's old first sentence is
+# added because the R1 mutation that drops the citation restores it exactly.
+ADR_017_OLD = (D2_TEXT_ADR_016, B1_RECORD_ADR_012)
+ADR_017_CLAUSES = {
+    "verdict cites the section": R1_CITES, "commit that recorded it": R1_CITES + R1_COMMIT,
+    "date the question was put": R1_COMMIT + " " + R1_DATE_PUT, "top-level session compares": R1_COMPARES,
+    "missing or does not match": R1_MISMATCH, "acceptance does not hold (R1)": R1_VOID,
+    "R1 whole text": B1_RECORD + " " + R1_COMPARE,
+    "made for that release before the user is asked": D2_FOR_RELEASE, "reference point": R2_REFERENCE,
+}
+# SEC-T806-03: the limit of the whole acceptance route, directly after W2's sentence.
+NEVER_COVERS = (
+    "An acceptance never covers a security finding graded critical or high, a breach of an Immutable Security "
+    "Constraint, or a required security control that is omitted, removed, disabled or weakened."
+)
+NEVER_COVERS_CLAUSES = {"acceptance never covers": NEVER_COVERS, "never covers after W2": W2_SENTENCE + " " + NEVER_COVERS}
 C1_CLAUSES = {
     "fix none possible, only when": C1_NO_FIX, "outside closer": C1_CLOSER, "closer may be the user": C1_CLOSER_USER,
     "plain statement": C1_PLAIN, "review date": C1_REVIEW_DATE, "security review confirms": C1_CONFIRMED,
@@ -300,7 +377,16 @@ C2_CLOSER = "who could close it outside the harness"
 C2_PLAIN = "the plain statement that no harness fix exists"
 C2_CONFIRMED = "with the Security Engineer review that confirms it"
 C2_REVIEW_DATE = "and the review date, which is the plan's deadline"
-C2_MITIGATION = C2_NO_FIX + ", " + C2_CLOSER + ", " + C2_PLAIN + " " + C2_CONFIRMED + ", " + C2_REVIEW_DATE
+C2_MITIGATION_ADR_015 = C2_NO_FIX + ", " + C2_CLOSER + ", " + C2_PLAIN + " " + C2_CONFIRMED + ", " + C2_REVIEW_DATE
+# ADR-017 R3 (T958, SEC-T806-02 and SEC-T735-06): two insertions in the `mitigation` slot.
+R3_SOURCE = (
+    ", and the plan or checkpoint section that records the question verbatim, with the commit that recorded it and "
+    "the date the question was put"
+)
+R3_REVIEW_DATE = "that review's artifact and date"
+R3_STATEMENT = "at a later release, the Security Engineer's dated statement for this release with its date"
+R3_DATES = ", " + R3_REVIEW_DATE + " and, " + R3_STATEMENT
+C2_MITIGATION = C2_NO_FIX + ", " + C2_CLOSER + ", " + C2_PLAIN + " " + C2_CONFIRMED + R3_DATES + ", " + C2_REVIEW_DATE
 C2_PASSED = "; if an earlier plan's deadline for this finding has passed"
 C2_STATEMENT = "the statement that it passed"
 C2_OLD_DATE = ", its date,"
@@ -309,19 +395,23 @@ C2_DEADLINE = C2_PASSED + ", " + C2_STATEMENT + C2_OLD_DATE + " " + C2_OLD_RELEA
 B3_LINE = (
     "- [Gate/Finding \u2014 never a security finding, except a `SECURITY:MEDIUM` the user accepted for this release "
     "(item 2)]: risk_accepted_by=@[who; " + B3_WORDS + "], " + B3_GRADE + ", " + B3_RELEASE + ", mitigation=[what; "
-    + B3_PLAN + C2_MITIGATION + "], deadline=[next release cycle or earlier; for a security finding, the remediation "
+    + B3_PLAN + R3_SOURCE + C2_MITIGATION + "], deadline=[next release cycle or earlier; for a security finding, the remediation "
     "plan's deadline, and a new acceptance by the user at the next release that ships it, " + B3_DEADLINE + C2_DEADLINE + "]"
 )
-B3_LINE_ADR_012 = B3_LINE.replace(C2_MITIGATION, "").replace(C2_DEADLINE, "")
+B3_LINE_ADR_012 = B3_LINE.replace(R3_SOURCE, "").replace(C2_MITIGATION, "").replace(C2_DEADLINE, "")
+R3_SLOT = "mitigation=[what; " + B3_PLAN + R3_SOURCE + C2_MITIGATION + "]"  # ADR-017 R3's slot "for reference"
 B3_CLAUSES = {
     "the user's words and date": B3_WORDS, "grade": B3_GRADE, "release": B3_RELEASE,
     "the plan's owner and fix": B3_OWNER_FIX, "current owner": B3_CURRENT_OWNER, "lapsed deadline": B3_LAPSED,
-    "deadline move": B3_DEADLINE,
+    "deadline move": B3_DEADLINE, "R3 cited section": R3_SOURCE, "R3 dates": R3_DATES,
+    "R3 review's artifact and date": R3_REVIEW_DATE, "R3 dated statement": R3_STATEMENT,
+    "R3 source after the current owner": B3_CURRENT_OWNER + R3_SOURCE + C2_NO_FIX,
+    "R3 dates after the confirming review": C2_CONFIRMED + R3_DATES + ", " + C2_REVIEW_DATE,
 }
 C2_CLAUSES = {
     "fix none possible": C2_NO_FIX, "outside closer": C2_CLOSER, "plain statement": C2_PLAIN,
     "security review confirms": C2_CONFIRMED, "review date is the deadline": C2_REVIEW_DATE,
-    "mitigation slot": B3_CURRENT_OWNER + C2_MITIGATION + "], deadline=[",
+    "mitigation slot": B3_CURRENT_OWNER + R3_SOURCE + C2_MITIGATION + "], deadline=[",
     "passed deadline": C2_PASSED, "statement that it passed": C2_STATEMENT, "old deadline's date": C2_OLD_DATE,
     "release of the old acceptance": C2_OLD_RELEASE, "deadline slot": " or the fix changes" + C2_DEADLINE + "]",
 }
@@ -336,6 +426,34 @@ RW_CLAUSES = {
         "weakened control;"
     ),
 }
+# SEC-T736-01 (rest), T958: `release-workflow` § Guidelines hotfix scope (SEC-T720-06, plan-133 "Line 233").
+RW_HOTFIX_LINE = (
+    "- Hotfixes are for issues graded critical or high on their own scale (\u00a7 5, step 1), and for a breach of an "
+    "Immutable Security Constraint or a required security control omitted, removed, disabled or weakened, whatever "
+    "its grade. Other medium or low issues wait for the next regular release."
+)
+RW_HOTFIX_OLD = (
+    "- Hotfixes are for issues graded critical or high on their own scale (\u00a7 5, step 1) only. Medium/low issues "
+    "wait for the next regular release."
+)
+RW_CLAUSES["hotfix scope line"] = RW_HOTFIX_LINE
+
+# --- SEC-T736-01 (rest), T958: ADR-012 B2, SEC-T720-05 and TD-T725-01 -------------------------------------
+B2_OLD = "is due by its remediation plan's deadline and needs a new acceptance at the next release that ships it;"
+B2_SOONER = ", or sooner if the deadline moves later or passes before the release ships, or the fix changes;"
+B2_TEXT = B2_OLD[:-1] + B2_SOONER
+SE_SLA_START = "Each SLA is the latest point by which the fix is due."
+OR_DEPLOY_OLD = "after the Release Gate verdict is PASS or CONDITIONAL_PASS"
+OR_DEPLOY_ACCEPTANCE = (
+    "after the Release Gate verdict is PASS, or CONDITIONAL_PASS with the explicit risk acceptance `release-manager` "
+    "\u00a7 Release Gate Policy item 2 requires recorded in the verdict"
+)
+OR_DEPLOY_LINE = "4. Delegate to **@devops-engineer** for production deployment, " + OR_DEPLOY_ACCEPTANCE
+VT_LINE = "2. Before a release"
+VT_OLD = "2. Before `/prepare-release`"
+AUTHORING_ONLY = "`prepare-release` (authoring repository only)"
+RW_AUTHORING = "the release notes document into which the authoring repository's `/prepare-release` step 7 writes"
+
 TPL_POINTER = (
     "If the Status is CONDITIONAL_PASS, list the conditions below the fields, in the Conditions format of the "
     "`release-manager` verdict block. A `SECURITY:MEDIUM` the user accepted for this release fills every slot of "
@@ -475,8 +593,8 @@ def _r10_errors(lines: list[str]) -> list[str]:
 
 
 def _b1_errors(lines: list[str]) -> list[str]:
-    """ADR-012 B1, ADR-015 C1 and ADR-016 D1, D2, W1, W2, clause by clause, in the one paragraph of § Verdict Rules
-    that opens with the rule."""
+    """ADR-012 B1, ADR-015 C1, ADR-016 D1, D2, W1, W2, ADR-017 R1, R2 and SEC-T806-03, clause by clause, in the one
+    paragraph of § Verdict Rules that opens with the rule."""
     if VG_RULES_HEADING not in lines:
         return ["§ Verdict Rules is missing"]
     paragraphs = [ln for ln in _section(lines, VG_RULES_HEADING) if ln.startswith(B1_OPENING)]
@@ -486,7 +604,11 @@ def _b1_errors(lines: list[str]) -> list[str]:
     errors += [f"C1 clause missing: {name}" for name, clause in C1_CLAUSES.items() if clause not in paragraphs[0]]
     errors += [f"ADR-016 clause missing: {name}" for name, clause in ADR_016_CLAUSES.items()
                if clause not in paragraphs[0]]
-    return errors + _absent_errors(paragraphs, *ADR_016_OLD)
+    errors += [f"ADR-017 clause missing: {name}" for name, clause in ADR_017_CLAUSES.items()
+               if clause not in paragraphs[0]]
+    errors += [f"SEC-T806-03 clause missing: {name}" for name, clause in NEVER_COVERS_CLAUSES.items()
+               if clause not in paragraphs[0]]
+    return errors + _absent_errors(paragraphs, *ADR_016_OLD, *ADR_017_OLD)
 
 
 def _w3_errors(lines: list[str]) -> list[str]:
@@ -513,6 +635,75 @@ def _rw_errors(lines: list[str]) -> list[str]:
     """SEC-T735-04: each hotfix eligibility clause, once."""
     text = "\n".join(lines)
     return [f"RW clause must occur once: {name}" for name, clause in RW_CLAUSES.items() if text.count(clause) != 1]
+
+
+def _r4_input_errors(lines: list[str]) -> list[str]:
+    """ADR-017 R4: the cited-section input line, verbatim, once, in the Release Gate inputs, directly after W3."""
+    if lines.count(W3_HEADING) != 1:
+        return ["the Release Gate input list is missing"]
+    line = next((ln for ln in lines if ln.startswith("- For every security finding graded medium")), "")
+    errors = [] if R4_INPUT_DATE in line else ["R4 clause missing: confirming review with its date"]
+    errors += _hunk_errors(lines, W3_LINE, R4_INPUT_LINE)
+    if R4_INPUT_LINE not in _section(lines, W3_HEADING):
+        errors.append("R4 line must sit in the Release Gate inputs")
+    return errors
+
+
+def _r5_errors(lines: list[str]) -> list[str]:
+    """ADR-017 R5: the release manager's citing duty, once, in item 2, directly after the record sentence."""
+    item2 = [ln for ln in lines if ln.startswith(RM_ITEM_2)]
+    if len(item2) != 1:
+        return ["Release Gate Policy item 2 must occur once"]
+    errors = [] if R5_NO_SELF_COMPARE in item2[0] else ["R5 clause missing: no self-compare"]
+    if "\n".join(lines).count(R5_DUTY) != 1:
+        errors.append("R5 sentence must occur exactly once, verbatim")
+    if RM_RECORDS + " " + R5_DUTY not in item2[0]:
+        errors.append("R5 sentence must sit in item 2, directly after the record sentence")
+    return errors
+
+
+def _b2_errors(lines: list[str]) -> list[str]:
+    """ADR-012 B2 (SEC-T736-01): the accepted-MEDIUM due point in the Security Engineer's SLA paragraph."""
+    sla = [ln for ln in lines if ln.startswith(SE_SLA_START)]
+    if len(sla) != 1:
+        return ["the SLA paragraph must occur once"]
+    errors = [] if B2_SOONER in sla[0] else ["B2 clause missing: or sooner"]
+    if "\n".join(lines).count(B2_TEXT) != 1:
+        errors.append("B2 text must occur exactly once, verbatim")
+    return errors + _absent_errors(lines, B2_OLD)
+
+
+def _or_deploy_errors(lines: list[str]) -> list[str]:
+    """SEC-T720-05 (SEC-T736-01): Phase 5 step 4 repeats that item 2's risk acceptance is recorded."""
+    errors = [] if lines.count(OR_DEPLOY_LINE) == 1 else ["SEC-T720-05 line must occur exactly once, verbatim"]
+    errors += _absent_errors(lines, OR_DEPLOY_OLD)
+    core = _section(lines, "## Core Workflow") if "## Core Workflow" in lines else []
+    phase5 = next((ln for ln in core if ln.startswith("### Phase 5:")), None)
+    if phase5 is None or OR_DEPLOY_LINE not in _section(core, phase5):
+        errors.append("SEC-T720-05 line must sit in Core Workflow, Phase 5")
+    return errors
+
+
+def _authoring_only_errors(lines: list[str]) -> list[str]:
+    """TD-T725-01 (SEC-T736-01): `prepare-release` is named as the authoring repository's only."""
+    text = "\n".join(lines)
+    errors = [] if text.count(AUTHORING_ONLY) == 1 else ["TD-T725-01: the authoring-only marker must occur once"]
+    if "`prepare-release`," in text:
+        errors.append("TD-T725-01: unmarked prepare-release came back")
+    return errors
+
+
+def _vt_errors(lines: list[str]) -> list[str]:
+    """TD-T725-01 (SEC-T736-01): `/validate-tasks` names a release, not the authoring-only command."""
+    errors = [] if lines.count(VT_LINE) == 1 else ["TD-T725-01: 'Before a release' must occur once"]
+    return errors + _absent_errors(lines, VT_OLD)
+
+
+def _rw_authoring_errors(lines: list[str]) -> list[str]:
+    """TD-T725-01 (SEC-T736-01): `release-workflow` § 4 names the command as the authoring repository's."""
+    if "\n".join(lines).count(RW_AUTHORING) != 1:
+        return ["TD-T725-01: release-workflow must name /prepare-release as the authoring repository's, once"]
+    return []
 
 
 def _template_tail_errors(lines: list[str]) -> list[str]:
@@ -613,6 +804,9 @@ class ReleaseManagerPins(_PinMixin, unittest.TestCase):
     def test_sec_t693_08_no_merge_no_tag_constraint(self):
         self.assert_pins(_files(RM_PATH, RM_MIRRORS), _no_merge_errors)
 
+    def test_adr_017_r5_citing_duty_in_item_2(self):
+        self.assert_pins(_files(RM_PATH, RM_MIRRORS), _r5_errors)
+
 
 class OrchestratorPins(_PinMixin, unittest.TestCase):
     def test_e3_release_gate_pointer(self):
@@ -620,6 +814,30 @@ class OrchestratorPins(_PinMixin, unittest.TestCase):
 
     def test_sec_t693_08_tag_preflight(self):
         self.assert_pins(_files(OR_PATH, OR_MIRRORS), _preflight_errors)
+
+    def test_sec_t720_05_deployment_after_recorded_acceptance(self):
+        self.assert_pins(_files(OR_PATH, OR_MIRRORS), _or_deploy_errors)
+
+
+class SecurityEngineerPins(_PinMixin, unittest.TestCase):
+    def test_adr_012_b2_accepted_medium_due_point(self):
+        self.assert_pins(_files(SE_PATH, SE_MIRRORS), _b2_errors)
+
+
+class AuthoringOnlyCommandPins(_PinMixin, unittest.TestCase):
+    """TD-T725-01: knowledge that ships to targets does not send a target to `/prepare-release`."""
+
+    def test_validate_tasks_names_a_release(self):
+        self.assert_pins(_files(VT_PATH, VT_MIRRORS), _vt_errors)
+
+    def test_validate_workflow_marks_prepare_release(self):
+        self.assert_pins(_files(VW_PATH, VW_MIRRORS), _authoring_only_errors)
+
+    def test_testing_strategy_marks_prepare_release(self):
+        self.assert_pins(_files(TS_PATH, TS_MIRRORS), _authoring_only_errors)
+
+    def test_release_workflow_names_the_authoring_command(self):
+        self.assert_pins(_files(RW_PATH, RW_MIRRORS), _rw_authoring_errors)
 
 
 class PrepareReleasePins(_PinMixin, unittest.TestCase):
@@ -641,6 +859,9 @@ class ValidationGatesPins(_PinMixin, unittest.TestCase):
 
     def test_adr_016_w3_release_gate_input(self):
         self.assert_pins(_files(VG_PATH, VG_MIRRORS), _w3_errors)
+
+    def test_adr_017_r4_release_gate_input(self):
+        self.assert_pins(_files(VG_PATH, VG_MIRRORS), _r4_input_errors)
 
 
 class ReleaseWorkflowPins(_PinMixin, unittest.TestCase):
@@ -666,16 +887,26 @@ class PinsMatchRulings(unittest.TestCase):
             with self.subTest(clause=clause[:40]):
                 self.assertIn(clause, changes)
 
+    def test_plan_133_records_the_sec_t736_01_texts(self):
+        """SEC-T720-05, the hotfix line (plan-133 "Line 233") and TD-T725-01, as plan-133 § Task Decomposition gives them."""
+        plan = PLAN_133_PATH.read_text(encoding="utf-8")
+        for name, text in (("SEC-T720-05", '"' + OR_DEPLOY_ACCEPTANCE + '"'), ("line 233", '"' + RW_HOTFIX_LINE + '"'),
+                           ("TD-T725-01 validate-tasks", '"Before a release"'),
+                           ("TD-T725-01 marker", "`prepare-release` (authoring repository only)")):
+            with self.subTest(text=name):
+                self.assertIn(text, plan)
+
     def test_b1_and_b3_are_the_text_of_adr_012(self):
         adr = ADR_012_PATH.read_text(encoding="utf-8")
-        for name, text in (("B1", B1_TEXT), ("B3", B3_LINE_ADR_012)):
+        for name, text in (("B1", B1_TEXT_ADR_012), ("B2", '"' + B2_TEXT + '"'), ("B3", B3_LINE_ADR_012)):
             with self.subTest(row=name):
                 self.assertIn(text, adr, f"{name}: pin differs from ADR-012")
 
     def test_c1_and_c2_are_the_text_of_adr_015(self):
         adr = ADR_015_PATH.read_text(encoding="utf-8")
         self.assertNotEqual(B3_LINE_ADR_012, B3_LINE, "B3_LINE must carry both C2 insertions")
-        for name, text in (("C1", C1_TEXT_ADR_015), ("C2 mitigation", C2_MITIGATION), ("C2 deadline", C2_DEADLINE)):
+        for name, text in (("C1", C1_TEXT_ADR_015), ("C2 mitigation", C2_MITIGATION_ADR_015),
+                           ("C2 deadline", C2_DEADLINE)):
             with self.subTest(row=name):
                 self.assertEqual(adr.count('"' + text + '"'), 1, f"{name}: pin differs from ADR-015 § Files and lines")
 
@@ -685,17 +916,32 @@ class PinsMatchRulings(unittest.TestCase):
         self.assertTrue(C1_TEXT.endswith(" " + C1_SENTENCE_2 + " " + C1_RULE_2))
         self.assertEqual(C1_SENTENCE_2.replace(" " + W1_PAREN, ""), C1_SENTENCE_2_ADR_015)
         self.assertTrue(C1_SENTENCE_2.endswith(" " + W1_TEXT), "W1 replaces the end of C1's second sentence")
-        restored = C1_TEXT.replace(D1_TEXT + " " + D2_TEXT, C1_SENTENCE_1_ADR_015).replace(" " + W1_PAREN, "")
-        self.assertEqual(restored, C1_TEXT_ADR_015, "the live C1 differs from ADR-015 outside rows D1, D2 and W1")
+        restored = C1_TEXT.replace(D1_TEXT + " " + D2_TEXT + " " + R2_REFERENCE, C1_SENTENCE_1_ADR_015).replace(
+            " " + W1_PAREN, "")
+        self.assertEqual(restored, C1_TEXT_ADR_015,
+                         "the live C1 differs from ADR-015 outside rows D1, D2, W1 and ADR-017 R2")
 
     def test_d1_d2_and_w1_to_w3_are_the_text_of_adr_016(self):
         adr = ADR_016_PATH.read_text(encoding="utf-8")
-        for name, text in (("D1", D1_TEXT), ("D2", D2_TEXT), ("W1", W1_TEXT), ("W2", W2_TEXT), ("W3", W3_TEXT)):
+        for name, text in (("D1", D1_TEXT), ("D2", D2_TEXT_ADR_016), ("W1", W1_TEXT), ("W2", W2_TEXT),
+                           ("W3", W3_TEXT)):
             with self.subTest(row=name):
                 self.assertEqual(adr.count('"' + text + '"'), 1, f"{name}: pin differs from ADR-016 § Files and lines")
         for name, text in (("D1", C1_SENTENCE_1_ADR_015), ("W2", W2_TEXT_ADR_011)):
             with self.subTest(replaced=name):
                 self.assertIn('"' + text + '"', adr, f"{name}: ADR-016 must quote the text it replaces")
+
+    def test_r1_to_r5_are_the_text_of_adr_017(self):
+        adr = ADR_017_PATH.read_text(encoding="utf-8")
+        for name, text in (("R1", B1_RECORD + " " + R1_COMPARE), ("R2", D2_TEXT + " " + R2_REFERENCE),
+                           ("R3 insertion 1", R3_SOURCE), ("R3 insertion 2", R3_DATES), ("R4", R4_INPUT_LINE),
+                           ("R5", R5_DUTY)):
+            with self.subTest(row=name):
+                self.assertEqual(adr.count('"' + text + '"'), 1, f"{name}: pin differs from ADR-017 § Files and lines")
+        for name, text in (("R1 current", B1_RECORD_ADR_012), ("R2 current", D2_TEXT_ADR_016),
+                           ("R3 slot for reference", R3_SLOT), ("R5 anchor", RM_RECORDS)):
+            with self.subTest(quoted=name):
+                self.assertIn(text, adr, f"{name}: ADR-017 must quote it")
 
     def test_w2_and_the_user_only_sentence_are_the_text_of_adr_011(self):
         adr = ADR_011_PATH.read_text(encoding="utf-8")
@@ -737,16 +983,21 @@ class ProjectionList(unittest.TestCase):
     def test_agent_mirrors_match_manifests(self):
         self.assertEqual(set(RM_MIRRORS), _manifest_paths("agents", "release-manager"))
         self.assertEqual(set(OR_MIRRORS), _manifest_paths("agents", "orchestrator"))
+        self.assertEqual(set(SE_MIRRORS), _manifest_paths("agents", "security-engineer"))
 
     def test_command_mirrors_match_manifests(self):
         self.assertEqual(set(PR_MIRRORS), _manifest_paths("commands", "prepare-release"))
+        self.assertEqual(set(VT_MIRRORS), _manifest_paths("commands", "validate-tasks"))
+        self.assertEqual(set(VW_MIRRORS), _manifest_paths("commands", "validate-workflow"))
 
     def test_skill_mirrors_match_manifests(self):
         self.assertEqual(set(VG_MIRRORS), _manifest_skill_paths("validation-gates"))
         self.assertEqual(set(RW_MIRRORS), _manifest_skill_paths("release-workflow"))
+        self.assertEqual(set(TS_MIRRORS), _manifest_skill_paths("testing-strategy"))
 
     def test_every_mirror_exists(self):
-        for rel in RM_MIRRORS + OR_MIRRORS + PR_MIRRORS + VG_MIRRORS + RW_MIRRORS:
+        for rel in (RM_MIRRORS + OR_MIRRORS + PR_MIRRORS + VG_MIRRORS + RW_MIRRORS + SE_MIRRORS + VT_MIRRORS
+                    + VW_MIRRORS + TS_MIRRORS):
             with self.subTest(file=rel):
                 self.assertTrue((implementation_root() / rel).is_file())
 
@@ -907,6 +1158,57 @@ MUTATIONS = {
     "R10 removed (template)": (TPL_PATH, R10_LINES[1] + "\n", "", _r10_errors, "added line must occur"),
     "no-merge weakened": (RM_PATH, "create or push a tag, or ", "", _no_merge_errors, "exactly once"),
     "preflight weakened": (OR_PATH, ", with the user's approval):", "):", _preflight_errors, "exactly once"),
+    # ADR-017 (T958), groups 1 to 11 of § Test pins.
+    "R1 citation dropped": (VG_PATH, R1_SOURCE + ".", ".", _b1_errors, "ADR-017 clause missing: verdict cites the section"),
+    "R1 commit dropped": (VG_PATH, R1_CITES + R1_COMMIT, R1_CITES, _b1_errors,
+                          "ADR-017 clause missing: commit that recorded it"),
+    "R1 comparison dropped": (VG_PATH, " " + R1_COMPARE, "", _b1_errors,
+                              "ADR-017 clause missing: top-level session compares"),
+    "R1 release manager compares": (VG_PATH, "the top-level session's recorded verification compares",
+                                    "the release manager compares", _b1_errors,
+                                    "ADR-017 clause missing: top-level session compares"),
+    "R1 fail closed dropped": (VG_PATH, "; " + R1_VOID, ".", _b1_errors,
+                               "ADR-017 clause missing: acceptance does not hold (R1)"),
+    "R1 mismatch only noted": (VG_PATH, R1_VOID, R1_MISMATCH + ", this is noted.", _b1_errors,
+                               "ADR-017 clause missing: acceptance does not hold (R1)"),
+    "R2 restored to ADR-016": (VG_PATH, D2_FOR_RELEASE, D2_FOR_RELEASE_ADR_016, _b1_errors, "old text came back"),
+    "R2 'before the user is asked' dropped": (VG_PATH, R2_BEFORE_ASKED, "made for that release", _b1_errors,
+                                              "ADR-017 clause missing: made for that release before the user is asked"),
+    "R2 reference point dropped": (VG_PATH, " " + R2_REFERENCE, "", _b1_errors,
+                                   "ADR-017 clause missing: reference point"),
+    "R3 insertion 1 dropped": (RM_PATH, R3_SOURCE, "", _b3_errors, "B3 clause missing: R3 cited section"),
+    "R3 insertion 2 dropped": (RM_PATH, R3_DATES, "", _b3_errors, "B3 clause missing: R3 dates"),
+    "R3 review's date dropped": (RM_PATH, R3_REVIEW_DATE, "that review's artifact", _b3_errors,
+                                 "B3 clause missing: R3 review's artifact and date"),
+    "R3 dated statement dropped": (RM_PATH, " and, " + R3_STATEMENT, "", _b3_errors,
+                                   "B3 clause missing: R3 dated statement"),
+    "R4 bullet dropped": (VG_PATH, "\n" + R4_INPUT_LINE, "", _r4_input_errors, "R4 clause missing"),
+    "R4 review date dropped": (VG_PATH, R4_INPUT_DATE, "the Security Engineer's confirming review", _r4_input_errors,
+                               "R4 clause missing: confirming review with its date"),
+    "R5 sentence dropped": (RM_PATH, " " + R5_DUTY, "", _r5_errors, "R5 clause missing: no self-compare"),
+    "R5 no self-compare dropped": (RM_PATH, "; " + R5_NO_SELF_COMPARE + ", because", ", because", _r5_errors,
+                                   "R5 clause missing: no self-compare"),
+    # SEC-T806-03 (T958).
+    "never-covers loses 'or high'": (VG_PATH, "graded critical or high, a breach", "graded critical, a breach",
+                                     _b1_errors, "SEC-T806-03 clause missing: acceptance never covers"),
+    # SEC-T736-01 (rest), T958.
+    "B2 restored to ADR-011": (SE_PATH, B2_TEXT, B2_OLD, _b2_errors, "B2 clause missing: or sooner"),
+    "B2 lapsed deadline dropped": (SE_PATH, " or passes before the release ships,", "", _b2_errors,
+                                   "B2 clause missing: or sooner"),
+    "SEC-T720-05 restored": (OR_PATH, OR_DEPLOY_ACCEPTANCE, OR_DEPLOY_OLD, _or_deploy_errors,
+                             "SEC-T720-05 line must occur exactly once"),
+    "SEC-T720-05 acceptance dropped": (OR_PATH, " with the explicit risk acceptance", "", _or_deploy_errors,
+                                       "SEC-T720-05 line must occur exactly once"),
+    "RW hotfix line restored": (RW_PATH, RW_HOTFIX_LINE, RW_HOTFIX_OLD, _rw_errors, "hotfix scope line"),
+    "RW hotfix 'whatever its grade' dropped": (RW_PATH, "weakened, whatever its grade. Other medium",
+                                               "weakened. Other medium", _rw_errors, "hotfix scope line"),
+    "TD-T725-01 validate-tasks restored": (VT_PATH, VT_LINE, VT_OLD, _vt_errors, "'Before a release' must occur once"),
+    "TD-T725-01 validate-workflow unmarked": (VW_PATH, AUTHORING_ONLY, "`prepare-release`", _authoring_only_errors,
+                                              "authoring-only marker"),
+    "TD-T725-01 testing-strategy unmarked": (TS_PATH, AUTHORING_ONLY, "`prepare-release`", _authoring_only_errors,
+                                             "authoring-only marker"),
+    "TD-T725-01 release-workflow unmarked": (RW_PATH, "the authoring repository's `/prepare-release` step 7",
+                                             "`/prepare-release` step 7", _rw_authoring_errors, "TD-T725-01"),
 }
 
 
