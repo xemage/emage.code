@@ -247,3 +247,27 @@ Consequences:
 - **The acceptance of SEC-T660-01 and SEC-T665-01 in Addendum 3 named v12.1.0 and does not cover v13.0.0** (ADR-011: an acceptance covers only the release it was given for). T964 names v12.1.0, so it is not the dated statement for v13.0.0 (ADR-017 R2). New task **T974** (security-engineer, read-only): the dated statement for v13.0.0. Then the question is recorded verbatim in a section of this plan, committed and pushed before it is asked (ADR-017 R1), and the answers are recorded next to it.
 - T966 and T967 are re-opened for v13.0.0 (the markers re-bumped, the document renamed to `docs/releases/v13.0.0.md`, its version finding and the Conditions lines rewritten on the new record) after the user's answer.
 - Addenda 2 and 3 stay as the record of what was asked and answered for v12.1.0; they are not cited for v13.0.0.
+
+## Addendum 8 (2026-12-10; the orchestrator's record): T974, and the acceptance question for SEC-T660-01 and SEC-T665-01 for v13.0.0, recorded before it is asked
+
+**T974** (security-engineer), `docs/artifacts/security-confirmation-t974-sec-t660-t665-v1.md`, dated 2026-12-10, made for v13.0.0 before the question: both findings stay `SECURITY:MEDIUM`; T964 (2026-12-09) and through it T871 (2026-11-19) still hold; no fix exists inside the harness for either; proposed review date 2027-01-28. The orchestrator's addendum in the artifact closes the branch-diff point.
+
+**The question**, recorded here verbatim and committed and pushed before it is asked (ADR-017 R1). It is put to the user on 2026-12-10 through a question dialog with two questions, one per finding. Each question's text and option labels, verbatim:
+
+### Question for v13.0.0: SEC-T660-01
+
+> SEC-T660-01 (SECURITY:MEDIUM; the agents' tool lists are not a credential boundary): accept it for v13.0.0? The security confirmation T974 (docs/artifacts/security-confirmation-t974-sec-t660-t665-v1.md, 2026-12-10, made for v13.0.0 before this question; it re-confirms T964 of 2026-12-09 and T871 of 2026-11-19) finds no fix inside the harness: an agent shell runs as you and can read the GitLab token and call the API directly. Scope (register item 49, unchanged since v12.0.0): on Opencode the 15 agents with execute, the built-in agents and your own agent files, and the two orchestrators through their subagents still reach the token; the 13 agents without execute are covered only for the default gitlab-mcp directory. On Claude Code, GitHub Copilot and Cline every shell-holding agent and the session reach it. Plan: owner you (isolation) and devops-engineer (documentation); fix none possible in the harness; only you can close it, with an isolated OS user, container or VM that holds only the scoped token and no glab or git token; GitLab and the client vendors could only mitigate it. Deadline: the review on 2027-01-28, so v13.0.0 must be tagged before then. Your acceptance for v12.1.0 does not cover v13.0.0.
+
+Options (label: description), verbatim:
+- "Accept for v13.0.0 (Recommended)": SEC-T660-01 ships in v13.0.0 with a Conditions line that cites T974, T964 and T871, this question's plan-232 section with its commit and date, and the 2027-01-28 review. The acceptance covers v13.0.0 only.
+- "Isolate first": You set up the isolation before the tag, and the release waits for it; then the security engineer re-checks SEC-T660-01.
+
+### Question for v13.0.0: SEC-T665-01
+
+> SEC-T665-01 (SECURITY:MEDIUM; the in-memory GitLab token file stays readable by same-user processes and can reach swap or a hibernation image): accept it for v13.0.0? The security confirmation T974 (docs/artifacts/security-confirmation-t974-sec-t660-t665-v1.md, 2026-12-10, made for v13.0.0 before this question; it re-confirms T964 of 2026-12-09 and T871 of 2026-11-19) finds no fix inside the harness: it can neither create the isolation nor control the host's swap and hibernation. Scope: the read residual has the same per-platform scope as SEC-T660-01 (register item 49); the swap and hibernation part is a host property, the same on every platform. Unchanged since v12.0.0. Plan: owner you (isolation) and devops-engineer (documentation); fix none possible in the harness; only you can close it, with an isolated OS user, container or VM that holds only the scoped token, together with encrypted or disabled swap and hibernation; GitLab and the client vendors could only mitigate it. Deadline: the review on 2027-01-28, so v13.0.0 must be tagged before then. Your acceptance for v12.1.0 does not cover v13.0.0.
+
+Options (label: description), verbatim:
+- "Accept for v13.0.0 (Recommended)": SEC-T665-01 ships in v13.0.0 with a Conditions line that cites T974, T964 and T871, this question's plan-232 section with its commit and date, and the 2027-01-28 review. The acceptance covers v13.0.0 only.
+- "Isolate first": You set up the isolation and encrypted or disabled swap and hibernation before the tag, and the release waits for it; then the security engineer re-checks SEC-T665-01.
+
+**The user's answers:** recorded in Addendum 9, verbatim, after they are given.
