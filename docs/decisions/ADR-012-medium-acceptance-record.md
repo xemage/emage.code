@@ -6,6 +6,7 @@
   - The first review found that the first draft stated two more rules as the user's without having asked (SEC-T735-01), and that a deadline which simply passes was not covered (SEC-T735-02). The user then decided, the same day and before this ADR merged (AskUserQuestion, option labels verbatim): on a change of the plan's owner, "Record it, no new question (Recommended)", whose description also said that moving a deadline earlier or finishing sooner needs no new acceptance; on the sentence "A deadline that passes before the release ships counts as moved later", "Add the sentence (Recommended)".
   - Accepted ADRs are immutable; a change needs a superseding ADR.
   - **Superseded in part by `docs/decisions/ADR-015-medium-plan-without-fix-and-passed-deadline.md`** (rows B1 and B3, as far as ADR-015 says). The rest stands.
+  - **Superseded in part by `docs/decisions/ADR-017-medium-acceptance-record-provenance.md`** (the first sentence of row B1 and the `mitigation` slot of row B3, as far as ADR-017 says). The rest stands.
 - **Date**: 2026-11-04
 - **Decider(s)**: the user (2026-11-04). The orchestrator drafted it.
 - **Tasks**: T734 (this record); T735 (applies it); T736 (text pins).

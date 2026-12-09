@@ -16,6 +16,7 @@
     > W1 (SEC-T802-01),W2 (SEC-T802-02),W3 (SEC-T802-04)
   - The other option was "None" ("Leave all three as tracked LOW debt.").
   - Accepted ADRs are immutable; a change needs a superseding ADR.
+  - **Superseded in part by `docs/decisions/ADR-017-medium-acceptance-record-provenance.md`** (rows D2 and D3, and, extended, the later-release rule (O-C) of § Decision and item 1 of § Validation, as far as ADR-017 says). The rest stands.
   - Drafted as Proposed in T804. Until it was accepted, no ruling, verdict or knowledge edit could cite it as authority (ADR-008 P5, as cited in the ADR-015 header; ADR-008 itself not opened, **(unverified)**). Only the user accepts it. The acceptance is recorded in this header through a normal merge request (`git-workflow.md`).
   - The user's words are the quoted questions, answers and option descriptions here, and the quoted answer in § The user's decision. The orchestrator's sentences quoted there are the orchestrator's. All other wording of this record is the drafter's.
 - **Date**: 2026-11-12

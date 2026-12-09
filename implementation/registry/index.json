@@ -1,6 +1,6 @@
 {
   "schemaVersion": "3.0.0",
-  "generatedAt": "2026-11-29T19:03:32+01:00",
+  "generatedAt": "2026-12-09T17:16:29+01:00",
   "sourceRoot": "implementation/knowledge",
   "platforms": [
     "claude-code",
@@ -410,7 +410,7 @@
       "category": "agent",
       "name": "Release Manager",
       "path": "agents/release-manager.md",
-      "checksum": "8515b82717a04cfbd2558b20bd03e7461183453ae14eefadcb76711c8118a273",
+      "checksum": "32638770920569bca8f1ef089e8c1e7f9d2173e569b517e3c10df57ceb14d2fd",
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
@@ -1708,7 +1708,7 @@
       "category": "skill",
       "name": "validation-gates",
       "path": "skills/validation-gates/SKILL.md",
-      "checksum": "5befd49633e55317ab87d0a06299322ee3b00eb67e23b89e2873f91021e21d64",
+      "checksum": "3c5d283a17931a0f5cff44145af6e24fd6538ec12962420a777f290a9505ca95",
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
