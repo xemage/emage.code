@@ -235,3 +235,15 @@ Both acceptances cover v12.1.0 only (ADR-011), rest on T964 (2026-12-09) and T87
 - Wave 1 merged: MR !760, pinned `41b43189`, squashed into `develop` as `1cfdf154` (clean suite 3100 OK, skipped=25; both pipelines green). Ledger 0 active, 760 completed; root drift `[".vscode/mcp.json"]` (the user's own edit, not in the release).
 - **The cited commit.** The question of Addendum 2 was committed as `0f22c3cd5d903de1a7703badbb43151e599a70ff` and pushed before it was asked. The squash merge does not put that commit on `develop`; it stays reachable through GitLab's `refs/merge-requests/760/head` (`41b43189`, of which it is an ancestor), and its text is in `develop` from `1cfdf154`. The release document and the verdict cite: "plan-232 Addendum 2, recorded in commit `0f22c3cd` (MR !760; squashed into `develop` as `1cfdf154`), question put on 2026-12-09"; the answers: Addendum 3, commit `b7f747e8` (same MR).
 - `release/v12.1.0` is opened from `1cfdf154`. T966 (version markers) and T967 (the release document) go to release-manager in one dispatch, in that order.
+
+## Addendum 7 (2026-12-10; the orchestrator's record): the version changes to v13.0.0
+
+T966 (`41e461f2`) and T967 (`eea56868`) were written for v12.1.0. The document's Breaking changes section lists five changes that stop something that ran on v12.0.0 (A-01 to A-05, from T962 § 2 and § 3); A-01 (Brave 2.2.0 refuses to start when `BRAVE_MCP_ENABLED_TOOLS` is set) can stop a working setup on update. At approval the orchestrator had told the user that no removed behaviour was known, so the version went back to the user. The question (question dialog, 2026-12-10) set the five changes and the tech lead's hardening reading against a strict semver reading of A-01. The user's answer, option label verbatim:
+
+> v13.0.0, MAJOR (Recommended)
+
+Consequences:
+- `<version>` in this plan is now **`v13.0.0`**; the release branch is `release/v13.0.0` (the unpushed local `release/v12.1.0` was renamed; its commits stay). The probe tag is `v13.0.0-gate.1`.
+- **The acceptance of SEC-T660-01 and SEC-T665-01 in Addendum 3 named v12.1.0 and does not cover v13.0.0** (ADR-011: an acceptance covers only the release it was given for). T964 names v12.1.0, so it is not the dated statement for v13.0.0 (ADR-017 R2). New task **T974** (security-engineer, read-only): the dated statement for v13.0.0. Then the question is recorded verbatim in a section of this plan, committed and pushed before it is asked (ADR-017 R1), and the answers are recorded next to it.
+- T966 and T967 are re-opened for v13.0.0 (the markers re-bumped, the document renamed to `docs/releases/v13.0.0.md`, its version finding and the Conditions lines rewritten on the new record) after the user's answer.
+- Addenda 2 and 3 stay as the record of what was asked and answered for v12.1.0; they are not cited for v13.0.0.
