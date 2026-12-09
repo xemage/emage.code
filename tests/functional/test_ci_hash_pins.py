@@ -668,7 +668,7 @@ SCRIPT_SHA256 = {
     "scripts/run-allowlisted.py": "df07217f9d147151a72ae6cbe9005dc8aba92aaddebb65db91a8bfdcf65022f3",
     "scripts/sync-wiki.py": "a4ffa864476e4612f4b711ce35ad9ce01fe111f7982f75165fc441bdc7def1c9",
     "tests/run.py": "e1f4c4fe507cd10e9176923165915704bb0fe6a6cfe647577681b6544f8f62ae",  # T933: the unit-tests job's runner, found by the any-directory match
-    "scripts/verify-release-docs.py": "a0aeecc98eca213df89aedb72497634404d3c452b2b569d4200cffc123d8554e",
+    "scripts/verify-release-docs.py": "a29d2d1dc58f16d1ca6976320f4ad8c2f53fc3c3b0308ddf33c102805adf89c9",
 }
 # T933 (SEC-T932-02): any repository-relative *.py or *.sh path, in any directory (tests/run.py too), not only scripts/. A
 # `$DIR/x.sh` or an absolute path is read as relative too, so it fails closed against SCRIPT_SHA256 instead of escaping.

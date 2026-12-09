@@ -47,12 +47,14 @@ one-release grace window applies only to ``main`` lagging ``develop`` (SEC-T685-
 from __future__ import annotations
 
 import argparse
+import bisect
 import functools
 import html
 import re
 import subprocess
 import sys
 import unicodedata
+import urllib.parse
 from pathlib import Path
 
 try:
@@ -278,16 +280,30 @@ comments, named with the line its block starts on and no content (SEC-T745-03). 
 that may be a GFM table (a line starts with '|' or is a delimiter row) holds a code span with
 '|' and a code span with '<', the same span or two, named with its first line: the commonmark preset has no tables, and GitLab
 may split the span at the '|' (unverified), so this fails closed (SEC-T751-08). The same paragraph is refused if it holds a '|' and a '<'
-anywhere outside a code span or comment, such as a link title '"|<b>"' (SEC-T888-01). Then, for a text holding
+anywhere outside a code span or comment, such as a link title '"|<b>"' (SEC-T888-01); a comment that holds a '|' is not
+cut, since a cell split there can leave the rest of it live (SEC-T955-01). This is checked both as the text reads (backtick runs
+paired, '<!--' to '-->' cut) and as the parser reads it (only its code spans and comments cut), so an escaped backtick or a
+'<!--' in a link title hides nothing (SEC-T900-02). A '<' counts only when an ASCII letter, '/', '!' or '?' follows it,
+as at the start of every raw HTML tag, comment or declaration and of a URI autolink, which therefore still counts, as in
+<https://example.com>; an email autolink that starts with a digit or a symbol, as in <1@example.com>, does not count,
+since it makes only a mailto link (SEC-T955-02); a '<' as in '< 100 ms' or '<=' does not count, and '&lt;' writes a tag-shaped one (SEC-T900-04). Then, for a text holding
 a '|', the same text is parsed a second time with the GFM table rule, and the nesting and HTML rules apply to
 that parse too (SEC-T751-08, T887); it adds a second parse, about the same cost as the first if the table rule costs no more (not measured). A refused
 document is not checked for links (SEC-T751-06). Link check: a '](' whose link the patterns cannot read, such as a
 target holding a parenthesis or starting on the next line, is reported as "cannot check", not skipped (SEC-T888-03).
+The targets of the links and images the parser finds in a Markdown (.md) file are checked too, reference links ('[a][r]' with '[r]: x.md') and
+links the patterns miss behind an escaped backtick or a code span included, with the parser's percent-encoding decoded;
+a target with a URI scheme is not a file and is not looked up. CommonMark makes no autolink to a relative file:
+'<missing.md>' is text, not a link. The target of a link whose text is only a code span, and of a link written in
+HTML, is not checked (SEC-T955-04). A file the parser cannot read in full (a limit above, or no parser) is reported as
+"cannot check"; it only needs to be shorter or to nest less (SEC-T900-06, SEC-T955-03).
 Time (SEC-T745-01): the cap limits the parser's time and does not make it small; the job's
 timeout is what stops a run. Measured on 2026-11-06 on one machine, with markdown-it-py 4.2.0
 and the whole gate on one crafted document at the cap: the worst of 41 shapes tried, unclosed
 '<?' repeated in one paragraph of 1 KB lines, took 48 s. That is a measurement, not a bound:
 another machine or a shape not tried may differ, and each document parsed adds its own time.
+The link check parses every Markdown file it checks, each required .md file included (SEC-T900-06), under the same limits, so
+each can take that long; the tag's own document is parsed once for all its checks.
 scripts/install.sh must hold no CR, CRLF included: a shell does not end a line at a CR,
 and the gate's per-line rules would. The gate refuses it from the unconverted text and
 names the line (SEC-T738-02).
@@ -345,6 +361,11 @@ LINK_RE = re.compile(r"\[[^\[\]]+\]\(([^()\n]+)\)")
 # T899 (SEC-T888-03): the outer link of a linked image, '[![alt](src)](target)', which LINK_RE cannot match (its text holds
 # '['). Same linear shape: every part stops at the next bracket, parenthesis or line break.
 IMAGE_LINK_RE = re.compile(r"!\[[^\[\]]*\]\([^()\n]*\)\]\(([^()\n]+)\)")
+# SEC-T900-04: every CommonMark raw HTML start, and every autolink, is '<' followed by an ASCII letter, '/', '!' or '?'.
+# A '<' followed by anything else, as in '< 100 ms' or '<=', can start no tag, so the table rule does not count it.
+TAG_START_RE = re.compile(r"<[A-Za-z/!?]")
+# SEC-T900-06: a target with a URI scheme ('https:', 'ssh:', 'mailto:') names no file in the tree.
+URI_SCHEME_RE = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*:")
 
 
 class NotUtf8Error(Exception):
@@ -705,20 +726,95 @@ def check_links(file_path: Path, errors: list[str]) -> None:
     visible_text = strip_code(text)
 
     rel = file_path.relative_to(ROOT)
+    seen: set[Path] = set()
     for match in link_matches(visible_text):
         raw_target = match.group(1)
         normalized = normalize_target(rel, raw_target)
         if normalized is None:
             continue
+        seen.add(normalized)
         if not normalized.exists():
             errors.append(f"broken link in {rel}: {raw_target}")
     # SEC-T888-03: a link the patterns cannot read is refused, not skipped. Code spans read as 'x' here, so the text of
     # '[`a.md`](a.md)' is not empty; the targets of those links are still not looked up, as before.
     readable = strip_code(text, "x")
     matched = {match.start(1) - 2 for match in link_matches(readable)}  # the position of each match's "]("
-    for excerpt in unchecked_link_excerpts(readable, matched):
+    excerpts = unchecked_link_excerpts(readable, matched)
+    for excerpt in excerpts:
         errors.append(f"cannot check a link in {rel}: {excerpt!r}: the link has brackets in its text, no text, a "
                       "parenthesis in its target, or its target on the next line; write it as a plain [text](target) (SEC-T888-03)")
+    # SEC-T900-06: a file refused above fails already; once its links are rewritten, both paths read them. SEC-T955-03: only a
+    # Markdown file is parsed, so scripts/install.sh, whose '[x](y)' shapes are no links, is not.
+    if not excerpts and rel.suffix == ".md":
+        check_parsed_links(rel, text, seen, errors)
+
+
+def check_parsed_links(rel: Path, text: str, seen: set[Path], errors: list[str]) -> None:
+    """The targets of the links and images the parser finds, checked as the patterns' targets are (SEC-T900-06).
+
+    This adds to the pattern path in ``check_links`` and replaces none of it. The patterns miss what the parser reads as a
+    live link behind a backslash-escaped backtick or after a code span holding a longer backtick run, the target of a
+    link whose text is code, and every reference link (``[a][r]`` with ``[r]: missing.md``); the parser's ``href`` and
+    ``src`` hold them all, references resolved. A path the pattern path has looked up (``seen``) keeps that verdict.
+    CommonMark makes no autolink to a relative file (``<missing.md>`` is text), so there is nothing more to check there.
+    A text the parser does not read in full, over a size or line limit or at the nesting limit, is "cannot check".
+    """
+    tokens = None if MarkdownIt is None else markdown_tokens(text)
+    if tokens is None or nesting_limit_line(tokens) is not None:
+        errors.append(f"cannot check a link in {rel}: the parser cannot read the whole document (over {MAX_DOCUMENT_CHARS} "
+                      f"characters, a line over {MAX_LINE_CHARS}, the nesting limit of {MAX_NESTING}, or no parser), so "
+                      "its reference links are not checked; nothing in it is wrong, it only needs to be shorter or to nest "
+                      "less (SEC-T900-06, SEC-T955-03)")
+        return
+    for target in dict.fromkeys(parsed_link_targets(tokens)):  # each target once, in order: a lookup resolves a path
+        paths = parsed_target_paths(rel, target)
+        if not paths or seen.intersection(paths) or any(path.exists() for path in paths):
+            continue
+        seen.update(paths)
+        errors.append(f"broken link in {rel}: {target}")
+
+
+def parsed_link_targets(tokens: list) -> list[str]:
+    """The ``href`` of each ``link_open`` and the ``src`` of each ``image`` in ``tokens``, in order, an image's alt
+    included (it may hold a link). Code spans, indented code and fences hold no such token.
+
+    A link or image whose text is only code, such as ``[`v3/README.md`](../../v3/README.md)``, is left out, as the
+    pattern path leaves it out (T899): v3.0.0.md and v3.0.1.md, published, hold such a link to a path outside the tree."""
+    found: list[str] = []
+    pending = [(token.children or [], 0) for token in reversed(tokens) if token.type == "inline"]
+    while pending:  # a stack of (list, next index), so an alt is walked in place and nothing is copied
+        children, index = pending.pop()
+        while index < len(children):
+            child = children[index]
+            index += 1
+            if child.type in ("link_open", "image") and not text_is_only_code(children, index - 1):
+                found.append(str(child.attrGet("href" if child.type == "link_open" else "src") or ""))
+            if child.type == "image" and child.children:
+                pending += [(children, index), (child.children, 0)]  # the alt first, then the rest of this list
+                break
+    return found
+
+
+def text_is_only_code(children: list, index: int) -> bool:
+    """The text of the link or image at ``children[index]`` holds a code span and nothing else but white space, as in
+    ``[`a.md`](a.md)``. A link's text runs to its ``link_close`` (links do not nest), an image's text is its alt."""
+    opener = children[index]
+    if opener.type == "image":
+        text = opener.children or []
+    else:
+        end = next((at for at in range(index + 1, len(children)) if children[at].type == "link_close"), len(children))
+        text = children[index + 1:end]
+    kinds = {token.type for token in text if token.type != "text" or token.content.strip()}
+    return kinds == {"code_inline"}
+
+
+def parsed_target_paths(rel: Path, target: str) -> set[Path]:
+    """The paths a parsed target may name: as given, and with the percent-encoding the parser applies decoded, so a real
+    file named with a space or a non-ASCII letter is found. Empty for a target with a URI scheme or none at all."""
+    if URI_SCHEME_RE.match(target):
+        return set()
+    paths = (normalize_target(rel, target), normalize_target(rel, urllib.parse.unquote(target)))
+    return {path for path in paths if path is not None}
 
 
 def link_matches(visible_text: str) -> list:
@@ -913,7 +1009,10 @@ def without_code_spans(content: str) -> str:
 
 
 def without_comments(content: str) -> str:
-    """``content`` without its ``<!-- ... -->`` comments, by ``find``, so linear (SEC-T900-01). An unclosed '<!--' stays."""
+    """``content`` without its ``<!-- ... -->`` comments, by ``find``, so linear (SEC-T900-01). An unclosed '<!--' stays.
+
+    A comment that holds a '|' stays too (SEC-T955-01): a GFM cell split at that '|' can leave the rest of the comment,
+    such as '<b> -->', as live HTML in the next cell, so the rule must see its '|' and '<'."""
     kept, position = [], 0
     while True:
         start = content.find("<!--", position)
@@ -921,19 +1020,124 @@ def without_comments(content: str) -> str:
         if end == -1:
             kept.append(content[position:])
             return "".join(kept)
-        kept.append(content[position:start])
+        kept.append(content[position:end + 3] if "|" in content[start:end + 3] else content[position:start])
         position = end + 3
 
 
+def pipe_and_tag(rest: str) -> bool:
+    """``rest`` holds a '|' and a '<' that may start a tag or an autolink (TAG_START_RE, SEC-T900-04)."""
+    return "|" in rest and TAG_START_RE.search(rest) is not None
+
+
 def pipe_and_tag_outside_code(content: str) -> bool:
-    """``content`` holds a '|' and a '<' outside a code span and outside a comment (SEC-T888-01)."""
-    rest = without_comments(without_code_spans(content))
-    return "|" in rest and "<" in rest
+    """``content`` holds a '|' and a tag-shaped '<' outside a code span and outside a comment, as the text reads
+    (SEC-T888-01, SEC-T900-04)."""
+    return pipe_and_tag(without_comments(without_code_spans(content)))
+
+
+def pipe_and_tag_outside_parsed_code(token) -> bool:
+    """The inline ``token`` holds a '|' and a tag-shaped '<' outside the code spans and comments the parser found
+    (SEC-T900-02). The textual cut can pair a backslash-escaped backtick or take a '<!--' in a link title for a comment
+    and hide what the parser reads as title text; this cut removes only what the parser reads as code or comment."""
+    return pipe_and_tag(without_parsed_code(token))
+
+
+def inline_leaves(children: list) -> list:
+    """``children`` with each image's alt children in its place, in source order (an alt may hold a code span)."""
+    found: list = []
+    pending = [(children, 0)]
+    while pending:
+        tokens, index = pending.pop()
+        while index < len(tokens):
+            token = tokens[index]
+            index += 1
+            found.append(token)
+            if token.type == "image" and token.children:
+                pending += [(tokens, index), (token.children, 0)]
+                break
+    return found
+
+
+def without_parsed_code(token) -> str:
+    """``token.content``, the source of an inline token, without the code spans and comments among its children.
+
+    A comment that holds a '|' is kept, as in ``without_comments`` (SEC-T955-01). Each is found in the source from where
+    the last one ended: a comment as its exact text, a code span by
+    ``parsed_code_span``. One that is not found ends the cut there and keeps the rest, which fails closed. Wherever an
+    equal span is found, the characters cut are the same, so whether a '|' or a '<' is left does not depend on it.
+    """
+    content, kept, position = token.content, [], 0
+    runs = BacktickRuns(content)
+    for child in inline_leaves(token.children or []):
+        if child.type == "code_inline":
+            span = runs.span(child, position)
+        elif child.type == "html_inline" and holds_only_comments(child.content) and "|" not in child.content:
+            start = content.find(child.content, position)
+            span = None if start == -1 else (start, start + len(child.content))
+        else:
+            continue
+        if span is None:
+            break
+        kept.append(content[position:span[0]])
+        position = span[1]
+    kept.append(content[position:])
+    return "".join(kept)
+
+
+class BacktickRuns:
+    """The backtick runs of a text, for ``without_parsed_code``: each code span is looked up from a run index that only
+    moves forward, and its closer by bisection in the runs of its length, so the whole cut is linear (SEC-T900-01)."""
+
+    def __init__(self, content: str) -> None:
+        self.content = content
+        self.runs = [(found.start(), found.end()) for found in BACKTICK_RUN_RE.finditer(content)]
+        self.by_length: dict[int, list[int]] = {}
+        for index, (start, end) in enumerate(self.runs):
+            self.by_length.setdefault(end - start, []).append(index)
+        self.cursor = 0
+
+    def opener(self, index: int, length: int) -> int | None:
+        """Where a span of ``length`` backticks opens in run ``index``, or None. After an odd number of backslashes the
+        first backtick of the run is escaped, and the rest of the run is the opener."""
+        start, end = self.runs[index]
+        before = start  # the backslashes right before the run; each is read once, as no run shares them
+        while before > 0 and self.content[before - 1] == "\\":
+            before -= 1
+        if (start - before) % 2:
+            start += 1
+        return start if end - start == length else None
+
+    def span(self, child, position: int) -> tuple[int, int] | None:
+        """The (start, end) of the first span at or after ``position`` whose content reads as ``child.content``."""
+        length = len(child.markup)
+        closers = self.by_length.get(length, [])
+        while self.cursor < len(self.runs):
+            index, self.cursor = self.cursor, self.cursor + 1
+            start = self.opener(index, length) if self.runs[index][0] >= position else None
+            after = bisect.bisect_right(closers, index)
+            if start is None or after == len(closers):
+                continue
+            inner_start, inner_end = start + length, self.runs[closers[after]][0]
+            if inner_end - inner_start - len(child.content) in (0, 2) and \
+                    code_span_content(self.content[inner_start:inner_end]) == child.content:
+                self.cursor = closers[after] + 1
+                return start, inner_end + length
+        return None
+
+
+def code_span_content(inner: str) -> str:
+    """A code span's content as the parser reads it: line endings as spaces, and one space off each end when both ends
+    are spaces and it is not all spaces (markdown-it-py's backtick rule)."""
+    content = inner.replace("\n", " ")
+    if content.startswith(" ") and content.endswith(" ") and content.strip():
+        return content[1:-1]
+    return content
 
 
 def table_pipe_tag_line(tokens: list, lines: list[str]) -> int | None:
     """The first line of a paragraph that may be a GFM table and holds a '|' and a '<' outside a code span or comment,
-    beyond what the table-rule parse shows (SEC-T888-01).
+    beyond what the table-rule parse shows (SEC-T888-01). The cut is made twice, as the text reads and as the parser reads
+    it, and either one refuses (SEC-T900-02); only a '<' that may start a tag or an autolink counts (SEC-T900-04).
 
     A '|' in a link title or destination, ``| [x](y "|<b>") |``, is no cell break to CommonMark, but a GFM cell split
     can end the cell there and leave '<b>' live. The table-rule parse shows it only while this parser and GitLab agree
@@ -943,7 +1147,7 @@ def table_pipe_tag_line(tokens: list, lines: list[str]) -> int | None:
     for index, token in enumerate(tokens):
         if token.type != "inline" or not token.map or tokens[index - 1].type != "paragraph_open":
             continue
-        if pipe_and_tag_outside_code(token.content) and any(
+        if (pipe_and_tag_outside_code(token.content) or pipe_and_tag_outside_parsed_code(token)) and any(
                 may_be_table_line(line) for line in lines[token.map[0]:token.map[1]]):
             return token.map[0] + 1
     return None
@@ -1025,8 +1229,9 @@ def parsed_refusal(relative: Path, text: str) -> str | None:
     if number is not None:
         return (
             f"{relative}:{number} the paragraph that starts on this line may be a table and holds a '|' and a '<' outside "
-            "any code span or comment; a '|' in a link title or destination may end the cell and leave a live tag, so take "
-            "the '|' or the '<' out, or put it in a code span (SEC-T888-01)"
+            "any code span or comment, as the text or the parser reads it, with a letter, '/', '!' or '?' after the '<'; "
+            "a '|' in a link title or destination may end the cell and leave a live tag or autolink, so take the '|' or "
+            "the '<' out, write the '<' as '&lt;', or put it in a code span (SEC-T888-01, SEC-T900-02, SEC-T900-04)"
         )
     # A GFM table needs a '|' on its header line, so a text without one has no table and is not parsed again.
     return table_html_refusal(relative, markdown_tokens(text, True)) if "|" in text else None

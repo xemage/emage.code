@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import ast
 import contextlib
+import copy
 import importlib.util
 import io
 import itertools
@@ -2885,9 +2886,243 @@ class BatchVFourthRoundTests(unittest.TestCase):
 
     def test_sec_t900_01_code_spans_and_comments_are_cut_as_before(self):
         cut = self.mod.pipe_and_tag_outside_code
-        for text in ("`a|<b`", "``a|`<b``", "<!-- a|<b -->", "`a|`\n`<b>`", "a|b <!-- x --> `<`"):
+        # SEC-T955-01 (T954 follow-up): "<!-- a|<b -->" moved from this list to the next: a comment that holds a '|' is no
+        # longer cut, since a GFM cell split at that '|' can leave the rest of it live.
+        for text in ("`a|<b`", "``a|`<b``", "`a|`\n`<b>`", "a|b <!-- x --> `<`", "a|b <!-- x <b> -->"):
             with self.subTest(text):
                 self.assertFalse(cut(text))
-        for text in ("`a|<b", "a|<!-- b", "| `<b>", "``a` |<", "a | <b>"):
+        # SEC-T900-04 (T954): "``a` |<" became "``a` |<b": a '<' at the end, with no letter after it, starts no tag.
+        for text in ("`a|<b", "a|<!-- b", "| `<b>", "``a` |<b", "a | <b>", "<!-- a|<b -->"):
             with self.subTest(text):
                 self.assertTrue(cut(text))
+
+
+class BatchVFifthRoundTests(unittest.TestCase):
+    """T954 (plan-227): SEC-T900-02, SEC-T900-04, SEC-T900-06."""
+
+    FILLED = BatchVFourthRoundTests.FILLED
+    TABLE_RULE = "may be a table and holds a '|' and a '<' outside any code span or comment"
+
+    @classmethod
+    def setUpClass(cls):
+        cls.mod = _load()
+
+    def setUp(self):
+        require_parser(self)
+
+    gate_errors = VerdictSectionTokenTests.gate_errors
+    OPENING = VerdictSectionTokenTests.OPENING
+    link_errors = BatchVFourthRoundTests.link_errors
+
+    def table_rule_line(self, text: str):
+        return self.mod.table_pipe_tag_line(self.mod.markdown_tokens(text), self.mod.markdown_lines(text))
+
+    # SEC-T900-02
+    def test_sec_t900_02_what_the_text_cut_hides_and_the_parser_reads_is_refused(self):
+        for table in ('| [x](y "\\`|<b>\\`") |\n|---|', '| a | [x](y "\\`") | [z](w "|<b>\\`") |\n|---|---|---|',
+                      '| a | [x](y "<!--") [z](w "<b> -->") |\n|---|---|', '> | a | [x](y "<!--") [z](w "<b> -->") |\n> |---|---|',
+                      '| ![`c`](y "\\`|<b>\\`") |\n|---|'):
+            with self.subTest(table):
+                self.assertFalse(self.mod.pipe_and_tag_outside_code(table.split("\n")[0]), "the text cut alone hides it")
+                self.assertEqual(self.table_rule_line(table), 1)
+                found = self.gate_errors(f"{table}\n\n{self.FILLED}")
+                self.assertEqual(len(found), 1, found)
+                self.assertIn(self.TABLE_RULE, found[0])
+                self.assertIn("SEC-T900-02", found[0])
+        # T900's own comment shape: since SEC-T955-01 the text cut no longer cuts its '<!--' ... '-->' (it holds a '|'), so
+        # both cuts refuse it; the shapes above, whose false comment holds no '|', keep the parsed cut's own test.
+        for table in ('| [x](y "<!--") | [z](w "|<b> -->") |\n|---|---|', '> | [x](y "<!--") | [z](w "|<b> -->") |\n> |---|---|'):
+            with self.subTest(table):
+                found = self.gate_errors(f"{table}\n\n{self.FILLED}")
+                self.assertEqual(len(found), 1, found)
+                self.assertIn(self.TABLE_RULE, found[0])
+
+    def test_sec_t900_02_code_spans_and_comments_the_parser_finds_are_still_cut(self):
+        for allowed in ("| a | `<dir>` |\n|---|---|", "| a | ``x`<b>`` |\n|---|---|", "| a | ` <b> ` |\n|---|---|",
+                        "| a | `<b>\nc` |\n|---|---|", "| a | <!-- <b> --> |\n|---|---|",
+                        "| a | `x` <!-- <b> --> `<y>` |\n|---|---|", "| ![`<b>`](a.png) | `<c>` |\n|---|---|",
+                        "| a | \\\\`<b>` |\n|---|---|"):
+            with self.subTest(allowed):
+                token = next(t for t in self.mod.markdown_tokens(allowed) if t.type == "inline")
+                self.assertFalse(self.mod.pipe_and_tag_outside_parsed_code(token), self.mod.without_parsed_code(token))
+                self.assertEqual(self.gate_errors(f"{allowed}\n\n{self.FILLED}"), [])
+        # An escaped backtick before a span: the parser's cut places the span, the text cut does not and still refuses,
+        # so the union refuses it as before (the union never refuses less).
+        for text in ("| a | \\``<b>` |", "| a | \\`x `<b>` |"):
+            with self.subTest(text):
+                token = next(t for t in self.mod.markdown_tokens(text) if t.type == "inline")
+                self.assertFalse(self.mod.pipe_and_tag_outside_parsed_code(token))
+                self.assertTrue(self.mod.pipe_and_tag_outside_code(token.content))
+
+    def test_sec_t900_02_a_span_the_cut_cannot_place_keeps_the_rest(self):
+        # The tokens are lru_cached and shared, so each is copied before it is changed.
+        token = copy.deepcopy(next(t for t in self.mod.markdown_tokens("| a | `x` |<b") if t.type == "inline"))
+        token.children[1].content = "not in the source"
+        self.assertTrue(self.mod.without_parsed_code(token).endswith("`x` |<b"))
+        for text in ("| a | `x` `|<b>` |", "| a | `x` <!-- |<b> --> |"):
+            with self.subTest(text):
+                token = copy.deepcopy(next(t for t in self.mod.markdown_tokens(text) if t.type == "inline"))
+                token.children[1].content = "not in the source"
+                self.assertEqual(self.mod.without_parsed_code(token), text, "nothing later is cut either")
+                self.assertTrue(self.mod.pipe_and_tag_outside_parsed_code(token))
+
+    def test_sec_t900_02_the_parsed_cut_stays_linear(self):
+        cap = self.mod.MAX_DOCUMENT_CHARS
+        for shape in ("`a` ", "\\``a` ", "`` `a` ", "<!-- a --> ", "`a` <!-- --> ", "``a`` `b` ", "`" * 7 + "x ",
+                      "![`a`](b) ", "\\" * 9 + "``a` "):
+            text = "| h |\n|---|\n" + ("| " + shape * (900 // len(shape)) + "|\n") * (cap // 1000)
+            tokens = self.mod.markdown_tokens(text)
+            with self.subTest(shape):
+                start = time.monotonic()
+                self.mod.table_pipe_tag_line(tokens, self.mod.markdown_lines(text))
+                self.assertLess(time.monotonic() - start, 2.0)
+
+    # SEC-T900-04
+    def test_sec_t900_04_a_plain_less_than_sign_in_a_table_is_allowed(self):
+        for allowed in ("| p95 | < 100 ms |\n|---|---|", "| a | <= b |\n|---|---|", "| a | b<1 |\n|---|---|",
+                        "| a | b <\n|---|", "| a | <- b |\n|---|---|", "| a | << b |\n|---|---|"):
+            with self.subTest(allowed):
+                self.assertEqual(self.gate_errors(f"{allowed}\n\n{self.FILLED}"), [])
+        cut = self.mod.pipe_and_tag_outside_code
+        for text in ("``a` |<", "a | < 100", "a | <=", "a|<1", "a | <_x", "a | < b>"):
+            with self.subTest(text):
+                self.assertFalse(cut(text))
+
+    def test_sec_t900_04_a_tag_shaped_less_than_sign_is_still_refused(self):
+        cut = self.mod.pipe_and_tag_outside_code
+        for text in ("a | <b>", "a | </b>", "a | <!--", "a | <?x", "a | <!X", "a | <https://x.test>", "a | <Z", "a|</"):
+            with self.subTest(text):
+                self.assertTrue(cut(text))
+        for table in ('| [x](y "|<!X") |\n|---|', '| [x](y "|<?x") |\n|---|', '| [x](y "|</b>") |\n|---|',
+                      "| a | <https://x.test> |\n|---|---|"):
+            with self.subTest(table):
+                found = self.gate_errors(f"{table}\n\n{self.FILLED}")
+                self.assertEqual(len(found), 1, found)
+                self.assertIn(self.TABLE_RULE, found[0])
+
+    def test_sec_t900_04_the_help_says_which_less_than_sign_counts(self):
+        text = " ".join(self.mod.MIGRATION_POINTER_HELP.split())
+        for phrase in ("A '<' counts only when an ASCII letter, '/', '!' or '?' follows it", "a URI autolink, which therefore "
+                       "still counts", "an email autolink that starts with a digit or a symbol, as in <1@example.com>, does "
+                       "not count, since it makes only a mailto link (SEC-T955-02)", "The target of a link whose text is only "
+                       "a code span, and of a link written in HTML, is not checked (SEC-T955-04)",
+                       "it only needs to be shorter or to nest less (SEC-T900-06, SEC-T955-03)", "'< 100 ms' or '<=' does not count", "'&lt;' writes a tag-shaped one",
+                       "(SEC-T900-04)", "(SEC-T900-02)", "(SEC-T900-06)", "'<missing.md>' is text, not a link",
+                       "The link check parses every Markdown file it checks, each required .md file included (SEC-T900-06)"):
+            with self.subTest(phrase):
+                self.assertIn(phrase, text)
+
+    # SEC-T900-06
+    def test_sec_t900_06_links_the_patterns_miss_are_checked(self):
+        for text, target in (("\\` [a](missing.md) \\`", "missing.md"), ("``a```b`` [x](missing_(c).md) ```", "missing_(c).md"),
+                             ("[a][r]\n\n[r]: missing.md", "missing.md"), ("[a]\n\n[a]: <no file.md>", "no%20file.md"),
+                             ("![i][r]\n\n[r]: missing.png", "missing.png"), ("![[a][r]][s]\n\n[r]: missing.md\n[s]: a.md", "missing.md")):
+            with self.subTest(text):
+                self.assertEqual(self.link_errors(f"# d\n\n{text}\n"), [f"broken link in doc.md: {target}"])
+
+    def test_sec_t900_06_real_targets_and_other_shapes_pass(self):
+        for text in ("\\` [a](a.md) \\`", "[a][r]\n\n[r]: a.md", "[a][r]\n\n[r]: ./a.md#s", "<https://x.test/m.md>",
+                     "<ssh://host/x>", "<mailto:x@example.com>", "[a][r]\n\n[r]: https://x.test/", "[a][r]\n\n[r]: %61.md",
+                     "```\n[a][r]\n\n[r]: missing.md\n```", "    [r]: missing.md\n    [a][r]", "`[a][r]`\n\n`[r]: m.md`"):
+            with self.subTest(text):
+                self.assertEqual(self.link_errors(f"# d\n\n{text}\n"), [])
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "a b.md").write_text("# a\n", encoding="utf-8")
+            (root / "\u00fc.md").write_text("# u\n", encoding="utf-8")
+            (root / "doc.md").write_text("[u](\u00fc.md) [r] [s]\n\n[r]: <a b.md>\n[s]: \u00fc.md\n", encoding="utf-8")
+            errors: list[str] = []
+            with mock.patch.object(self.mod, "ROOT", root):
+                self.mod.check_links(root / "doc.md", errors)
+            self.assertEqual(errors, [], "the parser's percent-encoding is decoded before the lookup")
+
+    def test_sec_t900_06_a_link_whose_text_is_only_code_stays_unchecked_as_before(self):
+        # v3.0.0.md and v3.0.1.md, published, hold '[`v3/implementation/README.md`](../../v3/implementation/README.md)'.
+        for text in ("[`a`](missing.md)", "![`a`](missing.png)", "[`a`]\n\n[`a`]: missing.md",
+                     "[`a`][r]\n\n[r]: missing.md"):
+            with self.subTest(text):
+                self.assertEqual(self.link_errors(f"# d\n\n{text}\n"), [])
+        for text in ("[see `a`][r]\n\n[r]: missing.md", "[`a`][r] [b][r]\n\n[r]: missing.md"):
+            with self.subTest(text):
+                self.assertEqual(self.link_errors(f"# d\n\n{text}\n"), ["broken link in doc.md: missing.md"])
+
+    def test_sec_t900_06_a_relative_autolink_does_not_exist_in_commonmark(self):
+        for text in ("<missing.md>", "<./missing.md>", "<missing.md#s>"):
+            with self.subTest(text):
+                tokens = self.mod.markdown_tokens(text)
+                self.assertEqual(self.mod.parsed_link_targets(tokens), [], "no link token, so nothing to check")
+                self.assertEqual(self.link_errors(f"# d\n\n{text}\n"), [])
+
+    def test_sec_t900_06_a_text_the_parser_cannot_read_in_full_is_not_passed(self):
+        cap, deep = self.mod.MAX_DOCUMENT_CHARS, "".join(">" * 25 + " x\n")
+        for text in ("[a][r]\n\n[r]: missing.md\n" + "x" * cap, "a\n" + "x" * (self.mod.MAX_LINE_CHARS + 1) + "\n", deep):
+            with self.subTest(text[:12]):
+                errors = self.link_errors(text)
+                self.assertEqual(len(errors), 1, errors)
+                self.assertTrue(errors[0].startswith("cannot check a link in doc.md: the parser cannot read"), errors)
+                self.assertIn("SEC-T900-06", errors[0])
+        with mock.patch.object(self.mod, "MarkdownIt", None):
+            self.assertIn("SEC-T900-06", " ".join(self.link_errors("[a][r]\n\n[r]: missing.md\n")))
+
+
+class T955FollowUpTests(unittest.TestCase):
+    """T954 follow-up to the T955 review: SEC-T955-01, SEC-T955-03."""
+
+    FILLED = BatchVFourthRoundTests.FILLED
+    TABLE_RULE = BatchVFifthRoundTests.TABLE_RULE
+
+    @classmethod
+    def setUpClass(cls):
+        cls.mod = _load()
+
+    def setUp(self):
+        require_parser(self)
+
+    gate_errors = VerdictSectionTokenTests.gate_errors
+    OPENING = VerdictSectionTokenTests.OPENING
+    link_errors = BatchVFourthRoundTests.link_errors
+
+    # SEC-T955-01
+    def test_sec_t955_01_a_comment_holding_a_pipe_is_not_cut(self):
+        for text in ("| a | <!-- x | <b> --> |", "| a | <!--|<b>--> |", "> | a | <!-- x | <b> --> |"):
+            with self.subTest(text):
+                self.assertNotIn("table_open", [t.type for t in self.mod.markdown_tokens(text, True)], "no table parse")
+                self.assertTrue(self.mod.pipe_and_tag_outside_code(text.lstrip("> ")))
+                token = next(t for t in self.mod.markdown_tokens(text) if t.type == "inline")
+                self.assertTrue(self.mod.pipe_and_tag_outside_parsed_code(token))
+                found = self.gate_errors(f"{text}\n\n{self.FILLED}")
+                self.assertEqual(len(found), 1, found)
+                self.assertIn(self.TABLE_RULE, found[0])
+
+    def test_sec_t955_01_a_comment_without_a_pipe_is_still_cut(self):
+        for text in ("| a | <!-- <b> --> |", "| a | b <!-- x <b> --> | c |"):
+            with self.subTest(text):
+                self.assertFalse(self.mod.pipe_and_tag_outside_code(text))
+                self.assertEqual(self.gate_errors(f"{text}\n\n{self.FILLED}"), [])
+
+    # SEC-T955-03
+    def test_sec_t955_03_a_file_that_is_not_markdown_is_not_parsed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "install.sh").write_text("echo '[a][r]'\n\n[r]: missing.md\n" + "x" * 70000 + "\n", encoding="utf-8")
+            errors: list[str] = []
+            with mock.patch.object(self.mod, "ROOT", root):
+                self.mod.check_links(root / "install.sh", errors)
+            self.assertEqual(errors, [])
+        self.assertEqual(self.link_errors("[a][r]\n\n[r]: missing.md\n"), ["broken link in doc.md: missing.md"])
+
+    def test_sec_t955_03_each_required_markdown_file_stays_well_inside_the_limits(self):
+        for relative in [path for path in self.mod.REQUIRED_FILES if path.suffix == ".md"]:
+            with self.subTest(str(relative)):
+                text = self.mod.read_strict(self.mod.ROOT / relative)
+                self.assertLess(len(text), self.mod.MAX_DOCUMENT_CHARS * 0.8, "shorten it before the gate refuses it")
+                tokens = self.mod.markdown_tokens(text)
+                self.assertIsNotNone(tokens)
+                self.assertIsNone(self.mod.nesting_limit_line(tokens))
+
+    def test_sec_t955_03_the_cannot_check_message_says_what_to_do(self):
+        errors = self.link_errors("a\n" + "x" * (self.mod.MAX_LINE_CHARS + 1) + "\n")
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("nothing in it is wrong, it only needs to be shorter or to nest less (SEC-T900-06, SEC-T955-03)",
+                      errors[0])
+
