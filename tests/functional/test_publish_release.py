@@ -8,6 +8,7 @@ import importlib.util
 import io
 import os
 import re
+import shutil
 import sys
 import tempfile
 import threading
@@ -16,8 +17,30 @@ import urllib.request
 from pathlib import Path
 from unittest import mock
 
+from tests._helpers.loopback import bypass_proxies_for_loopback
 from tests._helpers.repo import repo_root
 from tests.functional.test_ci_hash_pins import ci_images, image_pin_problems
+
+
+def synthetic_ca_file(test: unittest.TestCase) -> str:
+    """T919, T921: a regular, non-empty file for --git-ca-file that TLS can load (main() builds the API opener from it).
+
+    A copy of the vendored public gitlab.com chain (tests/fixtures/ca-chains/control); git and the API are faked or
+    served on 127.0.0.1 wherever it is used, so no connection is ever verified against it.
+    """
+    tmp = tempfile.TemporaryDirectory()
+    test.addCleanup(tmp.cleanup)
+    path = Path(tmp.name) / "ca.pem"
+    shutil.copyfile(repo_root() / "tests" / "fixtures" / "ca-chains" / "control" / "gitlab.com.chain", path)
+    return str(path)
+
+
+def pinned_opener(test: unittest.TestCase, module) -> mock._patch:
+    """T921: patch ``module.OPENER`` with the production opener (build_api_opener) built from a loadable CA file."""
+    patcher = mock.patch.object(module, "OPENER", module.build_api_opener(synthetic_ca_file(test)))
+    patcher.start()
+    test.addCleanup(patcher.stop)
+    return patcher
 
 
 def _load_publish_release_module():
@@ -701,7 +724,8 @@ class TestTokenFromEnvironment(unittest.TestCase):
                 args[0], "feat: x")
 
         argv = ["publish-release.py", "--tag", "v1.2.3", "--api-v4-url", "https://gitlab.invalid/api/v4",
-                "--expected-host", "gitlab.invalid", "--project-id", "1", *token_args]
+                "--expected-host", "gitlab.invalid", "--project-id", "1", *token_args,
+                "--git-ca-file", synthetic_ca_file(self)]
         with mock.patch.object(self.pr, "ROOT", root), mock.patch.object(self.pr, "run_git", fake_git), \
                 mock.patch.object(self.pr, "gitlab_request", fake_request), mock.patch.object(sys, "argv", argv), \
                 mock.patch.dict(os.environ, environ), mock.patch("sys.stdout") as out:
@@ -765,6 +789,10 @@ class TestRequestHardening(unittest.TestCase):
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
         return f"http://127.0.0.1:{server.server_address[1]}"
+
+    def setUp(self):
+        pinned_opener(self, self.pr)  # T921: main() installs this opener; the module default refuses every call
+        bypass_proxies_for_loopback(self)  # SEC-T922-02: the 127.0.0.1 servers never go through a proxy
 
     def test_a_redirect_is_refused_and_the_token_is_not_resent(self):
         target = type("Target", (_RecordingHandler,), {"seen": [], "redirect_to": None})
@@ -933,7 +961,8 @@ class TestReleaseBriefAndTagGuards(unittest.TestCase):
         names = set(self.pr.WITHHELD_ENV_NAMES)
         self.addCleanup(lambda: (self.pr.WITHHELD_ENV_NAMES.clear(), self.pr.WITHHELD_ENV_NAMES.update(names)))
         argv = ["publish-release.py", "--tag", "v1.2.3", "--api-v4-url", "https://gitlab.invalid/api/v4",
-                "--expected-host", "gitlab.invalid", "--project-id", "1", "--token-env", "T675_ODD_NAME"]
+                "--expected-host", "gitlab.invalid", "--project-id", "1", "--token-env", "T675_ODD_NAME",
+                "--git-ca-file", synthetic_ca_file(self)]
         with mock.patch.object(sys, "argv", argv), mock.patch.dict(os.environ, {"T675_ODD_NAME": "x"}), \
                 mock.patch.object(self.pr, "run_git", side_effect=RuntimeError("stop")):
             with self.assertRaisesRegex(RuntimeError, "stop"):
@@ -1191,7 +1220,8 @@ class TestCiSupplyChainPins(unittest.TestCase):
 
     def test_the_release_job_pins_the_host_and_never_puts_the_token_in_argv(self):
         job = re.search(r"^release:\n(?:[ \t].*\n|\n)+", self.ci, re.M).group(0)
-        self.assertIn('--expected-host "${CI_SERVER_HOST}"', job)
+        self.assertIn("--expected-host gitlab.com --project-id", job)  # SEC-T928-05: the literal host
+        self.assertNotIn("CI_SERVER_HOST", "\n".join(ln for ln in job.splitlines() if not ln.lstrip().startswith("#")))
         self.assertNotRegex(job, r"--token(?!-env(?![\w-])|-header JOB-TOKEN(?=\s|$))")  # T686: only --token-env NAME and the fixed header option
 
 

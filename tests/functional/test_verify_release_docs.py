@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import ast
 import contextlib
+import copy
 import importlib.util
 import io
 import itertools
@@ -84,6 +85,19 @@ def _run_past_release_without_markers(test: unittest.TestCase, tag: str) -> tupl
     test.assertEqual(own, [])
     with mock.patch.object(test.mod, "check_markers"):
         return test._run_main(tag, "--allow-newer-pointers")
+
+
+def _unskippable_pointers(mod, missing: list[str], newest: str) -> list[str]:
+    """Of the missing release documents ``missing`` (stems) that install.sh names, those the UTF-8 test may not skip.
+
+    SEC-T773-01: at most one may be skipped, and only the next major, minor or patch release after ``newest`` (any
+    pre-release suffix ignored). Two or more are all refused.
+    """
+    major, minor, patch = mod.tag_core(newest)
+    following = {(major + 1, 0, 0), (major, minor + 1, 0), (major, minor, patch + 1)}
+    if len(missing) > 1:
+        return sorted(missing)
+    return [stem for stem in missing if mod.tag_core(stem) not in following]
 
 
 def _error_lines(output: str) -> list[str]:
@@ -372,6 +386,21 @@ class VerdictSectionTokenTests(unittest.TestCase):
     def unfilled(self, problem: str) -> str:
         return f"unfilled verdict in doc.md: {problem}"
 
+    @staticmethod
+    def look_alike(line: int, title: str = "RELEASE VERDICT") -> str:
+        return (f"{title}: the heading on line {line} reads as this section's name but is not a top-level '## {title}' "
+                "heading; rename it or make it the real one (SEC-T748-05)")
+
+    @staticmethod
+    def weak_end(line: int, title: str = "RELEASE VERDICT") -> str:
+        return (f"{title}: the section ends at a setext or '# ' heading on line {line}, which may be a paragraph above a "
+                "'---' line; end it with a '## ' heading (SEC-T748-03)")
+
+    @staticmethod
+    def stray(line: int, title: str = "RELEASE VERDICT") -> str:
+        return (f"{title}: line {line} repeats the heading line in a block that is no heading, such as a ~~~ fence, "
+                "which a reader may see; remove it (SEC-T748-04)")
+
     def test_control_a_heading_and_a_pending_field(self):
         self.assertEqual(self.gate_errors(f"## RELEASE VERDICT\n\n{self.PENDING}"), [self.unfilled(self.STILL_PENDING)])
 
@@ -398,9 +427,12 @@ class VerdictSectionTokenTests(unittest.TestCase):
         self.assertEqual(self.gate_errors(body), [self.unfilled(self.SECOND_HEADING), self.unfilled(self.STILL_PENDING)])
 
     def test_a_repeat_of_the_heading_in_code_or_a_comment_is_no_second_heading(self):
-        for repeat in ("```\n## RELEASE VERDICT\n```", "<!--\n## RELEASE VERDICT\n-->", "> ## RELEASE VERDICT"):
+        for repeat in ("```\n## RELEASE VERDICT\n```", "<!--\n## RELEASE VERDICT\n-->"):
             with self.subTest(repeat):
                 self.assertEqual(self.gate_errors(f"## RELEASE VERDICT\n\n- Status: PASS\n\n{repeat}"), [])
+        # SEC-T748-05: a quoted heading is displayed as a heading, so it is a look-alike now.
+        self.assertEqual(self.gate_errors("## RELEASE VERDICT\n\n- Status: PASS\n\n> ## RELEASE VERDICT"),
+                         [self.unfilled(self.look_alike(17))])
 
     def test_shape_f_the_heading_and_a_filled_field_only_in_a_comment(self):
         body = "<!--\n## RELEASE VERDICT\n\n- Status: PASS\n-->"
@@ -410,7 +442,8 @@ class VerdictSectionTokenTests(unittest.TestCase):
         self.assertEqual(self.gate_errors(f"RELEASE VERDICT\n---\n\n{self.PENDING}"), [self.unfilled(self.STILL_PENDING)])
 
     def test_shape_i_the_heading_only_in_a_blockquote(self):
-        self.assertEqual(self.gate_errors("> ## RELEASE VERDICT\n>\n> - Status: PASS"), [self.ABSENT])
+        self.assertEqual(self.gate_errors("> ## RELEASE VERDICT\n>\n> - Status: PASS"),
+                         [self.ABSENT, self.unfilled(self.look_alike(13))])
 
     def test_every_form_of_a_real_heading_is_read(self):
         for heading in (" ## RELEASE VERDICT", "## RELEASE VERDICT ##", "##\tRELEASE VERDICT", "## RELEASE&#32;VERDICT",
@@ -461,9 +494,12 @@ class VerdictSectionTokenTests(unittest.TestCase):
                 self.assertIn("holds HTML other than comments", self.gate_errors(f"## RELEASE VERDICT\n\n{heading}")[0])
 
     def test_a_heading_a_reader_can_see_still_ends_a_section(self):
-        for heading in ("## Next", "## Next <!-- x -->", "# Next", "Next\n---", "## `Next`"):
+        for heading in ("## Next", "## Next <!-- x -->", "## `Next`"):
             with self.subTest(heading):
                 self.assertEqual(self.in_section(f"{heading}\n\n{self.PENDING}"), [])
+        for heading in ("# Next", "Next\n---"):  # SEC-T748-03: it ends the section, and that is a problem itself
+            with self.subTest(heading):
+                self.assertEqual(self.in_section(f"{heading}\n\n{self.PENDING}"), [self.weak_end(7)])
 
     def test_the_heading_line_in_a_displayed_html_block_is_refused(self):
         """SEC-T748-04: the block's text is shown, and the old check read the section from that line."""
@@ -491,9 +527,12 @@ class VerdictSectionTokenTests(unittest.TestCase):
                 self.assertEqual(self.in_section(f"{empty}\n\n{self.PENDING}"), [self.STILL_PENDING])
 
     def test_a_heading_with_text_ends_a_section_in_either_form_and_at_either_level(self):
-        for heading in ("## Next", "# Next", "Next\n---", "Next\n===", "## `code`"):
+        for heading in ("## Next", "## `code`"):
             with self.subTest(heading):
                 self.assertEqual(self.in_section(f"{heading}\n\n{self.PENDING}"), [])
+        for heading in ("# Next", "Next\n---", "Next\n==="):  # SEC-T748-03: still the end, now reported
+            with self.subTest(heading):
+                self.assertEqual(self.in_section(f"{heading}\n\n{self.PENDING}"), [self.weak_end(7)])
 
     def test_what_is_not_a_top_level_level_one_or_two_heading_does_not_end_a_section(self):
         for line in ("### Next", "###### Next", "> ## Next", "- ## Next", "<!--\n## Next\n-->", "```\n## Next\n```",
@@ -566,9 +605,12 @@ class VerdictSectionTokenTests(unittest.TestCase):
             with self.subTest(swallowed):
                 self.assertEqual(self.problems(swallowed), [empty])
 
-    def test_a_misspelt_optional_heading_still_passes(self):
-        """plan-142 § Not changed: visible to a reader, and the name is exact."""
-        self.assertEqual(self.problems("## Gate verdicts\n\n- x: pending"), [])
+    def test_a_misspelt_optional_heading_is_a_look_alike(self):
+        """SEC-T748-05 replaces plan-142's ruling 5: a heading a reader takes for the section is a problem."""
+        self.assertEqual(self.problems("## Gate verdicts\n\n- x: pending"), [
+            "Gate Verdicts: the heading on line 3 reads as this section's name but is not a top-level '## Gate Verdicts' "
+            "heading; rename it or make it the real one (SEC-T748-05)"])
+        self.assertEqual(self.problems("## Gate verdict summary\n\n- x: pending"), [], "another name stays allowed")
 
     def test_a_heading_past_the_nesting_limit_is_absent(self):
         self.assertEqual(self.gate_errors("- " * 9 + "x\n\n## RELEASE VERDICT\n\n- Status: PASS"), [])
@@ -648,14 +690,29 @@ class VerdictSectionTokenTests(unittest.TestCase):
                        "A second top-level heading with the same name is an error",
                        "Only the lines of a closed ``` fence, at any depth, do not count", "An indented code block",
                        "a ~~~ fence", "an unclosed fence", "trailing text or too few backticks",
-                       "a hidden 'pending' still fails", "RELEASE VERDICT must be a real top-level heading",
-                       "Gate Verdicts is optional", "both fail closed"):
+                       "inside a section a hidden 'pending' still fails; above a section it does not",
+                       "RELEASE VERDICT must be a real top-level heading", "Gate Verdicts is optional",
+                       "a '## Gate Verdicts' line at column 0 with no real heading is an error",
+                       "which fails closed for RELEASE VERDICT only; an absent Gate Verdicts is not checked",
+                       "Plain text, headings and table rows are not fields", "(SEC-T748-03)", "(SEC-T748-04)",
+                       "(SEC-T748-05)", "(SEC-T748-06)", "(SEC-T748-12)", "(SEC-T751-08)", "(SEC-T751-06)",
+                       "holds a code span with '|' and a code span with '<', the same span or two",
+                       "the same text is parsed a second time with the GFM table rule",
+                       "adds a second parse, about the same cost as the first if the table rule costs no more (not measured)"):
             with self.subTest(phrase):
                 self.assertIn(phrase, collapsed)
+        self.assertNotIn("holds a code span with both '|' and '<'", collapsed)  # SEC-T888-04: the old one-span wording
+        self.assertNotIn("one span holding both", collapsed)
         docstring = " ".join(self.mod.__doc__.split())
         self.assertIn("``markdown_tokens`` calls it", docstring)
         self.assertIn("the verdict sections", docstring)
         self.assertNotIn("``has_cursor_migration_item`` uses it", docstring)
+        self.assertNotIn("both fail closed", collapsed)  # SEC-T748-08: true for the required section only
+        self.assertNotIn("a row or field that is still", docstring)  # a table row is no field
+        self.assertIn("table rows included, that carries a template placeholder", docstring)
+        self.assertNotIn("one span holding both", docstring)
+        self.assertNotIn("Pinned on markdown-it-py 3.0.0 and 4.2.0", self.mod.is_closed_backtick_fence.__doc__)  # -07
+        self.assertIn("Tested on the locked version", " ".join(self.mod.is_closed_backtick_fence.__doc__.split()))
 
 
 class GateWiringTests(_MainRunner):
@@ -1538,7 +1595,7 @@ class HelpTextTests(unittest.TestCase):
             "(SEC-T745-03, SEC-T739-02, SEC-T739-03)", "the gate does not balance tags, so it refuses rather than models",
             "may hold no HTML other than comments, anywhere", "before or after an anchor", "'<details>'",
             "'text <div hidden>'", "'<style>'", "at any depth", "even if the tag closes itself",
-            "<your-project> outside code counts too: put it in a code span", "in five cases, in this order",
+            "<your-project> outside code counts too: put it in a code span", "in six cases, in this order",
             "If it reaches the nesting limit", "so no HTML, anchor or verdict there has tokens",
             "(SEC-T745-01)", "longer than 131072 characters", "the line its block starts on",
             "markdown-it-py 4.2.0", "unclosed '<?' repeated in one paragraph", "took 48 s", "a measurement, not a bound",
@@ -1926,20 +1983,31 @@ class StrictReadTests(_MainRunner):
         reads = {*self.mod.REQUIRED_FILES, *map(Path, self.mod.install_sh_pointers(self.mod.read_strict(
             repo_root() / self.mod.INSTALL_SH)))}
         # T771 (ADR-013 D5.1): install.sh may point at the release document of the release that will ship the
-        # change (the Pi removal message names docs/releases/v11.0.0.md before that document exists). The gate
-        # skips such a pointer for every older tag (pointer_applies), so the tree skips it only while it is
-        # missing AND newer than the newest release document present; at its own tag the gate reads it.
+        # change (the Pi removal message named docs/releases/v11.0.0.md before that document existed). The gate
+        # skips such a pointer for every older tag (pointer_applies); at its own tag the gate reads it. SEC-T773-01:
+        # the tree skips at most one such pointer, and only the next release after the newest document present.
         present = [f.stem for f in (repo_root() / "docs" / "releases").glob("v*.md")
                    if self.mod.tag_core(f.stem) is not None]
         newest = max(present, key=self.mod.tag_core)
+        missing = [relative for relative in reads if not (repo_root() / relative).exists()
+                   and relative.parent == Path("docs/releases") and self.mod.tag_core(relative.stem) is not None]
+        self.assertEqual(_unskippable_pointers(self.mod, [r.stem for r in missing], newest), [])
         for relative in sorted(reads):
-            if not (repo_root() / relative).exists() and relative.parent == Path("docs/releases") \
-                    and self.mod.tag_core(relative.stem) is not None \
-                    and not self.mod.pointer_applies(relative.stem, newest):
+            if relative in missing:
                 continue
             with self.subTest(str(relative)):
                 self.assertEqual(self.mod.read_strict(repo_root() / relative),
                                  (repo_root() / relative).read_text(encoding="utf-8"))
+
+    def test_only_the_single_next_release_pointer_may_be_skipped(self):
+        """SEC-T773-01: the negative cases of the skip above."""
+        for missing, expected in ((["v12.0.1"], []), (["v12.1.0"], []), (["v13.0.0"], []), ([], []),
+                                  (["v13.0.0-rc.1"], []),
+                                  (["v99.0.0"], ["v99.0.0"]), (["v12.2.0"], ["v12.2.0"]), (["v14.0.0"], ["v14.0.0"]),
+                                  (["v12.0.0"], ["v12.0.0"]), (["v11.0.0"], ["v11.0.0"]),
+                                  (["v12.0.1", "v13.0.0"], ["v12.0.1", "v13.0.0"])):
+            with self.subTest(missing):
+                self.assertEqual(_unskippable_pointers(self.mod, missing, "v12.0.0"), expected)
 
     def test_the_script_has_one_way_to_read_a_file(self):
         """SEC-T741-08: an AST walk, so a comment or a docstring cannot trip it and quote style cannot hide a call."""
@@ -2350,6 +2418,149 @@ class DocumentRefusalTests(_MainRunner):
         self.assertLess(time.monotonic() - started, 1.0)
 
 
+class BatchVThirdRoundTests(unittest.TestCase):
+    """T887 (plan-186, batch V third round): SEC-T751-08 (residual), SEC-T885-01 and SEC-T885-02; each has a mutation
+    recorded in the task report."""
+
+    setUp = VerdictSectionTokenTests.setUp
+    OPENING = VerdictSectionTokenTests.OPENING
+    PENDING = VerdictSectionTokenTests.PENDING
+    FILLED = "## RELEASE VERDICT\n\n- Status: PASS"
+    BYPASS = "| `a|` `<b>` |"
+
+    @classmethod
+    def setUpClass(cls):
+        cls.mod = _load()
+
+    problems, in_section = VerdictSectionTokenTests.problems, VerdictSectionTokenTests.in_section
+    gate_errors = VerdictSectionTokenTests.gate_errors
+    look_alike = staticmethod(VerdictSectionTokenTests.look_alike)
+
+    # SEC-T751-08
+    def test_sec_t751_08_a_pipe_span_and_a_tag_span_in_one_table_paragraph_are_refused(self):
+        for table in (f"{self.BYPASS}\n|---|", f"{self.BYPASS}\n|---|---|", f"| h | h2 |\n|---|---|\n{self.BYPASS}",
+                      f"> {self.BYPASS}\n> |---|---|", "| `a\\|` `<b>` |\n|---|"):
+            with self.subTest(table):
+                found = self.gate_errors(f"{table}\n\n{self.FILLED}")
+                self.assertEqual(len(found), 1, found)
+                self.assertIn("doc.md:13 the paragraph that starts on this line may be a table and holds a code span with "
+                              "'|' and a code span with '<'", found[0])
+        for allowed in ("| a | `<dir>` |\n|---|---|", "text `a|` `<b>` text", "| `a|b` | c |\n|---|---|"):
+            with self.subTest(allowed):
+                self.assertEqual(self.gate_errors(f"{allowed}\n\n{self.FILLED}"), [])
+
+    def test_sec_t751_08_the_table_rule_parse_shows_the_tag_a_split_cell_leaves(self):
+        text = f"x\n\n| h | h2 |\n|---|---|\n{self.BYPASS}\n"
+        self.assertIsNone(self.mod.live_html_line(self.mod.markdown_tokens(text)), "commonmark sees two code spans")
+        self.assertEqual(self.mod.live_html_line(self.mod.markdown_tokens(text, True)), 5)
+        refusal = self.mod.table_html_refusal(Path("doc.md"), self.mod.markdown_tokens(text, True))
+        self.assertTrue(refusal.startswith("doc.md:5 read as a GFM table, the block that starts on this line holds HTML"))
+        for allowed in ("| a | `<dir>` |\n|---|---|\n", "| `a\\|` `<b>` |\n|---|\n", "| h |\n|---|\n<!-- c -->\n"):
+            with self.subTest(allowed):
+                self.assertIsNone(self.mod.table_html_refusal(Path("doc.md"), self.mod.markdown_tokens(allowed, True)))
+
+    def test_sec_t751_08_the_table_rule_parse_is_on_the_gate_route_and_checks_its_nesting(self):
+        text = f"x\n\n| h | h2 |\n|---|---|\n{self.BYPASS}\n"
+        with mock.patch.object(self.mod, "table_code_html_line", return_value=None):
+            self.assertIn("doc.md:5 read as a GFM table", self.mod.document_refusal(Path("doc.md"), text))
+        deep = "x\n\n" + "> " * 16 + "| a |\n" + "> " * 16 + "|---|\n"
+        self.assertIsNone(self.mod.nesting_limit_line(self.mod.markdown_tokens(deep)))
+        self.assertIn("doc.md:3 read as GFM tables, the document reaches the parser's limit",
+                      self.mod.document_refusal(Path("doc.md"), deep))
+        self.assertIsNone(self.mod.markdown_tokens("x" * (self.mod.MAX_DOCUMENT_CHARS + 1), True))
+
+    def test_sec_t751_08_the_second_parse_runs_once_and_only_for_a_text_with_a_pipe(self):
+        real = self.mod.MarkdownIt
+        for text, parses in (("# R\n\nno table here\n", 1), ("| a |\n|---|\n", 2)):
+            with self.subTest(text), mock.patch.object(self.mod, "MarkdownIt", side_effect=real) as parser:
+                self.mod.markdown_tokens.cache_clear()
+                for _ in range(2):
+                    self.assertIsNone(self.mod.document_refusal(Path("doc.md"), text))
+                self.assertEqual(parser.call_count, parses)
+
+    # SEC-T885-01
+    def test_sec_t885_01_a_run_of_open_links_costs_linear_time(self):
+        cap = self.mod.MAX_DOCUMENT_CHARS
+        for shape in ("[a](", "[a](\n", "[a](" + "x" * 60):
+            text = (shape * (cap // len(shape) + 1))[:cap]
+            with self.subTest(shape):
+                start = time.monotonic()
+                self.assertEqual(list(self.mod.LINK_RE.finditer(text)), [])
+                self.assertLess(time.monotonic() - start, 1.0)
+        old = re.compile(r"\[[^\[\]]+\]\(([^)]+)\)")
+        for text in ("[a](b)", "[![i](x)](y)", "[a [b] c](d)", "[a\nb](c)", "[a](b.md#c) and [d](../e.md)", "[a]( b )"):
+            with self.subTest(text):
+                self.assertEqual([m.group(1) for m in self.mod.LINK_RE.finditer(text)],
+                                 [m.group(1) for m in old.finditer(text)])
+
+    # SEC-T885-02
+    def test_sec_t885_02_a_cyrillic_or_greek_look_alike_heading_is_a_problem(self):
+        for heading in ("## RELEASE V\u0415RDICT", "## \u0420ELEASE VERDICT", "## RELEASE VERDI\u0421T",
+                        "## R\u0395L\u0395\u0391S\u0395 V\u0395RDICT", "### Release Verdict\u0301",
+                        "## \uff32\uff25\uff2c\uff25\uff21\uff33\uff25 VERDICT", "## RELEASE \u2164ERD\u2160CT"):
+            with self.subTest(heading):
+                self.assertIn(self.look_alike(7), self.in_section(f"{heading}\n\n{self.PENDING}"))
+        for heading in ("## Gate V\u0435rdicts", "## Gate Verdict\u0455", "## \u0393ate Verdicts", "## Gate V\u03b5rdicts"):
+            with self.subTest(heading):
+                self.assertIn(self.look_alike(3, "Gate Verdicts"), self.problems(f"{heading}\n\n- x: pending"))
+        for allowed in ("## RELEASE VERDICTS\n\n- x: y", "## RELEASE VERDICT notes\n\n- x: y"):
+            with self.subTest(allowed):
+                self.assertEqual(self.in_section(allowed), [], "another name stays allowed")
+        self.assertEqual(self.problems("## Gate Verdict\n\n- x: y"), [], "another name stays allowed")
+        self.assertFalse(self.mod.reads_as("RELEASE VERD1CT", "RELEASE VERDICT"), "an ASCII digit is no wildcard")
+        self.assertFalse("\u2164".isalpha(), "a Roman numeral is no letter: only NFKC makes it a 'V'")
+
+    # SEC-T888-02(a)
+    def test_sec_t888_02a_case_and_compatibility_expansions_read_as_the_name(self):
+        for heading in ("## RELEASE VERD\u0130CT", "## RELEASE VERDI\u0307CT", "## RELEASE VERD\u0131CT"):
+            with self.subTest(heading):
+                self.assertIn(self.look_alike(7), self.in_section(f"{heading}\n\n{self.PENDING}"))
+        for heading in ("## Gate Verd\u0130cts", "## Gate Verdict\u0455"):
+            with self.subTest(heading):
+                self.assertIn(self.look_alike(3, "Gate Verdicts"), self.problems(f"{heading}\n\n- x: pending"))
+        folded = self.mod.folded
+        self.assertEqual(folded("RELEASE VERD\u0130CT"), "release verdict")
+        self.assertEqual(folded("Gate Verd\u0130cts"), "gate verdicts")
+        for text, expected in (("\u00df", "ss"), ("\ufb01", "fi"), ("\u01c6", "dz"), ("\u01c4", "dz")):
+            with self.subTest(text):
+                self.assertEqual(folded(text), expected)
+        for name, shown in (("RELEASE VERDICT", "RELEASE VERD\u0130\u0421T"), ("Gate Verdicts", "Gate Verd\u0130ct\u0455")):
+            # an expanding character plus a look-alike: still the length of the name, so still caught (SEC-T894-03)
+            with self.subTest(name):
+                self.assertNotEqual(shown, name)
+                self.assertTrue(self.mod.reads_as(shown, name))
+                self.assertEqual(len(folded(shown)), len(name))
+        self.assertTrue(self.mod.reads_as("\u0420ELEASE VERDICT", "RELEASE VERDICT"))
+        for shown, name in (("RELEASE VERDICTS", "RELEASE VERDICT"), ("RELEASE VERDICT notes", "RELEASE VERDICT"),
+                            ("Gate Verdict", "Gate Verdicts"), ("RELEASE VERDICT\u00df", "RELEASE VERDICT")):
+            with self.subTest(shown):
+                self.assertFalse(self.mod.reads_as(shown, name))
+        for filler in ("\u3164", "\u115f", "\uffa0", "\u2800", "\u034f"):
+            with self.subTest(filler):
+                self.assertEqual(folded(f"A{filler}B"), "a b")
+        self.assertEqual(folded("Release Verdict\u0301"), "release verdict")
+        self.assertEqual(folded("\uff32\uff25\u2164"), "rev")
+
+    # SEC-T894-01
+    def test_sec_t894_01_a_capital_made_by_decomposition_is_folded_to_lower_case(self):
+        folded = self.mod.folded
+        self.assertEqual(folded("\U0001D415ERDICT"), "verdict")
+        self.assertEqual(folded("\u211bELEASE"), "release")
+        self.assertEqual(folded("\u1d3fELEASE"), "release")
+        for shown, name in (("RELEASE \U0001D415ERDICT", "RELEASE VERDICT"), ("\u211bELEASE VERDICT", "RELEASE VERDICT"),
+                            ("\u1d3fELEASE VERDICT", "RELEASE VERDICT"), ("\U0001D406ate Verdicts", "Gate Verdicts"),
+                            ("Gate \U0001D415erdicts", "Gate Verdicts"), ("\u1d33ate Verdicts", "Gate Verdicts"),
+                            ("Gate Verdict\U0001D412", "Gate Verdicts")):
+            with self.subTest(shown):
+                self.assertTrue(self.mod.reads_as(shown, name))
+        for heading in ("## RELEASE \U0001D415ERDICT", "## \u211bELEASE VERDICT", "## \u1d3fELEASE VERDICT"):
+            with self.subTest(heading):
+                self.assertIn(self.look_alike(7), self.in_section(f"{heading}\n\n{self.PENDING}"))
+        for heading in ("## \U0001D406ate Verdicts", "## Gate \U0001D415erdicts"):
+            with self.subTest(heading):
+                self.assertIn(self.look_alike(3, "Gate Verdicts"), self.problems(f"{heading}\n\n- x: pending"))
+
+
 class AnchorWordingTests(unittest.TestCase):
     """SEC-T739-08: the words a release author reads match the parser, and the gate's commands name the install."""
 
@@ -2441,3 +2652,477 @@ class PrintableOutputTests(_MainRunner):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BatchVGateTests(unittest.TestCase):
+    """T883 (plan-184, batch V): one test per finding; each has a mutation recorded in the task report."""
+
+    PENDING, STILL_PENDING, OPENING = (VerdictSectionTokenTests.PENDING, VerdictSectionTokenTests.STILL_PENDING,
+                                       VerdictSectionTokenTests.OPENING)
+    setUp = VerdictSectionTokenTests.setUp
+
+    @classmethod
+    def setUpClass(cls):
+        cls.mod = _load()
+
+    problems, in_section = VerdictSectionTokenTests.problems, VerdictSectionTokenTests.in_section
+    gate_errors, unfilled = VerdictSectionTokenTests.gate_errors, VerdictSectionTokenTests.unfilled
+    look_alike = staticmethod(VerdictSectionTokenTests.look_alike)
+    weak_end = staticmethod(VerdictSectionTokenTests.weak_end)
+    stray = staticmethod(VerdictSectionTokenTests.stray)
+
+    FILLED = "## RELEASE VERDICT\n\n- Status: PASS"
+
+    def test_sec_t748_03_a_section_ending_at_a_setext_or_h1_heading_is_a_problem(self):
+        for heading in ("Text\n---", "Text\n===", "# Next"):
+            with self.subTest(heading):
+                self.assertEqual(self.in_section(f"{heading}\n\n{self.PENDING}"), [self.weak_end(7)])
+        self.assertEqual(self.in_section(f"## Next\n\n{self.PENDING}"), [], "a '## ' end stays allowed")
+        self.assertEqual(self.in_section(f"### Next\n\n{self.PENDING}"), [self.STILL_PENDING], "h3 does not end it")
+
+    def test_sec_t748_04_the_heading_line_in_a_tilde_fence_or_unclosed_fence_is_refused(self):
+        for block, line in (("~~~\n## RELEASE VERDICT\n- Status: pending\n~~~", 4),
+                            ("~~~~\n## RELEASE VERDICT\n~~~~", 4)):
+            with self.subTest(block):
+                self.assertEqual(self.problems(f"{block}\n\n{self.FILLED}"), [self.stray(line)])
+        self.assertEqual(self.problems(f"{self.FILLED}\n\n```\n## RELEASE VERDICT\n```"), [], "closed ``` stays code")
+        self.assertEqual(self.problems(f"{self.FILLED}\n\n<!--\n## RELEASE VERDICT\n-->"), [], "a comment is hidden")
+
+    def test_sec_t748_04_a_reference_title_cannot_hide_the_heading_line(self):
+        """On the locked parser the heading ends the reference definition, so the line is a real second heading."""
+        found = self.problems(f'[x]: /u "\n## RELEASE VERDICT\n- Status: pending\n"\n\n{self.FILLED}')
+        self.assertIn("RELEASE VERDICT: 2 top-level headings have this name; the gate reads the first, so keep one", found)
+
+    def test_sec_t748_05_a_look_alike_heading_at_any_level_or_depth_is_a_problem(self):
+        for heading, line in (("## Release Verdict", 7), ("## RELEASE&nbsp;VERDICT", 7), ("## RELEASE VERDICT&#8203;", 7),
+                              ("### RELEASE VERDICT", 7), ("> ## RELEASE VERDICT", 7), ("- ## RELEASE VERDICT", 7),
+                              ("# RELEASE  verdict", 7), ("## RELEASE&#x3164;VERDICT", 7)):
+            with self.subTest(heading):
+                self.assertIn(self.look_alike(line), self.in_section(f"{heading}\n\n{self.PENDING}"))
+        self.assertEqual(self.in_section("## RELEASE VERDICT notes\n\n- x: y"), [], "another name stays allowed")
+
+    def test_sec_t748_06_more_list_markers_are_fields(self):
+        for line in ("> - Status: pending", "1. Status: pending", "+ Status: pending", "2) Status: pending",
+                     "> > * Status: pending"):
+            with self.subTest(line):
+                self.assertEqual(self.in_section(line), [f"RELEASE VERDICT: value is still pending: {line}"])
+
+    def test_sec_t748_06_the_value_is_normalised(self):
+        for value in ("_pending_", "__pending__", "(pending)", "&#112;ending", "&#32;pending", "~~pending~~",
+                      "[pending]", "'pending'", '"pending"'):
+            with self.subTest(value):
+                self.assertEqual(self.in_section(f"- Status: {value}"),
+                                 [f"RELEASE VERDICT: value is still pending: - Status: {value}"])
+        self.assertEqual(self.in_section("- Status: PASS (no item pending)"), [])
+
+    def test_sec_t748_06_an_empty_field_takes_its_sub_items_as_value(self):
+        pending = "RELEASE VERDICT: value is still pending in a sub-item: - Status:"
+        self.assertEqual(self.in_section("- Status:\n  - pending"), [pending])
+        self.assertEqual(self.in_section("- Status:\n  1. _pending_"), [pending])
+        self.assertEqual(self.in_section("- Status:\n  -"), ["RELEASE VERDICT: field has no value: - Status:"])
+        self.assertEqual(self.in_section("- Status:\n- Other: PASS"), ["RELEASE VERDICT: field has no value: - Status:"],
+                         "a sibling is no sub-item")
+        self.assertEqual(self.in_section("- Status:\n  - PASS"), [])
+
+    def test_sec_t748_06_the_field_pattern_stays_linear(self):
+        for line in ("> " * 30000 + "x", "- " + "a" + " " * 60000 + "x", "1" * 60000 + ". x"):
+            start = time.monotonic()
+            self.mod.verdict_placeholder_problems("## RELEASE VERDICT\n\n" + line + "\n")
+            self.assertLess(time.monotonic() - start, 1.0)
+
+    def test_sec_t748_07_a_fence_is_closed_only_if_its_last_line_ends_with_the_markup(self):
+        tokens = self.mod.markdown_tokens("```\nx\n```\n")
+        fence = next(token for token in tokens if token.type == "fence")
+        self.assertTrue(self.mod.is_closed_backtick_fence(fence, ["```", "x", "```", ""]))
+        self.assertFalse(self.mod.is_closed_backtick_fence(fence, ["```", "x", "- Status: pending", ""]),
+                         "numbers that disagree with the source read the fence")
+
+    def test_sec_t748_09_install_and_highlights_must_be_real_headings(self):
+        ok = self.gate_errors(self.FILLED)
+        self.assertEqual(ok, [])
+        for old, new in (("## Install\n", "<!-- ## Install -->\n"), ("## Highlights\n", "`## Highlights`\n"),
+                         ("## Install\n", "### Install\n"), ("## Highlights\n", "> ## Highlights\n")):
+            with self.subTest(new):
+                with mock.patch.object(self, "OPENING", self.OPENING.replace(old, new)):
+                    self.assertIn(f"missing required content in doc.md: {old.strip()}", self.gate_errors(self.FILLED))
+
+    def test_sec_t748_12_a_heading_of_invisible_letters_or_punctuation_does_not_end_a_section(self):
+        for heading in ("&#x2800;\n---", "## &#x3164;", "## &#xFFA0;", "## &#x115F;&#x1160;", "## &#x34F;",
+                        "## &#xFE0F;", "## ---", "## ***"):
+            with self.subTest(heading):
+                self.assertEqual(self.in_section(f"{heading}\n\n{self.PENDING}"), [self.STILL_PENDING])
+        self.assertEqual(self.in_section(f"## Ä1\n\n{self.PENDING}"), [], "a letter or digit is text")
+
+    def test_sec_t751_06_link_pattern_is_linear_and_a_refused_document_is_not_link_checked(self):
+        start = time.monotonic()
+        self.assertEqual(list(self.mod.LINK_RE.finditer("[" * 200000)), [])
+        self.assertLess(time.monotonic() - start, 1.0)
+        for text in ("[a](b)", "[![i](x)](y)", "[a [b] c](d)", "[a\nb](c)"):
+            with self.subTest(text):
+                old = re.compile(r"\[[^\]]+\]\(([^)]+)\)")
+                self.assertEqual([m.group(1) for m in self.mod.LINK_RE.finditer(text)],
+                                 [m.group(1) for m in old.finditer(text)])
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(self.mod, "ROOT", Path(tmp)):
+            (Path(tmp) / "doc.md").write_text("---\n" + self.OPENING, encoding="utf-8")
+            with mock.patch.object(self.mod, "release_brief_path", return_value=Path("doc.md")), \
+                    mock.patch.object(self.mod, "REQUIRED_FILES", []), \
+                    mock.patch.object(self.mod, "check_migration_pointers"), \
+                    mock.patch.object(self.mod, "check_markers"), mock.patch.object(self.mod, "check_line_breaks"), \
+                    mock.patch.object(self.mod, "check_section_requirements"), \
+                    mock.patch.object(self.mod, "check_version_consistency"), \
+                    mock.patch.object(self.mod, "check_links") as links:
+                errors: list[str] = []
+                self.mod.run_checks("v9.0.0", False, errors)
+            links.assert_not_called()
+            self.assertIn("opens with a front matter delimiter", errors[0])
+
+    def test_sec_t751_08_a_code_span_with_a_pipe_and_a_tag_in_a_table_is_refused(self):
+        for table, line in (("| a | `x|<b>` |\n|---|---|", 13), ("a | b\n--- | ---\n`x|<b>` | c", 13),
+                            ("> | `<s|x>` |", 13)):
+            with self.subTest(table):
+                found = self.gate_errors(f"{table}\n\n{self.FILLED}")
+                self.assertEqual(len(found), 1, found)
+                self.assertIn(f"doc.md:{line} the paragraph that starts on this line may be a table", found[0])
+        for allowed in ("| a | `<dir>` |\n|---|---|", "text `x|<b>` text", "| a | `x|y` |"):
+            with self.subTest(allowed):
+                self.assertEqual(self.gate_errors(f"{allowed}\n\n{self.FILLED}"), [])
+
+    def test_sec_t751_09_the_tech_lead_placeholder_fails(self):
+        line = "- **Independent check**: PASS at abc, by <tech-lead | orchestrator | top-level session>"
+        found = self.in_section(line)
+        self.assertTrue(any(p.startswith("RELEASE VERDICT: unfilled placeholder '<tech-lead': ") for p in found), found)
+
+
+class BatchVFourthRoundTests(unittest.TestCase):
+    """T899: SEC-T888-03, SEC-T888-02(b), SEC-T888-01."""
+
+    PENDING = VerdictSectionTokenTests.PENDING
+    FILLED = "## RELEASE VERDICT\n\n- Status: PASS"
+
+    @classmethod
+    def setUpClass(cls):
+        cls.mod = _load()
+
+    def setUp(self):
+        require_parser(self)
+
+    problems, in_section = VerdictSectionTokenTests.problems, VerdictSectionTokenTests.in_section
+    gate_errors = VerdictSectionTokenTests.gate_errors
+    look_alike = staticmethod(VerdictSectionTokenTests.look_alike)
+    OPENING = VerdictSectionTokenTests.OPENING
+
+    def link_errors(self, text: str) -> list[str]:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "a.md").write_text("# a\n", encoding="utf-8")
+            (root / "doc.md").write_text(text, encoding="utf-8")
+            errors: list[str] = []
+            with mock.patch.object(self.mod, "ROOT", root):
+                self.mod.check_links(root / "doc.md", errors)
+            return errors
+
+    # SEC-T888-03
+    def test_sec_t888_03_a_link_the_pattern_cannot_read_is_refused(self):
+        for text in ("[a](b_(c).md)", "[a](\nb.md)", '[a](a.md "t (x)")', "[a](<b (c).md>)", "x](y"):
+            with self.subTest(text):
+                errors = self.link_errors(f"# d\n\n{text}\n")
+                self.assertEqual(len(errors), 1, errors)
+                self.assertTrue(errors[0].startswith("cannot check a link in doc.md: "), errors)
+                self.assertIn("SEC-T888-03", errors[0])
+
+    def test_sec_t888_03_a_link_the_pattern_reads_is_not_refused(self):
+        for text in ("[a](a.md)", "[![i](https://x.test/i.svg)](https://x.test/)", "[`a.md`](a.md)", "[a](a.md#s) [b](a.md)",
+                     "```\n[a](b_(c).md)\n```", "`[a](b_(c).md)`", "[![i](a.md)](a.md)"):
+            with self.subTest(text):
+                self.assertEqual(self.link_errors(f"# d\n\n{text}\n"), [])
+        self.assertEqual(self.link_errors("[a](missing.md)"), ["broken link in doc.md: missing.md"])
+        self.assertEqual(self.link_errors("[`a`](missing.md)"), [], "the target of a link with code text is not looked up")
+
+    def test_sec_t888_03_the_link_check_stays_linear_on_the_worst_shapes(self):
+        cap = self.mod.MAX_DOCUMENT_CHARS
+        for shape in ("[a](", "[a](\n", "[a](" + "x" * 60, "](", "![a](b)](", "[![a](b)](", "[" * 50 + "](", "[a]( (" ):
+            text = (shape * (cap // len(shape) + 1))[:cap]
+            with self.subTest(shape):
+                start = time.monotonic()
+                errors = self.link_errors(text)
+                self.assertLess(time.monotonic() - start, 2.0)
+                self.assertTrue(all(error.startswith(("cannot check a link in doc.md: ", "broken link in doc.md: "))
+                                    for error in errors), errors[:3])
+
+    # SEC-T888-02(b)
+    def test_sec_t888_02_b_a_symbol_look_alike_in_a_heading_is_a_problem(self):
+        for heading in ("## RELEASE \u2228ERDICT", "## RELEASE VERD\u2223CT", "## RELEASE \u2228ERD\u2223CT"):
+            with self.subTest(heading):
+                self.assertTrue(self.mod.reads_as(heading[3:], "RELEASE VERDICT"))
+                self.assertIn(self.look_alike(7), self.in_section(f"{heading}\n\n{self.PENDING}"))
+        self.assertIn(self.look_alike(3, "Gate Verdicts"), self.problems("## Gate Verd\u2223cts\n\n- x: pending"))
+        for heading in ("RELEASE VERDICT notes", "RELEASE VERDICTS", "RELEASE VERD1CT", "RELEASE VERDIC"):
+            with self.subTest(heading):
+                self.assertFalse(self.mod.reads_as(heading, "RELEASE VERDICT"))
+
+    # SEC-T888-01
+    def test_sec_t888_01_a_pipe_and_a_tag_outside_code_in_a_table_paragraph_are_refused(self):
+        for table in ('| h | h2 |\n|---|---|\n| [x](y "|<b>") | c |', '| [x](y "|<b>") |\n|---|', '> | [x](y "|<b>") |\n> |---|',
+                      "| a | b <i |\n|---|---|", "a | b\n--- | ---\nc | d<e"):
+            with self.subTest(table):
+                found = self.gate_errors(f"{table}\n\n{self.FILLED}")
+                self.assertEqual(len(found), 1, found)
+                self.assertIn("the paragraph that starts on this line may be a table and holds a '|' and a '<' outside any "
+                              "code span or comment", found[0])
+        for allowed in ("| a | `<dir>` |\n|---|---|", "| a | `x|y` |\n|---|---|", "text | with <!-- c --> pipe",
+                        "| a |\n|---|\n<!-- x|<y -->", "x < y and a | b", "| a | b |\n|---|---|\n| &lt;b&gt; | c |"):
+            with self.subTest(allowed):
+                self.assertEqual(self.gate_errors(f"{allowed}\n\n{self.FILLED}"), [])
+
+    # SEC-T900-01
+    def test_sec_t900_01_the_pipe_and_tag_rule_stays_linear_on_backticks_and_comments(self):
+        cap = self.mod.MAX_DOCUMENT_CHARS
+        for shape in ("`" + "\n" * 60, "`\n", "``" + "a\n", "<!--", "<!-- ", "<!--|<", "`a|<` ``", "`" * 7 + "\n"):
+            text = (shape * (cap // len(shape) + 1))[:cap]
+            with self.subTest(shape[:12]):
+                start = time.monotonic()
+                self.mod.pipe_and_tag_outside_code(text)
+                self.assertLess(time.monotonic() - start, 2.0)
+
+    def test_sec_t900_01_code_spans_and_comments_are_cut_as_before(self):
+        cut = self.mod.pipe_and_tag_outside_code
+        # SEC-T955-01 (T954 follow-up): "<!-- a|<b -->" moved from this list to the next: a comment that holds a '|' is no
+        # longer cut, since a GFM cell split at that '|' can leave the rest of it live.
+        for text in ("`a|<b`", "``a|`<b``", "`a|`\n`<b>`", "a|b <!-- x --> `<`", "a|b <!-- x <b> -->"):
+            with self.subTest(text):
+                self.assertFalse(cut(text))
+        # SEC-T900-04 (T954): "``a` |<" became "``a` |<b": a '<' at the end, with no letter after it, starts no tag.
+        for text in ("`a|<b", "a|<!-- b", "| `<b>", "``a` |<b", "a | <b>", "<!-- a|<b -->"):
+            with self.subTest(text):
+                self.assertTrue(cut(text))
+
+
+class BatchVFifthRoundTests(unittest.TestCase):
+    """T954 (plan-227): SEC-T900-02, SEC-T900-04, SEC-T900-06."""
+
+    FILLED = BatchVFourthRoundTests.FILLED
+    TABLE_RULE = "may be a table and holds a '|' and a '<' outside any code span or comment"
+
+    @classmethod
+    def setUpClass(cls):
+        cls.mod = _load()
+
+    def setUp(self):
+        require_parser(self)
+
+    gate_errors = VerdictSectionTokenTests.gate_errors
+    OPENING = VerdictSectionTokenTests.OPENING
+    link_errors = BatchVFourthRoundTests.link_errors
+
+    def table_rule_line(self, text: str):
+        return self.mod.table_pipe_tag_line(self.mod.markdown_tokens(text), self.mod.markdown_lines(text))
+
+    # SEC-T900-02
+    def test_sec_t900_02_what_the_text_cut_hides_and_the_parser_reads_is_refused(self):
+        for table in ('| [x](y "\\`|<b>\\`") |\n|---|', '| a | [x](y "\\`") | [z](w "|<b>\\`") |\n|---|---|---|',
+                      '| a | [x](y "<!--") [z](w "<b> -->") |\n|---|---|', '> | a | [x](y "<!--") [z](w "<b> -->") |\n> |---|---|',
+                      '| ![`c`](y "\\`|<b>\\`") |\n|---|'):
+            with self.subTest(table):
+                self.assertFalse(self.mod.pipe_and_tag_outside_code(table.split("\n")[0]), "the text cut alone hides it")
+                self.assertEqual(self.table_rule_line(table), 1)
+                found = self.gate_errors(f"{table}\n\n{self.FILLED}")
+                self.assertEqual(len(found), 1, found)
+                self.assertIn(self.TABLE_RULE, found[0])
+                self.assertIn("SEC-T900-02", found[0])
+        # T900's own comment shape: since SEC-T955-01 the text cut no longer cuts its '<!--' ... '-->' (it holds a '|'), so
+        # both cuts refuse it; the shapes above, whose false comment holds no '|', keep the parsed cut's own test.
+        for table in ('| [x](y "<!--") | [z](w "|<b> -->") |\n|---|---|', '> | [x](y "<!--") | [z](w "|<b> -->") |\n> |---|---|'):
+            with self.subTest(table):
+                found = self.gate_errors(f"{table}\n\n{self.FILLED}")
+                self.assertEqual(len(found), 1, found)
+                self.assertIn(self.TABLE_RULE, found[0])
+
+    def test_sec_t900_02_code_spans_and_comments_the_parser_finds_are_still_cut(self):
+        for allowed in ("| a | `<dir>` |\n|---|---|", "| a | ``x`<b>`` |\n|---|---|", "| a | ` <b> ` |\n|---|---|",
+                        "| a | `<b>\nc` |\n|---|---|", "| a | <!-- <b> --> |\n|---|---|",
+                        "| a | `x` <!-- <b> --> `<y>` |\n|---|---|", "| ![`<b>`](a.png) | `<c>` |\n|---|---|",
+                        "| a | \\\\`<b>` |\n|---|---|"):
+            with self.subTest(allowed):
+                token = next(t for t in self.mod.markdown_tokens(allowed) if t.type == "inline")
+                self.assertFalse(self.mod.pipe_and_tag_outside_parsed_code(token), self.mod.without_parsed_code(token))
+                self.assertEqual(self.gate_errors(f"{allowed}\n\n{self.FILLED}"), [])
+        # An escaped backtick before a span: the parser's cut places the span, the text cut does not and still refuses,
+        # so the union refuses it as before (the union never refuses less).
+        for text in ("| a | \\``<b>` |", "| a | \\`x `<b>` |"):
+            with self.subTest(text):
+                token = next(t for t in self.mod.markdown_tokens(text) if t.type == "inline")
+                self.assertFalse(self.mod.pipe_and_tag_outside_parsed_code(token))
+                self.assertTrue(self.mod.pipe_and_tag_outside_code(token.content))
+
+    def test_sec_t900_02_a_span_the_cut_cannot_place_keeps_the_rest(self):
+        # The tokens are lru_cached and shared, so each is copied before it is changed.
+        token = copy.deepcopy(next(t for t in self.mod.markdown_tokens("| a | `x` |<b") if t.type == "inline"))
+        token.children[1].content = "not in the source"
+        self.assertTrue(self.mod.without_parsed_code(token).endswith("`x` |<b"))
+        for text in ("| a | `x` `|<b>` |", "| a | `x` <!-- |<b> --> |"):
+            with self.subTest(text):
+                token = copy.deepcopy(next(t for t in self.mod.markdown_tokens(text) if t.type == "inline"))
+                token.children[1].content = "not in the source"
+                self.assertEqual(self.mod.without_parsed_code(token), text, "nothing later is cut either")
+                self.assertTrue(self.mod.pipe_and_tag_outside_parsed_code(token))
+
+    def test_sec_t900_02_the_parsed_cut_stays_linear(self):
+        cap = self.mod.MAX_DOCUMENT_CHARS
+        for shape in ("`a` ", "\\``a` ", "`` `a` ", "<!-- a --> ", "`a` <!-- --> ", "``a`` `b` ", "`" * 7 + "x ",
+                      "![`a`](b) ", "\\" * 9 + "``a` "):
+            text = "| h |\n|---|\n" + ("| " + shape * (900 // len(shape)) + "|\n") * (cap // 1000)
+            tokens = self.mod.markdown_tokens(text)
+            with self.subTest(shape):
+                start = time.monotonic()
+                self.mod.table_pipe_tag_line(tokens, self.mod.markdown_lines(text))
+                self.assertLess(time.monotonic() - start, 2.0)
+
+    # SEC-T900-04
+    def test_sec_t900_04_a_plain_less_than_sign_in_a_table_is_allowed(self):
+        for allowed in ("| p95 | < 100 ms |\n|---|---|", "| a | <= b |\n|---|---|", "| a | b<1 |\n|---|---|",
+                        "| a | b <\n|---|", "| a | <- b |\n|---|---|", "| a | << b |\n|---|---|"):
+            with self.subTest(allowed):
+                self.assertEqual(self.gate_errors(f"{allowed}\n\n{self.FILLED}"), [])
+        cut = self.mod.pipe_and_tag_outside_code
+        for text in ("``a` |<", "a | < 100", "a | <=", "a|<1", "a | <_x", "a | < b>"):
+            with self.subTest(text):
+                self.assertFalse(cut(text))
+
+    def test_sec_t900_04_a_tag_shaped_less_than_sign_is_still_refused(self):
+        cut = self.mod.pipe_and_tag_outside_code
+        for text in ("a | <b>", "a | </b>", "a | <!--", "a | <?x", "a | <!X", "a | <https://x.test>", "a | <Z", "a|</"):
+            with self.subTest(text):
+                self.assertTrue(cut(text))
+        for table in ('| [x](y "|<!X") |\n|---|', '| [x](y "|<?x") |\n|---|', '| [x](y "|</b>") |\n|---|',
+                      "| a | <https://x.test> |\n|---|---|"):
+            with self.subTest(table):
+                found = self.gate_errors(f"{table}\n\n{self.FILLED}")
+                self.assertEqual(len(found), 1, found)
+                self.assertIn(self.TABLE_RULE, found[0])
+
+    def test_sec_t900_04_the_help_says_which_less_than_sign_counts(self):
+        text = " ".join(self.mod.MIGRATION_POINTER_HELP.split())
+        for phrase in ("A '<' counts only when an ASCII letter, '/', '!' or '?' follows it", "a URI autolink, which therefore "
+                       "still counts", "an email autolink that starts with a digit or a symbol, as in <1@example.com>, does "
+                       "not count, since it makes only a mailto link (SEC-T955-02)", "The target of a link whose text is only "
+                       "a code span, and of a link written in HTML, is not checked (SEC-T955-04)",
+                       "it only needs to be shorter or to nest less (SEC-T900-06, SEC-T955-03)", "'< 100 ms' or '<=' does not count", "'&lt;' writes a tag-shaped one",
+                       "(SEC-T900-04)", "(SEC-T900-02)", "(SEC-T900-06)", "'<missing.md>' is text, not a link",
+                       "The link check parses every Markdown file it checks, each required .md file included (SEC-T900-06)"):
+            with self.subTest(phrase):
+                self.assertIn(phrase, text)
+
+    # SEC-T900-06
+    def test_sec_t900_06_links_the_patterns_miss_are_checked(self):
+        for text, target in (("\\` [a](missing.md) \\`", "missing.md"), ("``a```b`` [x](missing_(c).md) ```", "missing_(c).md"),
+                             ("[a][r]\n\n[r]: missing.md", "missing.md"), ("[a]\n\n[a]: <no file.md>", "no%20file.md"),
+                             ("![i][r]\n\n[r]: missing.png", "missing.png"), ("![[a][r]][s]\n\n[r]: missing.md\n[s]: a.md", "missing.md")):
+            with self.subTest(text):
+                self.assertEqual(self.link_errors(f"# d\n\n{text}\n"), [f"broken link in doc.md: {target}"])
+
+    def test_sec_t900_06_real_targets_and_other_shapes_pass(self):
+        for text in ("\\` [a](a.md) \\`", "[a][r]\n\n[r]: a.md", "[a][r]\n\n[r]: ./a.md#s", "<https://x.test/m.md>",
+                     "<ssh://host/x>", "<mailto:x@example.com>", "[a][r]\n\n[r]: https://x.test/", "[a][r]\n\n[r]: %61.md",
+                     "```\n[a][r]\n\n[r]: missing.md\n```", "    [r]: missing.md\n    [a][r]", "`[a][r]`\n\n`[r]: m.md`"):
+            with self.subTest(text):
+                self.assertEqual(self.link_errors(f"# d\n\n{text}\n"), [])
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "a b.md").write_text("# a\n", encoding="utf-8")
+            (root / "\u00fc.md").write_text("# u\n", encoding="utf-8")
+            (root / "doc.md").write_text("[u](\u00fc.md) [r] [s]\n\n[r]: <a b.md>\n[s]: \u00fc.md\n", encoding="utf-8")
+            errors: list[str] = []
+            with mock.patch.object(self.mod, "ROOT", root):
+                self.mod.check_links(root / "doc.md", errors)
+            self.assertEqual(errors, [], "the parser's percent-encoding is decoded before the lookup")
+
+    def test_sec_t900_06_a_link_whose_text_is_only_code_stays_unchecked_as_before(self):
+        # v3.0.0.md and v3.0.1.md, published, hold '[`v3/implementation/README.md`](../../v3/implementation/README.md)'.
+        for text in ("[`a`](missing.md)", "![`a`](missing.png)", "[`a`]\n\n[`a`]: missing.md",
+                     "[`a`][r]\n\n[r]: missing.md"):
+            with self.subTest(text):
+                self.assertEqual(self.link_errors(f"# d\n\n{text}\n"), [])
+        for text in ("[see `a`][r]\n\n[r]: missing.md", "[`a`][r] [b][r]\n\n[r]: missing.md"):
+            with self.subTest(text):
+                self.assertEqual(self.link_errors(f"# d\n\n{text}\n"), ["broken link in doc.md: missing.md"])
+
+    def test_sec_t900_06_a_relative_autolink_does_not_exist_in_commonmark(self):
+        for text in ("<missing.md>", "<./missing.md>", "<missing.md#s>"):
+            with self.subTest(text):
+                tokens = self.mod.markdown_tokens(text)
+                self.assertEqual(self.mod.parsed_link_targets(tokens), [], "no link token, so nothing to check")
+                self.assertEqual(self.link_errors(f"# d\n\n{text}\n"), [])
+
+    def test_sec_t900_06_a_text_the_parser_cannot_read_in_full_is_not_passed(self):
+        cap, deep = self.mod.MAX_DOCUMENT_CHARS, "".join(">" * 25 + " x\n")
+        for text in ("[a][r]\n\n[r]: missing.md\n" + "x" * cap, "a\n" + "x" * (self.mod.MAX_LINE_CHARS + 1) + "\n", deep):
+            with self.subTest(text[:12]):
+                errors = self.link_errors(text)
+                self.assertEqual(len(errors), 1, errors)
+                self.assertTrue(errors[0].startswith("cannot check a link in doc.md: the parser cannot read"), errors)
+                self.assertIn("SEC-T900-06", errors[0])
+        with mock.patch.object(self.mod, "MarkdownIt", None):
+            self.assertIn("SEC-T900-06", " ".join(self.link_errors("[a][r]\n\n[r]: missing.md\n")))
+
+
+class T955FollowUpTests(unittest.TestCase):
+    """T954 follow-up to the T955 review: SEC-T955-01, SEC-T955-03."""
+
+    FILLED = BatchVFourthRoundTests.FILLED
+    TABLE_RULE = BatchVFifthRoundTests.TABLE_RULE
+
+    @classmethod
+    def setUpClass(cls):
+        cls.mod = _load()
+
+    def setUp(self):
+        require_parser(self)
+
+    gate_errors = VerdictSectionTokenTests.gate_errors
+    OPENING = VerdictSectionTokenTests.OPENING
+    link_errors = BatchVFourthRoundTests.link_errors
+
+    # SEC-T955-01
+    def test_sec_t955_01_a_comment_holding_a_pipe_is_not_cut(self):
+        for text in ("| a | <!-- x | <b> --> |", "| a | <!--|<b>--> |", "> | a | <!-- x | <b> --> |"):
+            with self.subTest(text):
+                self.assertNotIn("table_open", [t.type for t in self.mod.markdown_tokens(text, True)], "no table parse")
+                self.assertTrue(self.mod.pipe_and_tag_outside_code(text.lstrip("> ")))
+                token = next(t for t in self.mod.markdown_tokens(text) if t.type == "inline")
+                self.assertTrue(self.mod.pipe_and_tag_outside_parsed_code(token))
+                found = self.gate_errors(f"{text}\n\n{self.FILLED}")
+                self.assertEqual(len(found), 1, found)
+                self.assertIn(self.TABLE_RULE, found[0])
+
+    def test_sec_t955_01_a_comment_without_a_pipe_is_still_cut(self):
+        for text in ("| a | <!-- <b> --> |", "| a | b <!-- x <b> --> | c |"):
+            with self.subTest(text):
+                self.assertFalse(self.mod.pipe_and_tag_outside_code(text))
+                self.assertEqual(self.gate_errors(f"{text}\n\n{self.FILLED}"), [])
+
+    # SEC-T955-03
+    def test_sec_t955_03_a_file_that_is_not_markdown_is_not_parsed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "install.sh").write_text("echo '[a][r]'\n\n[r]: missing.md\n" + "x" * 70000 + "\n", encoding="utf-8")
+            errors: list[str] = []
+            with mock.patch.object(self.mod, "ROOT", root):
+                self.mod.check_links(root / "install.sh", errors)
+            self.assertEqual(errors, [])
+        self.assertEqual(self.link_errors("[a][r]\n\n[r]: missing.md\n"), ["broken link in doc.md: missing.md"])
+
+    def test_sec_t955_03_each_required_markdown_file_stays_well_inside_the_limits(self):
+        for relative in [path for path in self.mod.REQUIRED_FILES if path.suffix == ".md"]:
+            with self.subTest(str(relative)):
+                text = self.mod.read_strict(self.mod.ROOT / relative)
+                self.assertLess(len(text), self.mod.MAX_DOCUMENT_CHARS * 0.8, "shorten it before the gate refuses it")
+                tokens = self.mod.markdown_tokens(text)
+                self.assertIsNotNone(tokens)
+                self.assertIsNone(self.mod.nesting_limit_line(tokens))
+
+    def test_sec_t955_03_the_cannot_check_message_says_what_to_do(self):
+        errors = self.link_errors("a\n" + "x" * (self.mod.MAX_LINE_CHARS + 1) + "\n")
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("nothing in it is wrong, it only needs to be shorter or to nest less (SEC-T900-06, SEC-T955-03)",
+                      errors[0])
+

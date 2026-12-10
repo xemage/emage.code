@@ -56,13 +56,19 @@ from v1-era documentation).
 from __future__ import annotations
 
 import argparse
+import sys
 from pathlib import Path
 
 from mcp.server.mcpserver import MCPServer
 
-from implementation.runtime.memory.context_retriever import ContextRetriever, default_index_dir
+from implementation.runtime.memory.context_retriever import (
+    ContextRetriever,
+    RemoteResolutionError,
+    default_index_dir,
+)
 
 SERVER_NAME = "context-retriever"
+_PROG = "context-retriever-mcp-server"
 
 
 def build_server(index_dir: Path, workspace_root: Path, platform_root: Path,
@@ -104,7 +110,7 @@ def build_server(index_dir: Path, workspace_root: Path, platform_root: Path,
 
 def _build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="context-retriever-mcp-server",
+        prog=_PROG,
         description="stdio-transport MCP server exposing exactly one tool, "
                      "retrieve(query, top_k), wrapping ContextRetriever.query(). "
                      "No flag on this parser configures a write/mutate capability.",
@@ -130,7 +136,13 @@ def main(argv: list[str] | None = None) -> int:
     start this server; neither accepts a write/mutate operation of any kind.
     """
     args = _build_arg_parser().parse_args(argv)
-    index_dir = args.index_dir if args.index_dir is not None else default_index_dir(args.workspace_root)
+    try:
+        index_dir = args.index_dir if args.index_dir is not None else default_index_dir(args.workspace_root)
+    except RemoteResolutionError as exc:
+        # T937 (SEC-T722-04): one line, no traceback, at startup. The message is already redacted
+        # (`context_retriever._redacted`: no userinfo, query string or fragment of the remote).
+        print(f"{_PROG}: {exc}", file=sys.stderr)
+        return 2
     server = build_server(index_dir, args.workspace_root, args.platform_root)
     server.run("stdio")
     return 0

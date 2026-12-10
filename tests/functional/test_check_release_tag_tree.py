@@ -420,10 +420,11 @@ class TestCiWiring(unittest.TestCase):
 
     def test_the_blocking_tag_gate_runs_the_tree_check_after_fetching_main_and_the_tags(self):
         body = self.job("main-develop-drift-gate")
-        fetch_main = body.index("git fetch origin main develop --depth=1")
-        fetch_tags = body.index("git fetch --force origin 'refs/tags/*:refs/tags/*'")
+        # T919: each fetch carries the pinned CA options between `git` and `fetch` (exact lines: test_ci_hash_pins)
+        fetch_main = body.index(" fetch origin main develop --depth=1")
+        fetch_tags = body.index(" fetch --force origin 'refs/tags/*:refs/tags/*'")
         drift = body.index("scripts/check-main-develop-drift.py")
-        tree = body.index('python3 scripts/check-release-tag-tree.py --tag "${CI_COMMIT_TAG}" --main-ref origin/main')
+        tree = body.index('python3 -I scripts/check-release-tag-tree.py --tag "${CI_COMMIT_TAG}" --main-ref origin/main')
         self.assertLess(fetch_main, tree)
         self.assertLess(fetch_tags, tree)
         self.assertLess(drift, tree)

@@ -440,6 +440,59 @@ class ManifestsAreValidatedBeforeTheFirstWriteTests(unittest.TestCase):
             self._assert_refused({"aaa": lambda m: None, "zzz": lambda m: m["mcp"].update(outputFile="../.vscode/mcp.json")},
                                  "overlaps the generator input", prepare=prepare_mcp)
 
+    # -- T937 SEC-T722-01 ----------------------------------------------------------------------------
+    def test_a_dangling_link_whose_text_climbs_out_of_a_symlink_resolves_as_the_kernel_does(self):
+        """`dang` -> `sym/../not-yet` (dangling), `sym` -> `knowledge/mcp`. The kernel takes `..` from the
+        physical `knowledge/mcp`, so `dang` is `knowledge/not-yet`; the lexical form was `<root>/not-yet`."""
+        def prepare(tmp):
+            os.symlink(tmp / "knowledge" / "mcp", tmp / "sym", target_is_directory=True)
+            os.symlink("sym/../not-yet", tmp / "dang")
+        for output_dir in ("dang", "dang/deeper"):
+            with self.subTest(outputDir=output_dir):
+                tmp = self._assert_refused({"aaa": lambda m: None, "zzz": lambda m, d=output_dir: m.update(outputDir=d)},
+                                           "overlaps the generator input", prepare=prepare)
+                self.assertFalse((tmp / "knowledge" / "not-yet").exists(), "the output tree was written into knowledge")
+
+    def test_a_dangling_link_whose_text_climbs_out_of_a_real_directory_is_still_accepted(self):
+        """No false positive: `dang` -> `sub/../out` with a real `sub` is `<root>/out`, outside every input."""
+        def prepare(tmp):
+            (tmp / "sub").mkdir()
+            os.symlink("sub/../out", tmp / "dang")
+        proc, tmp = _run_sync_with_manifests({"aaa": lambda m: None, "zzz": lambda m: m.update(outputDir="dang")},
+                                             prepare=prepare)
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+
+    # -- T937 SEC-T722-05 ----------------------------------------------------------------------------
+    def test_an_mcp_file_that_lies_physically_outside_the_root_or_its_outputdir_is_refused(self):
+        """The allowlist is lexical; the physical form of each mcp file must stay under ROOT (both root files)
+        and under its own outputDir (any other file)."""
+        outside = Path(tempfile.mkdtemp(prefix="t937-outside-"))
+        self.addCleanup(shutil.rmtree, outside, ignore_errors=True)
+        def vscode_outside(tmp):
+            os.symlink(outside, tmp / ".vscode", target_is_directory=True)
+        def mcp_json_outside(tmp):
+            os.symlink(outside / "mcp.json", tmp / ".mcp.json")
+        def sub_outside(tmp):
+            (tmp / ".zzz").mkdir()
+            os.symlink(outside, tmp / ".zzz" / "sub", target_is_directory=True)
+        def sub_elsewhere_in_root(tmp):
+            (tmp / ".zzz").mkdir()
+            (tmp / "elsewhere").mkdir()
+            os.symlink(tmp / "elsewhere", tmp / ".zzz" / "sub", target_is_directory=True)
+        cases = {
+            "the .vscode directory is a symlink out of the root": ("../.vscode/mcp.json", vscode_outside, "the root"),
+            "the .mcp.json file is a symlink out of the root": ("../.mcp.json", mcp_json_outside, "the root"),
+            "a directory under the outputDir leads out of the root": ("sub/x.json", sub_outside, "the root"),
+            "a directory under the outputDir leads elsewhere in the root": ("sub/x.json", sub_elsewhere_in_root,
+                                                                            "its outputDir"),
+        }
+        for label, (output_file, prepare, where) in cases.items():
+            with self.subTest(label):
+                self._assert_refused({"aaa": lambda m: None, "zzz": lambda m, o=output_file: m["mcp"].update(outputFile=o)},
+                                     f"lies physically outside {where}", prepare=prepare)
+                self.assertEqual(os.listdir(outside), [])
+
     def test_an_output_tree_reached_through_a_symlink_to_another_output_tree_is_refused(self):
         def prepare(tmp):
             os.symlink(tmp / ".aaa", tmp / "alias", target_is_directory=True)    # dangling until .aaa exists

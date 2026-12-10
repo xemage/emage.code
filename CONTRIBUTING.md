@@ -226,8 +226,9 @@ The project uses **Semantic Versioning** (`vMAJOR.MINOR.PATCH`) and
    unfilled placeholder in one passes this rule. Since T686 the `release` job authenticates with the GitLab job token: it reads
    `CI_JOB_TOKEN` through `--token-env CI_JOB_TOKEN --token-header JOB-TOKEN`, so the value is never
    in argv, is sent only in the `JOB-TOKEN` header (the script accepts only `PRIVATE-TOKEN` and
-   `JOB-TOKEN` as header names, and never follows a redirect), and the API host is pinned to
-   `CI_SERVER_HOST`. The `git` and `apk` child processes get an allowlisted environment, and no
+   `JOB-TOKEN` as header names, and never follows a redirect), and the API host is pinned to the
+   literal `gitlab.com` (`--expected-host gitlab.com`, SEC-T928-05; moving the project to another
+   GitLab host needs that job line changed). The `git` and `apk` child processes get an allowlisted environment, and no
    variable whose value contains the job token is passed to either of them, whatever the variable is
    called (the same token also appears as `CI_REGISTRY_PASSWORD` and inside `CI_REPOSITORY_URL`). The job no longer uses
    `WIKI_TOKEN`; see "Release token and permissions" below.
@@ -257,8 +258,9 @@ A job token acts with the permissions of that user, so:
   job holds one. The real controls are the protected `v*` tags (Maintainers) and GitLab's job token
   permission and allowlist settings (on newer GitLab versions, fine-grained job token permissions).
 - `WIKI_TOKEN` is used **only by the `wiki-sync` job** (the Wiki API does not accept job tokens). It
-  must be a **protected and masked** CI/CD variable holding a token with the minimum role that can
-  edit the wiki (typically Developer) and the `api` scope that wiki pages need. The release job does
+  must be a **protected and masked** CI/CD variable holding a project access token with role
+  **Planner**, the least role that can edit the wiki (Guest and Reporter cannot; TD-T929-01, see
+  `docs/wiki/README.md`), and the `api` scope that wiki pages need, renewed before it expires. The release job does
   not use it; its `git` and `apk` child processes also never see it.
 - What the child-process filter does, exactly: `git` and `apk` get only allowlisted variable names
   (`PATH`, `HOME`, locale, temp directory, proxy and CA-bundle variables, and the few `GIT_*` names
@@ -277,6 +279,93 @@ A job token acts with the permissions of that user, so:
   does, read 2026-10-22), whether protected tags also restrict release create, update and delete,
   and whether `CI_JOB_TOKEN` is masked in job logs.
 
+Two rules for the tag itself (TL-T761-12, TL-T819-03):
+
+- **Do not move `main` between the tag and the end of `main-develop-drift-gate`.** That job's last
+  line (`scripts/check-release-tag-tree.py`) compares the tag's tree with `origin/main`, so a merge
+  into `main` in that window fails it. `develop` may move: the drift check beside it compares only
+  the `README.md` markers.
+- **The three tag jobs (`release-docs-gate`, `main-develop-drift-gate`, `release`) run only on the
+  runner that carries the tag `release-gate`**, the dedicated project runner. That runner's
+  `config.toml` lists the one image it allows (`allowed_images`), and the digest of
+  `python:3.12-alpine` in `.gitlab-ci.yml` must equal that entry. If a release changes the digest,
+  the user changes `allowed_images` to the new digest first; otherwise the three jobs fail closed
+  and nothing is published. The step, and when a new digest needs it, are in
+  `docs/wiki/mcp-pin-bump-checklist.md` § 3 ("Release-gate runner at every bump of the tag jobs'
+  image"); do not repeat it here, and an agent does not change the runner.
+
+**Runner prerequisite: the CA pin (T919, SEC-T756-02).** The tag jobs' own `git fetch` calls, and the
+`release` job's Releases API calls (T921, SEC-T920-01), send the job token over TLS, so they trust only the CA file the release-gate runner provides as
+`CI_SERVER_TLS_CA_FILE`. With `tls-ca-file` set in that runner's `[[runners]]` section of `config.toml`,
+that file is the user's pin. Without it, the runner still provides a file, holding the chain of its own
+connection to GitLab (`docs/artifacts/ca-check-t765-v1.md`; runner source read at v19.5.2, unverified at
+19.5.3), and the pin then rests on the runner's own trust store. `main-develop-drift-gate` checks that variable before its fetches and
+passes it to each as `http.sslCAInfo`, with `http.sslCAPath` set to an empty directory the job creates
+(libcurl in the image is built with `/etc/ssl/certs` as its default CA path and would otherwise load the
+image's whole store beside the file); `release` passes it to `scripts/publish-release.py` as
+`--git-ca-file`, which refuses an empty value or anything but a regular, non-empty file before any git
+or API call. Despite its name the argument pins both: the script builds its Releases API opener from that
+file alone (an `ssl.SSLContext` that loads no default store and ignores `SSL_CERT_FILE`/`SSL_CERT_DIR`,
+with hostname checking, `CERT_REQUIRED` and `VERIFY_X509_PARTIAL_CHAIN`, because the runner's file ends in
+a cross-signed root; redirects stay refused) before its first git call. It also refuses `OPENSSL_CONF`
+and `OPENSSL_CONF_INCLUDE` when either is set (even empty), naming the variable and never its value: an
+OpenSSL configuration could set a verify store beside the file (T927, SEC-T922-01). **A tag pipeline on a runner that provides no CA file fails closed**: the drift gate stops at its
+guard and `release` at the argument check, and nothing is published. The guard proves that the file
+exists, not that `tls-ca-file` is set, so the user's check that `tls-ca-file` is set in the runner's
+`config.toml` stays required. The fix is on the runner (set
+`tls-ca-file`, `gitlab-runner verify`, restart), not in the pipeline: do not drop the guard, and do not
+widen `scripts/run-allowlisted.py`'s allowlist to pass `GIT_SSL_*` or `CI_SERVER_TLS_CA_FILE` through.
+No CI/CD variable named `CI_SERVER_TLS_CA_FILE` may exist at project, group or instance level: it would
+replace the runner's file, and no test reads those settings.
+
+**The other fetches and the runner's clone (T931, plan-212).** `unit-tests` and `main-develop-drift-check`
+fetch the same way (SEC-T756-02): `mkdir /tmp/ca-path-empty`, then `sh scripts/check-git-ca-pin.sh`, then
+`git -c http.sslCAInfo="${CI_SERVER_TLS_CA_FILE:?}" -c http.sslCAPath=/tmp/ca-path-empty fetch …`; the drift
+gate runs the same check before its fetches. The check fails the job closed when the CA file is unset, empty
+or not a regular, non-empty file, and when a URL-specific `http.<url>.sslCAInfo` or `sslCAPath` in any git
+configuration would outrank the `-c` keys or holds another value (SEC-T920-04; it is given
+`"${CI_PROJECT_URL}.git"`, never the clone URL, and prints no path, key or value). It also fails closed when
+any of `GIT_SSL_CAINFO`, `GIT_SSL_CAPATH`, `GIT_SSL_NO_VERIFY`, `GIT_SSL_CERT`, `GIT_SSL_KEY` or
+`GIT_SSL_CERT_PASSWORD_PROTECTED` is set, even empty (git reads them after its configuration), and when an
+`http.sslVerify` or `http.<url>.sslVerify` in any scope is not `true` (T933, SEC-T932-01). `scripts/publish-release.py`
+makes the same URL-specific and `sslVerify` checks in Python before its fetches (T933, SEC-T920-04); it already
+withholds `GIT_SSL_*` from git. Whether the `dind` runner
+of `unit-tests` provides `CI_SERVER_TLS_CA_FILE` is proven only by its pipeline; if it does not, the job
+fails and the fix is on that runner, not a fallback to the image's store. The runner's own clone, which
+pins `http.<host>.sslCAInfo` to the same file itself, gets an empty `http.sslCAPath` from the `default:`
+`hooks: pre_get_sources_script` (SEC-T920-03), so libcurl does not add its compiled-in CA directory; no
+job may set its own `hooks` or `inherit`. `tests/functional/test_ci_hash_pins.py` pins these lines, the
+exact `python:3.12-alpine` digest (SEC-T918-03; also for a registry-prefixed form, T933), every network git line of the
+branch jobs (the listed network subcommands of `NETWORK_GIT_SUBCOMMANDS`, T933), and the sha256 of every `*.py` or `*.sh` file the pinned jobs call, in any directory, and
+of `tests/fixtures/ca-chains/SHA256SUMS` (SEC-T918-01, -02): a change to one of those files fails that
+test until its hash is updated there, and that update is reviewed by the Security Engineer.
+
+**`wiki-sync` trusts the same kind of file (T927, TD-T923-02).** The `wiki-sync` job sends `WIKI_TOKEN`
+in `PRIVATE-TOKEN`, so it runs `python3 -I scripts/sync-wiki.py --ca-file "${CI_SERVER_TLS_CA_FILE}" --expected-host gitlab.com`.
+The script makes the same checks as `publish-release.py` (a regular, non-empty file given by an absolute
+path; `OPENSSL_CONF` and `OPENSSL_CONF_INCLUDE` refused; `CI_API_V4_URL` and `CI_PROJECT_ID` checked by
+`validate_api_target`, with the host pinned, SEC-T928-01) before its first API call, and
+builds its opener from that file alone, with redirects and plain `http://` refused; without the option it reads `CI_SERVER_TLS_CA_FILE` itself.
+The host pin is the literal `gitlab.com` in both token jobs, `wiki-sync` and `release` (SEC-T928-05, the user's
+choice of 2026-12-06), so no CI/CD variable chooses the host that receives a token; moving the project to another
+GitLab host needs those two job lines and their pins in `tests/functional/test_ci_hash_pins.py` changed. Without
+`--expected-host` the scripts still fall back to `CI_SERVER_HOST` (and refuse to run in CI with neither), for a
+manual run.
+The code is duplicated, not shared, because `publish-release.py` runs under `python3 -I` and imports
+nothing from `scripts/`; `tests/functional/test_sync_wiki_ca.py` keeps the two equivalent. `wiki-sync`
+has no `tags:`, so it runs on the `docker` runner, not on the release-gate runner, and whether that
+runner provides `CI_SERVER_TLS_CA_FILE` is not proven by a test. A missing file fails the job visibly
+and, since TD-T929-01 (b) (the job has no `allow_failure`), turns the `develop` push pipeline red; it never
+falls back to the image's store. The fix is then on that runner, by the user, not in the pipeline. Any
+other failed sync (a page answered HTTP 401 or 403, or a GitLab wiki outage) turns that pipeline red too;
+merge request pipelines do not run the job. An unset `WIKI_TOKEN` is still a skip that exits 0.
+
+- [ ] Runtime proof (T927, the first `wiki-sync` run on `develop` after the merge): the job passed and
+      the log shows the pages `[updated]` or `[created]`. That proves that the `docker` runner provides a CA
+      file that verifies the GitLab host. If it failed with `ERROR: invalid --ca-file` or
+      `--ca-file or CI_SERVER_TLS_CA_FILE is required`, that runner provides no file: report it to the
+      user (a runner change is theirs), and do not edit the job to fall back to the image's store.
+
 First-tag rehearsal checklist (the user runs it on the first real tag pipeline):
 
 - [ ] The `release` job succeeded, or failed with a status code you wrote down (then use the fallback).
@@ -286,11 +375,36 @@ First-tag rehearsal checklist (the user runs it on the first real tag pipeline):
 - [ ] `git fetch` in the `release` job worked with the allowlisted environment (the runner's clone
       credential is reached through `.git/config`); if it did not, report the log line, do not widen the
       allowlist to the job token.
+      Note (TL-T761-11): on a runner with `FF_GIT_URLS_WITHOUT_TOKENS` on, this fetch has no credential,
+      because the runner's helper reads `CI_JOB_TOKEN` and `release` withholds it. It works while the project
+      is public and fails closed if it is not. The rule above is right: do not widen the allowlist; report
+      the flag and re-open A-21 (`docs/wiki/mcp-pin-bump-checklist.md` § 3).
 - [ ] `release-docs-gate` ran `rm -rf .git "${CI_PROJECT_DIR}.tmp"`, pip and the gate through
       `scripts/run-allowlisted.py`, and the runner's later stages survived the removal.
 - [ ] `main-develop-drift-gate` ran `apk`, both fetches and both scripts through
       `scripts/run-allowlisted.py`, and the fetches worked with `--keep CI_JOB_TOKEN`. If a fetch failed,
       report the log line.
+- [ ] T884 (SEC-T768-04): `main-develop-drift-gate` ran the CA-chain check before its fetches, and each
+      store run ended in `RESULT: PASS` (four runs, as in `ca-chain-check-python`); `--ca-release` passed in all
+      three tag jobs.
+- [ ] T884 (SEC-T751-01): `main-develop-drift-gate` ran `rm -rf "${CI_PROJECT_DIR}.tmp"` after the second
+      fetch, and both scripts after it passed (local git needs nothing in that directory).
+- [ ] T919 (SEC-T756-02): `main-develop-drift-gate` passed its CA guard (`test -f ... || { ...; exit 1; }`)
+      and `mkdir /tmp/ca-path-empty`, and both fetches, which carry `-c http.sslCAInfo=... -c
+      http.sslCAPath=/tmp/ca-path-empty`, worked; the `release` job's fetch and its Releases API calls (T921) worked with `--git-ca-file`.
+      This is the runtime proof that the runner's CA file alone verifies the GitLab host; it does not
+      show that the file came from `tls-ca-file` (without it the runner provides the chain of its own
+      connection). If the guard or the argument check failed, the runner provided no CA file: fix the
+      runner, report it, and do not edit the pipeline. Write down that `tls-ca-file` is set in the
+      release-gate runner's `config.toml` (user check, not proven by the guard) and that no CI/CD variable
+      named `CI_SERVER_TLS_CA_FILE` exists at project, group or instance level.
+- [ ] T884 (SEC-T751-07): pip and the three gate scripts ran as `python3 -I`, and the version check
+      inside `scripts/verify-release-docs.py` reported no import error.
+- [ ] SEC-T751-05: the job log of `release-docs-gate` shows the clone in `CI_PROJECT_DIR` as GitLab sets
+      it (the checkout lines of the log name that path, and `GIT_STRATEGY` is
+      `clone`). No CI/CD variable named `GIT_STRATEGY` or `CI_PROJECT_DIR` may exist at project, group or
+      instance level: such a variable outranks the job's own `variables`, and no test reads those settings.
+      Check the three settings pages and write down that none holds either name.
 
 ### Drift detection
 

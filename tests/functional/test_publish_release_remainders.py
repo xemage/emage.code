@@ -29,7 +29,9 @@ import urllib.request
 from pathlib import Path
 from unittest import mock
 
+from tests._helpers.loopback import bypass_proxies_for_loopback
 from tests._helpers.repo import repo_root
+from tests.functional.test_publish_release import pinned_opener, synthetic_ca_file
 
 SCRIPT = repo_root() / "scripts" / "publish-release.py"
 
@@ -97,6 +99,10 @@ class _Handler(http.server.BaseHTTPRequestHandler):
 class TestEveryRedirectStatusIsRefused(unittest.TestCase):
     CODES = (301, 302, 303, 307, 308)
 
+    def setUp(self):
+        pinned_opener(self, PR)  # T921: main() installs this opener; the module default refuses every call
+        bypass_proxies_for_loopback(self)  # SEC-T922-02: the 127.0.0.1 servers never go through a proxy
+
     def serve(self, handler):
         server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
         threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -131,6 +137,7 @@ class TestEveryRedirectStatusIsRefused(unittest.TestCase):
         mutant = mutated("        return None  # the caller then sees the 3xx as an HTTPError",
                          "        return super().redirect_request(req, fp, code, msg, headers, newurl)")
         target, _origin, url = self.pair(307)
+        mutant.OPENER = mutant.build_api_opener(synthetic_ca_file(self))  # as main() does (T921)
         mutant.gitlab_request("GET", url + "/x", mutant.ApiCredential("tok-fake"))
         self.assertEqual(target.seen, ["tok-fake"])  # the mutant leaks the token to the redirect target
 

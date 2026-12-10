@@ -16,9 +16,19 @@ fixed allowlist (``TOKEN_HEADERS``: ``PRIVATE-TOKEN``, the default, and
 ``JOB-TOKEN``). ``--token`` is still accepted but deprecated: it prints a warning
 (never the value) because argv is world-readable on a runner.
 The API target is parsed, not prefix-matched (``validate_api_target``), the
-host can be pinned (``--expected-host``, default ``CI_SERVER_HOST``), and the
+host can be pinned (``--expected-host``, default ``CI_SERVER_HOST``; the CI job
+passes the literal ``gitlab.com``, SEC-T928-05), and the
 HTTP opener refuses every redirect, so the token header is never re-sent to a
 second location (T675).
+Every git call that reaches the network trusts only ``--git-ca-file`` (CI: the
+runner's CA file, ``CI_SERVER_TLS_CA_FILE``), and an empty CA directory in
+place of libcurl's compiled-in one; without a valid file nothing is fetched (T919).
+The GitLab API calls trust that same file and nothing else (T921, SEC-T920-01):
+despite its name, ``--git-ca-file`` pins git AND the API. ``main()`` validates it
+once, builds the API opener from it, and only then makes the first git call; no
+API call can use Python's default trust store (``build_api_opener``). Before it
+builds the opener it refuses ``OPENSSL_CONF`` and ``OPENSSL_CONF_INCLUDE``, which
+could set a verify store beside the file (T927, SEC-T922-01).
 """
 
 from __future__ import annotations
@@ -30,8 +40,11 @@ import http.client
 import json
 import os
 import re
+import ssl
+import stat
 import subprocess
 import sys
+import tempfile
 import unicodedata
 import urllib.error
 import urllib.parse
@@ -128,10 +141,11 @@ CHILD_ENV_APK_REASONS = {
     "no_proxy": "hosts that bypass the proxy (an internal GitLab host)",
     "NO_PROXY": "hosts that bypass the proxy (an internal GitLab host)",
 }
+# T919 (SEC-T756-02): GIT_SSL_CAINFO and GIT_SSL_CAPATH are no longer passed. git reads them after its configuration
+# (http.c at v2.54, http_init: set_from_env(&ssl_capath, "GIT_SSL_CAPATH") and set_from_env(&ssl_cainfo,
+# "GIT_SSL_CAINFO")), so either would replace the pinned http.sslCAInfo and http.sslCAPath of the fetches (tls_git_args).
 CHILD_ENV_REASONS = {
     **CHILD_ENV_APK_REASONS,
-    "GIT_SSL_CAINFO": _CA + " (git's https, a self-managed GitLab)",
-    "GIT_SSL_CAPATH": _CA + " (git's https, a self-managed GitLab)",
     "GIT_TERMINAL_PROMPT": "only turns the credential prompt off, so a missing credential fails instead of waiting",
     "GIT_CONFIG_NOSYSTEM": "only turns the system configuration file off; it cannot add configuration",
 }
@@ -187,7 +201,7 @@ def _api_url_problem(api_v4_url: str, expected_host: str | None) -> str | None:
 def validate_api_target(api_v4_url: str, project_id: str, expected_host: str | None = None) -> None:
     """Fail closed unless the API base is a clean https ``.../api/v4`` URL and the project id is digits.
 
-    ``expected_host`` (CI: ``CI_SERVER_HOST``) pins the host name when given, so a
+    ``expected_host`` (CI: the literal ``gitlab.com``) pins the host name when given, so a
     wrong ``--api-v4-url`` can never receive the token. The checks are on a real
     URL parse: https only, a host name, no user information, no query, no fragment.
     """
@@ -208,7 +222,7 @@ def resolve_expected_host(flag: str | None, environ: dict[str, str] | None = Non
     host = flag if flag is not None else environ.get("CI_SERVER_HOST")
     if host is None:
         if environ.get("CI"):
-            raise ReleasePublishError("--expected-host is required in CI (pass \"${CI_SERVER_HOST}\")")
+            raise ReleasePublishError("--expected-host is required in CI (the job passes --expected-host gitlab.com)")
         return None
     if not host.strip():
         raise ReleasePublishError("invalid --expected-host: must not be empty")
@@ -279,11 +293,95 @@ def run_git(args: list[str]) -> str:
     return result.stdout.decode("utf-8", "replace").strip()
 
 
-def ensure_full_history() -> None:
+class GitTls(NamedTuple):
+    """T919 (SEC-T756-02): what a network git call trusts. ``ca_file`` is the runner's CA file (validated by
+    resolve_git_ca_file); ``ca_path`` is an empty directory this run created."""
+
+    ca_file: str
+    ca_path: str
+
+
+def resolve_git_ca_file(path: str | None) -> str:
+    """T919 (SEC-T756-02): the ``--git-ca-file`` value, or a refusal before any git or API call.
+
+    T921 (SEC-T920-01): the one file both git (tls_git_args) and the GitLab API (build_api_opener) trust.
+
+    CI passes the runner's CA file (``--git-ca-file "${CI_SERVER_TLS_CA_FILE}"``): the user's pin when the runner sets
+    ``tls-ca-file``, otherwise the chain of the runner's own connection (T765; runner source read at v19.5.2), so a
+    valid file does not prove ``tls-ca-file`` is set. Refused: no value, an empty value, a control character, a relative path, a path that does
+    not resolve to a regular file (a directory, a device, a FIFO, a dangling link) and an empty file. A missing pin
+    fails the release closed; nothing falls back to the image's CA store. The messages never print the path.
+    """
+    if path is None:
+        raise ReleasePublishError('--git-ca-file is required (CI: --git-ca-file "${CI_SERVER_TLS_CA_FILE}")')
+    if not path:
+        raise ReleasePublishError("invalid --git-ca-file: must not be empty (is tls-ca-file set on the runner?)")
+    if CONTROL_CHARS_RE.search(path):
+        raise ReleasePublishError("invalid --git-ca-file: must not contain a control character")
+    if not os.path.isabs(path):
+        raise ReleasePublishError("invalid --git-ca-file: must be an absolute path")
+    try:
+        status = os.stat(path)
+    except OSError:
+        raise ReleasePublishError("invalid --git-ca-file: does not exist or cannot be read") from None
+    if not stat.S_ISREG(status.st_mode):
+        raise ReleasePublishError("invalid --git-ca-file: must be a regular file")
+    if status.st_size == 0:
+        raise ReleasePublishError("invalid --git-ca-file: must not be an empty file")
+    return path
+
+
+def tls_git_args(tls: GitTls, args: list[str]) -> list[str]:
+    """T919 (SEC-T756-02): ``args`` with the pinned CA in front, for every git call that reaches the network.
+
+    ``http.sslCAInfo`` alone is not enough: libcurl in the image is built ``--with-ca-path=/etc/ssl/certs`` (Alpine
+    3.24 curl APKBUILD), and libcurl 8.23.0 sets that default whenever CURLOPT_CAPATH was not set
+    (lib/vtls/vtls_config.c, ``if(!sslc->custom_capath ...) Curl_setstropt(data, STRING_SSL_CAPATH, CURL_CA_PATH)``),
+    then loads it beside the file (lib/vtls/openssl.c, ``X509_STORE_load_path``). git sets CURLOPT_CAPATH only from
+    ``http.sslCAPath`` (http.c), so that names the empty directory and the image's store is not loaded.
+    """
+    return ["-c", f"http.sslCAInfo={tls.ca_file}", "-c", f"http.sslCAPath={tls.ca_path}", *args]
+
+
+def refuse_url_specific_tls_keys(tls: GitTls) -> None:
+    """T933 (SEC-T920-04, SEC-T932-01): before the fetches, no configuration git reads (any scope, includes too) may
+    hold a URL-specific http.<url>.sslCAInfo / sslCAPath other than the pin, which would outrank the URL-less -c keys of
+    tls_git_args, nor an http.sslVerify or http.<url>.sslVerify other than true. The same rules as
+    scripts/check-git-ca-pin.sh, in Python because that script needs a credential-free project URL this script does not
+    have, and because run_git's allowlisted child environment must apply to the check too. The runner's own
+    http.<host>.sslCAInfo naming the same file passes. ``config --list -z`` is used, not ``--get-regexp``: it exits 0
+    when nothing matches and splits name from value without ambiguity ("name\\nvalue", entries ended by NUL). The
+    messages name no path, URL, key or value."""
+    for entry in run_git(["config", "--list", "-z"]).split("\0"):
+        name, sep, value = entry.partition("\n")
+        name = name.lower()
+        if not name.startswith("http."):
+            continue
+        if re.fullmatch(r"http\..+\.ssl(cainfo|capath)", name):
+            if value != (tls.ca_file if name.endswith("cainfo") else tls.ca_path):
+                raise ReleasePublishError("refusing to fetch: a URL-specific http.<url>.sslCAInfo or sslCAPath holds "
+                                          "another value than the pin")
+        elif re.fullmatch(r"http\.(.+\.)?sslverify", name) and sep and value != "true":
+            raise ReleasePublishError("refusing to fetch: an http.sslVerify or http.<url>.sslVerify key is not true")
+
+
+def ensure_full_history(tls: GitTls) -> None:
     """Unshallow CI clones so release notes include the full commit range."""
     is_shallow = run_git(["rev-parse", "--is-shallow-repository"]).strip()
     if is_shallow == "true":
-        run_git(["fetch", "--unshallow", "--tags", "origin"])
+        run_git(tls_git_args(tls, ["fetch", "--unshallow", "--tags", "origin"]))
+
+
+def fetch_release_refs(ca_file: str) -> None:
+    """The two network git calls of a release, both with the pinned CA; the empty CA directory is removed after."""
+    with tempfile.TemporaryDirectory(prefix="git-ca-path-empty-") as empty:
+        tls = GitTls(ca_file, empty)
+        refuse_url_specific_tls_keys(tls)  # T933: before the first fetch
+        # TL-T761-11: with FF_GIT_URLS_WITHOUT_TOKENS on, this fetch carries no credential (CI_JOB_TOKEN is withheld
+        # from git): fine while the project is public, a closed failure if not. Do not widen the allowlist; see
+        # CONTRIBUTING.md.
+        run_git(tls_git_args(tls, ["fetch", "--tags", "--force"]))
+        ensure_full_history(tls)
 
 
 def tag_sort_key(tag: str) -> tuple:
@@ -616,7 +714,59 @@ class _RefuseRedirects(urllib.request.HTTPRedirectHandler):
         return None  # the caller then sees the 3xx as an HTTPError
 
 
-OPENER = urllib.request.build_opener(_RefuseRedirects)
+OPENSSL_CONFIG_ENV = ("OPENSSL_CONF", "OPENSSL_CONF_INCLUDE")
+
+
+def refuse_openssl_config_env(environ: dict[str, str] | None = None) -> None:
+    """T927 (SEC-T922-01): an OpenSSL configuration file could set a verify store beside the pinned file (its
+    ``system_default`` section). Refused when set at all, even empty; the message names the variable, never its value."""
+    environ = os.environ if environ is None else environ
+    present = [name for name in OPENSSL_CONFIG_ENV if name in environ]
+    if present:
+        raise ReleasePublishError(f"refusing the API TLS context: {', '.join(present)} is set")
+
+
+class _UnconfiguredOpener:
+    """T921 (SEC-T920-01): the API opener until main() builds it from the validated CA file. Any ``open`` fails
+    closed, so no API call can fall back to a default-context opener (the image's bundle, SSL_CERT_FILE/SSL_CERT_DIR)."""
+
+    def open(self, request, timeout=None):  # noqa: ARG002
+        raise ReleasePublishError("GitLab API opener not configured: it is built from the validated --git-ca-file")
+
+
+def api_tls_context(ca_file: str) -> ssl.SSLContext:
+    """T921 (SEC-T920-01): a TLS client context that trusts the certificates of ``ca_file`` and nothing else.
+
+    ``ssl.SSLContext`` loads no CA by itself (only ``load_default_certs``/``set_default_verify_paths`` read the default
+    paths and SSL_CERT_FILE/SSL_CERT_DIR, and neither is called; CPython 3.12 Lib/ssl.py, Modules/_ssl.c).
+    PROTOCOL_TLS_CLIENT means CERT_REQUIRED and hostname checking; both are set again so the intent is explicit.
+    VERIFY_X509_PARTIAL_CHAIN lets a certificate of the file anchor the chain although it is not self-signed (the
+    runner's file ends in Sectigo Root R46 cross-signed by USERTrust, plan-206 Facts). Python 3.12 does not set it:
+    a new SSLContext gets only X509_V_FLAG_TRUSTED_FIRST (_ssl.c, _ssl__SSLContext_impl), and create_default_context
+    adds PARTIAL_CHAIN only from 3.13 on (Lib/ssl.py of the 3.13 branch). VERIFY_X509_STRICT is deliberately not set.
+    The messages never print the path.
+    """
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.verify_mode = ssl.CERT_REQUIRED
+    context.check_hostname = True
+    context.verify_flags |= ssl.VERIFY_X509_PARTIAL_CHAIN
+    try:
+        context.load_verify_locations(cafile=ca_file)
+    except (ssl.SSLError, OSError):
+        raise ReleasePublishError("invalid --git-ca-file: holds no certificate that TLS can load") from None
+    return context
+
+
+def build_api_opener(ca_file: str) -> urllib.request.OpenerDirector:
+    """T921 (SEC-T920-01): the API opener: redirects refused (T675), HTTPS verified against ``ca_file`` only.
+
+    Passing an HTTPSHandler instance makes build_opener drop its default HTTPSHandler (whose context would be the
+    default one); ``ca_file`` must come from resolve_git_ca_file.
+    """
+    return urllib.request.build_opener(_RefuseRedirects, urllib.request.HTTPSHandler(context=api_tls_context(ca_file)))
+
+
+OPENER = _UnconfiguredOpener()  # main() replaces it with build_api_opener(<validated file>)
 
 
 def validate_token_header(name: str) -> str:
@@ -735,13 +885,20 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--expected-host",
         default=None,
-        help="pin the host of --api-v4-url (default: $CI_SERVER_HOST when set; required in CI)",
+        help="pin the host of --api-v4-url (CI: gitlab.com; default: $CI_SERVER_HOST when set; required in CI)",
+    )
+    parser.add_argument(
+        "--git-ca-file",
+        default=None,
+        help="the only CA file the git fetches AND the GitLab API calls trust (required; CI: "
+        "\"${CI_SERVER_TLS_CA_FILE}\", the runner's pin; the name predates the API pin, T921)",
     )
     parser.add_argument("--skip-api", action="store_true")
     return parser.parse_args()
 
 
 def main() -> int:
+    global OPENER
     args = parse_args()
     validate_tag(args.tag)
     validate_token_header(args.token_header)
@@ -752,8 +909,10 @@ def main() -> int:
         WITHHELD_ENV_NAMES.add(args.token_env)
     if token and not args.token_env:
         WITHHELD_ENV_VALUES.add(token)  # the deprecated --token: no variable name to withhold, so withhold the value
-    run_git(["fetch", "--tags", "--force"])
-    ensure_full_history()
+    ca_file = resolve_git_ca_file(args.git_ca_file)  # T919: refused before any git or API call without the pin
+    refuse_openssl_config_env()  # T927 (SEC-T922-01): before the opener is built and before any git or API call
+    OPENER = build_api_opener(ca_file)  # T921: before the first git call, so a file TLS cannot load fails first
+    fetch_release_refs(ca_file)
 
     tags = get_tag_list()
     previous_tag = resolve_previous_tag(args.tag, tags)

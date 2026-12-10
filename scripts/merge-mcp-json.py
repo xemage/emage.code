@@ -95,26 +95,65 @@ def format_names(names: Any) -> str:
     return ", ".join(printable(name) for name in sorted(set(names)))
 
 
-# The reference forms the generator writes (sync.mjs): `${NAME}` (Claude Code), `${env:NAME}`
-# (VS Code, Cline) and `{env:NAME}` without `$` (Opencode, QA-T707-01).
-GENERATED_REF = re.compile(r"(?:[A-Za-z]+ )?(?:\$\{(?:env:)?[A-Za-z_][A-Za-z0-9_]*\}|\{env:[A-Za-z_][A-Za-z0-9_]*\})")
+# The reference forms the generator writes (sync.mjs `emitMcp*`), per wrapper key (SEC-T724-01): an
+# entry that holds another form, such as `{env:X}` in a client that does not expand it, reads as edited.
+# An optional one-word prefix comes from a `wrap` (`Bearer {VAR}`). `mcpServers` is shared by Claude Code
+# (`${NAME}`, and `${NAME:-}` for an optional variable) and Cline (`${env:NAME}`); `_ref_for` picks one
+# of the two from the generated source and accepts either only when the source shows neither.
+_NAME = r"[A-Za-z_][A-Za-z0-9_]*"
+_PREFIX = r"(?:[A-Za-z]+ )?"
+CLAUDE_CODE_REF = re.compile(_PREFIX + r"\$\{" + _NAME + r"(?::-)?\}")
+ENV_COLON_REF = re.compile(_PREFIX + r"\$\{env:" + _NAME + r"\}")  # VS Code (`servers`) and Cline
+OPENCODE_REF = re.compile(_PREFIX + r"\{env:" + _NAME + r"\}")  # QA-T707-01: no `$`
+EITHER_MCPSERVERS_REF = re.compile(f"(?:{CLAUDE_CODE_REF.pattern})|(?:{ENV_COLON_REF.pattern})")
+GENERATED_REF_BY_WRAPPER = {"servers": ENV_COLON_REF, "mcp": OPENCODE_REF}
+# TD-T724-01: the literal values the generator has written into a server entry (servers.yaml plain values),
+# keyed by server, then by `url` or by the key inside `env` / `environment` / `headers`. Kept after a server
+# is retired from servers.yaml, so its unedited old entry is pruned without the "differs" note.
+# test_merge_mcp_json_guards checks that every literal in the shipped generated configs is listed here.
+GENERATED_LITERALS: dict[str, dict[str, str]] = {
+    "gitlab": {"GITLAB_PERMISSION_MODE": "modify"},
+    "context7": {"url": "https://mcp.context7.com/mcp"},
+    "hf-mcp-server": {"url": "https://huggingface.co/mcp?login"},
+}
 
 
-def differs_from_generated(entry: Any) -> bool:
-    """Whether a retired server entry looks hand-edited (SEC-T680-09). The old generated entry is not
-    available, so this judges by what a generated remote entry never holds: a `url`, header or env value that
-    is not one `${NAME}` / `${env:NAME}` / `{env:NAME}` reference (optionally after a one-word prefix), or a
-    non-object entry."""
-    if not isinstance(entry, dict):
-        return True
-    values = [entry["url"]] if "url" in entry else []
+def _ref_for(wrapper: str, source_data: Any) -> re.Pattern:
+    """The reference form the generator writes under `wrapper`, judged for `mcpServers` from the generated
+    source: a `${env:` reference there means Cline, any other `${` reference means Claude Code."""
+    if wrapper in GENERATED_REF_BY_WRAPPER:
+        return GENERATED_REF_BY_WRAPPER[wrapper]
+    servers = source_data.get(wrapper) if isinstance(source_data, dict) else None
+    text = json.dumps(servers) if isinstance(servers, dict) else ""
+    cline, claude_code = "${env:" in text, re.search(r"\$\{(?!env:)", text) is not None
+    if cline != claude_code:
+        return ENV_COLON_REF if cline else CLAUDE_CODE_REF
+    return EITHER_MCPSERVERS_REF
+
+
+def _entry_values(entry: dict) -> list[tuple[str, Any]] | None:
+    """(`url` or the key inside a kept-key block, value) for each value judged; None for a block that is
+    not an object."""
+    values = [("url", entry["url"])] if "url" in entry else []
     for parent in sorted(KEPT_KEY_PARENTS):
         block = entry.get(parent)
         if isinstance(block, dict):
-            values.extend(block.values())
+            values.extend(block.items())
         elif parent in entry:
-            return True
-    return any(not isinstance(v, str) or GENERATED_REF.fullmatch(v) is None for v in values)
+            return None
+    return values
+
+
+def differs_from_generated(name: str, entry: Any, ref: re.Pattern = EITHER_MCPSERVERS_REF) -> bool:
+    """Whether a retired server entry looks hand-edited (SEC-T680-09). The old generated entry is not
+    available, so this judges by what a generated entry never holds: a `url`, header or env value that is
+    neither one reference of the form `ref` (optionally after a one-word prefix) nor the literal the generator
+    wrote for that server and key (`GENERATED_LITERALS`), or a non-object entry or block."""
+    values = _entry_values(entry) if isinstance(entry, dict) else None
+    if values is None:
+        return True
+    literals = GENERATED_LITERALS.get(name, {})
+    return any(not isinstance(v, str) or (ref.fullmatch(v) is None and literals.get(k) != v) for k, v in values)
 
 
 def merge_permission(dest_value: Any, source_value: Any, notes: list[tuple[str, str]] | None = None) -> Any:
@@ -384,12 +423,14 @@ def refuse_bad_paths(args: argparse.Namespace) -> int | None:
 def prune_retired_servers(merged: Any, source_data: Any, retired: set[str], notes: list[tuple[str, str]]) -> None:
     """Prune the servers a previous release generated and this one retired; note each, and each that differs."""
     before = server_names(merged)
-    old_entries = {name: entry for wrapper in SERVER_WRAPPERS if isinstance(merged.get(wrapper), dict)
-                   for name, entry in merged[wrapper].items() if name in retired}
+    old_entries = [(wrapper, name, entry) for wrapper in SERVER_WRAPPERS if isinstance(merged.get(wrapper), dict)
+                   for name, entry in merged[wrapper].items() if name in retired]
     prune_names_recursive(merged, source_data, retired)
     pruned = sorted(before - server_names(merged))
     notes.extend(("pruned", name) for name in pruned)
-    notes.extend(("pruned_differs", name) for name in pruned if differs_from_generated(old_entries.get(name)))
+    differing = {name for wrapper, name, entry in old_entries
+                 if name in pruned and differs_from_generated(name, entry, _ref_for(wrapper, source_data))}
+    notes.extend(("pruned_differs", name) for name in sorted(differing))
 
 
 def force_prune(merged: Any, source_data: Any, force_prune_keys: str) -> int | None:

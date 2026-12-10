@@ -3,7 +3,7 @@
 These are the **canonical sources** for the project Wiki at
 <https://gitlab.com/em-age/emage.code/-/wikis/home>.
 
-Latest release: v12.0.0
+Latest release: v13.0.0
 
 The wiki is hand-curated and the source of truth lives here, in version
 control. To update a wiki page:
@@ -16,11 +16,27 @@ control. To update a wiki page:
 
 The CI job [`wiki-sync`](../../.gitlab-ci.yml) runs on every `develop` push
 that touches `docs/wiki/**` and pushes the pages via the GitLab Wiki API.
+A failed sync fails the job and turns the `develop` push pipeline red (the job
+has no `allow_failure`, TD-T929-01); merge request pipelines do not run it.
+Without `WIKI_TOKEN` the job skips the sync and passes.
 
-**Required CI/CD variable:** `WIKI_TOKEN` — Project Access Token with scope
-`api`. See [Settings → CI/CD → Variables](https://gitlab.com/em-age/emage.code/-/settings/ci_cd).
-Mark the variable as **Protected** and **Masked** and give the token the minimum role. Only
-`wiki-sync` uses it; the `release` job authenticates with `CI_JOB_TOKEN` (T686, see
+**Required CI/CD variable:** `WIKI_TOKEN` — a project access token with role
+**Planner** and scope `api` (TD-T929-01). See [Settings → CI/CD → Variables](https://gitlab.com/em-age/emage.code/-/settings/ci_cd).
+
+- **Role Planner:** the least role that can write the wiki. In GitLab's permissions
+  table (<https://docs.gitlab.com/user/permissions/>, "Project permissions for wikis")
+  Planner, Developer, Maintainer and Owner can create and edit wiki pages; Guest can
+  only view the wiki, and Reporter cannot edit it either. A new project access token
+  defaults to Maintainer: choose Planner instead.
+- **Scope `api`:** the Wiki API needs it; the job token is not accepted there.
+- **Protected and Masked:** mark the variable both, so only pipelines on protected
+  branches and tags (such as `develop`) receive it and GitLab masks it in job logs.
+- **Renew it before it expires:** a project access token has an expiry date. Create the
+  replacement and update `WIKI_TOKEN` before that date, then revoke the old token. An
+  expired or revoked token makes every page fail with HTTP 401, a role below Planner
+  with HTTP 403; `scripts/sync-wiki.py` prints a hint naming the cause, never the token.
+
+Only `wiki-sync` uses it; the `release` job authenticates with `CI_JOB_TOKEN` (T686, see
 `CONTRIBUTING.md`, "Release token and permissions").
 
 To sync manually (or to test before pushing):

@@ -47,9 +47,11 @@
       "command": "npx",
       "args": [
         "-y",
-        "@brave/brave-search-mcp-server@2.1.5",
+        "@brave/brave-search-mcp-server@2.2.0",
         "--transport",
-        "stdio"
+        "stdio",
+        "--disabled-tools",
+        "brave_answers"
       ],
       "env": {
         "BRAVE_API_KEY": "${env:BRAVE_API_KEY}"

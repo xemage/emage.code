@@ -139,8 +139,14 @@ servers:
     # T712 (docs/artifacts/brave-audit-acceptance-v3.md, SEC-T702-07): `--transport stdio` is explicit so that
     # BRAVE_MCP_TRANSPORT in the environment or in a `.env` of the launch directory cannot switch it to HTTP
     # (dist/config.js of 2.1.4: the env value is only the default of the `--transport <stdio|http>` option;
-    # T851: dist/config.js of the pinned 2.1.5 is unchanged apart from the version, so this still holds).
-    args: ["-y", "@brave/brave-search-mcp-server@2.1.5", "--transport", "stdio"]
+    # T851: dist/config.js of 2.1.5 is unchanged apart from the version; T924: dist/config.js of the pinned 2.2.0
+    # is byte-identical to that of 2.1.5, so this still holds).
+    # SEC-T925-02 (T925, docs/artifacts/security-review-t925-brave-2-2-0-v1.md; the user's choice of 2026-11-29,
+    # "Turn it off (Recommended)"): `--disabled-tools brave_answers` turns off the new Answers tool of 2.2.0. The
+    # variadic option is last, so it takes exactly that one name, and its command-line value replaces the
+    # BRAVE_MCP_DISABLED_TOOLS default (commander 14.0.3). A non-empty BRAVE_MCP_ENABLED_TOOLS makes Brave refuse to
+    # start, and so does a tool name it does not know: re-check the flag and the tool name at every bump.
+    args: ["-y", "@brave/brave-search-mcp-server@2.2.0", "--transport", "stdio", "--disabled-tools", "brave_answers"]
     env:
       BRAVE_API_KEY: { fromEnv: BRAVE_API_KEY, secret: true }
 

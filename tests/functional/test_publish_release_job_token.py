@@ -24,8 +24,10 @@ import urllib.request
 from pathlib import Path
 from unittest import mock
 
+from tests._helpers.loopback import bypass_proxies_for_loopback
 from tests._helpers.repo import repo_root
 from tests.functional.test_ci_hash_pins import DRIFT_GATE_FETCHES, DRIFT_GATE_JOB
+from tests.functional.test_publish_release import pinned_opener, synthetic_ca_file
 
 SCRIPT = repo_root() / "scripts" / "publish-release.py"
 CI = repo_root() / ".gitlab-ci.yml"
@@ -246,12 +248,14 @@ class TestNoTokenInArgvUrlOrOutput(unittest.TestCase):
                 args[0], "feat: x\x00")
 
         argv = ["publish-release.py", "--tag", "v1.2.3", "--api-v4-url", API, "--expected-host", "gitlab.invalid",
-                "--project-id", "1", "--token-env", "CI_JOB_TOKEN"] + (["--token-header", header] if header else [])
+                "--project-id", "1", "--token-env", "CI_JOB_TOKEN", "--git-ca-file", synthetic_ca_file(self)] + (
+                    ["--token-header", header] if header else [])
         opener = _RecordingOpener(answer or (lambda r: _TagResponse() if r.get_method() != "GET" else _raise404(r)))
         out, err = io.StringIO(), io.StringIO()
         error = None
         with mock.patch.object(module, "ROOT", root), mock.patch.object(module, "run_git", fake_git), \
                 mock.patch.object(module, "OPENER", opener), mock.patch.object(sys, "argv", argv), \
+                mock.patch.object(module, "build_api_opener", lambda ca_file: opener), \
                 mock.patch.dict(os.environ, {"CI_JOB_TOKEN": SECRET}), \
                 contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             try:
@@ -321,12 +325,14 @@ class TestNoVariableHoldingTheJobTokenReachesAChild(unittest.TestCase):
         "http_proxy": f"http://user:{SECRET}@proxy.invalid:3128",
     }
     FINE = {"PATH": "/usr/bin:/bin", "HOME": "/root", "LC_ALL": "C", "https_proxy": "http://proxy.invalid:3128",
-            "GIT_SSL_CAINFO": "/etc/ssl/ca.pem", "GIT_TERMINAL_PROMPT": "0", "TMPDIR": "/tmp"}
+            "GIT_TERMINAL_PROMPT": "0", "TMPDIR": "/tmp"}
     # T716 (SEC-T686-07): the configuration and execution channels are no longer passed
     NOT_LISTED = {"KEEP_ME": "1", "CI_COMMIT_TAG": "v1.2.3", "CI_API_V4_URL": API, "GIT_TRACE": "1",
                   "GIT_DEPTH": "0", "CI_PROJECT_ID": "1", "GIT_CONFIG_PARAMETERS": "'a=b'", "GIT_CONFIG_COUNT": "1",
                   "GIT_CONFIG_KEY_0": "http.sslVerify", "GIT_CONFIG_VALUE_0": "true", "GIT_EXEC_PATH": "/tmp/x",
-                  "GIT_ASKPASS": "/tmp/askpass", "GIT_CONFIG_GLOBAL": "/tmp/gitconfig", "GIT_CONFIG_SYSTEM": "/tmp/sys"}
+                  "GIT_ASKPASS": "/tmp/askpass", "GIT_CONFIG_GLOBAL": "/tmp/gitconfig", "GIT_CONFIG_SYSTEM": "/tmp/sys",
+                  # T919 (SEC-T756-02): git reads these after its configuration, so they would replace the pinned CA
+                  "GIT_SSL_CAINFO": "/etc/ssl/ca.pem", "GIT_SSL_CAPATH": "/etc/ssl/certs"}
 
     def git_env(self, module=PR, environ=None) -> dict:
         seen: list[dict] = []
@@ -352,7 +358,8 @@ class TestNoVariableHoldingTheJobTokenReachesAChild(unittest.TestCase):
     def test_git_gets_the_allowlisted_names_and_nothing_else(self):
         env = self.git_env()
         self.assertEqual(env, self.FINE)
-        self.assertTrue(set(PR.CHILD_ENV_NAMES) >= {"PATH", "HOME", "GIT_SSL_CAINFO"})
+        self.assertTrue(set(PR.CHILD_ENV_NAMES) >= {"PATH", "HOME"})
+        self.assertFalse({"GIT_SSL_CAINFO", "GIT_SSL_CAPATH"} & set(PR.CHILD_ENV_NAMES))  # T919
 
     def test_a_value_inside_a_url_shaped_variable_is_found_by_value_not_by_name(self):
         env = self.git_env(environ={"CI_JOB_TOKEN": SECRET, "PATH": "/bin", "LANG": f"x{SECRET}", "LC_ALL": f"https://u:{SECRET}@h"})
@@ -369,7 +376,7 @@ class TestNoVariableHoldingTheJobTokenReachesAChild(unittest.TestCase):
     def test_a_token_given_with_the_deprecated_flag_is_withheld_by_value(self):
         self.addCleanup(PR.WITHHELD_ENV_VALUES.clear)
         argv = ["publish-release.py", "--tag", "v1.2.3", "--api-v4-url", API, "--expected-host", "gitlab.invalid",
-                "--project-id", "1", "--token", SECRET]
+                "--project-id", "1", "--token", SECRET, "--git-ca-file", synthetic_ca_file(self)]
         with mock.patch.object(sys, "argv", argv), mock.patch.object(PR, "run_git", side_effect=RuntimeError("stop")), \
                 contextlib.redirect_stderr(io.StringIO()), self.assertRaises(RuntimeError):
             PR.main()
@@ -387,7 +394,7 @@ class TestNoVariableHoldingTheJobTokenReachesAChild(unittest.TestCase):
         self.addCleanup(lambda: (PR.WITHHELD_ENV_NAMES.clear(), PR.WITHHELD_ENV_NAMES.update(names)))
         PR.WITHHELD_ENV_NAMES.discard("CI_JOB_TOKEN")  # as if only the --token-env logic protected it
         argv = ["publish-release.py", "--tag", "v1.2.3", "--api-v4-url", API, "--expected-host", "gitlab.invalid",
-                "--project-id", "1", "--token-env", "CI_JOB_TOKEN"]
+                "--project-id", "1", "--token-env", "CI_JOB_TOKEN", "--git-ca-file", synthetic_ca_file(self)]
         with mock.patch.object(sys, "argv", argv), mock.patch.dict(os.environ, {"CI_JOB_TOKEN": SECRET}), \
                 mock.patch.object(PR, "run_git", side_effect=RuntimeError("stop")), self.assertRaises(RuntimeError):
             PR.main()
@@ -526,7 +533,9 @@ class TestTheCiJobs(unittest.TestCase):
     def test_the_release_job_uses_the_job_token_in_the_job_token_header(self):
         body = "\n".join(self.code(self.jobs["release"]))
         self.assertIn("--token-env CI_JOB_TOKEN --token-header JOB-TOKEN", body)
-        self.assertIn('--expected-host "${CI_SERVER_HOST}"', body)
+        self.assertIn("--expected-host gitlab.com --project-id", body)  # SEC-T928-05: the literal host, exactly once
+        self.assertEqual(len(re.findall(r"--expected-host\s+\S+", body)), 1)
+        self.assertNotIn("CI_SERVER_HOST", body)
         self.assertEqual(len(re.findall(r"--token-env\s+\S+", body)), 1)
         self.assertNotIn("--token-env WIKI_TOKEN", body)
         self.assertNotIn("--token-header PRIVATE-TOKEN", body)
@@ -558,7 +567,10 @@ class TestTheCiJobs(unittest.TestCase):
 
     def test_wiki_sync_still_runs_the_wiki_script_with_the_wiki_token(self):
         body = "\n".join(self.code(self.jobs["wiki-sync"]))
-        self.assertIn("python3 scripts/sync-wiki.py", body)
+        # T927 (TD-T923-02): -I, and the API calls trust only the runner's CA file
+        self.assertIn('python3 -I scripts/sync-wiki.py --ca-file "${CI_SERVER_TLS_CA_FILE}" --expected-host gitlab.com\n',
+                      body + "\n")  # SEC-T928-01: the host pin; SEC-T928-05: the literal gitlab.com, ending the line
+        self.assertNotIn("CI_SERVER_HOST", body)
         self.assertIn('if [ -z "$WIKI_TOKEN" ]', body)
         self.assertIn('$CI_COMMIT_BRANCH == "develop"', body)
 
@@ -574,6 +586,10 @@ class TestTheCiJobs(unittest.TestCase):
 
 class TestRedirectsAreStillRefusedWithTheNewHeader(unittest.TestCase):
     CODES = (301, 302, 303, 307, 308)
+
+    def setUp(self):
+        pinned_opener(self, PR)  # T921: main() installs this opener; the module default refuses every call
+        bypass_proxies_for_loopback(self)  # SEC-T922-02: the 127.0.0.1 servers never go through a proxy
 
     class Handler(http.server.BaseHTTPRequestHandler):
         seen: list = []
@@ -625,6 +641,7 @@ class TestRedirectsAreStillRefusedWithTheNewHeader(unittest.TestCase):
         mutant = mutated("        return None  # the caller then sees the 3xx as an HTTPError",
                          "        return super().redirect_request(req, fp, code, msg, headers, newurl)")
         target, _origin, url = self.pair(302)
+        mutant.OPENER = mutant.build_api_opener(synthetic_ca_file(self))  # as main() does (T921)
         mutant.gitlab_request("GET", url + "/x", mutant.ApiCredential(SECRET, "JOB-TOKEN"))
         self.assertEqual(target.seen, [(SECRET, None)])  # the mutant leaks the job token
 
@@ -692,13 +709,14 @@ class TestTheDocs(unittest.TestCase):
             "job token permission and allowlist settings",
             "protected and masked",
             "only by the `wiki-sync` job",
-            "typically Developer",
+            "role **Planner**, the least role that can edit the wiki",  # TD-T929-01 (a); was "typically Developer"
             "glab release create",
             "401 or 403",
             "no variable whose value contains the job token, `WIKI_TOKEN` or the token that was passed",
         ):
             with self.subTest(needle=needle):
                 self.assertIn(needle, self.section)
+        self.assertNotIn("typically Developer", self.section)  # TD-T929-01 (a): Reporter cannot edit the wiki either
 
     def test_the_unverified_points_and_the_rehearsal_checklist_are_in_the_section(self):
         for needle in ("(unverified)", "protected tags also restrict release create, update and delete",

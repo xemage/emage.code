@@ -254,6 +254,29 @@ class DefaultIndexDirTests(unittest.TestCase):
         args = _build_arg_parser().parse_args(["--workspace-root", ".", "--platform-root", ".claude"])
         self.assertIsNone(args.index_dir)
 
+    @unittest.skipUnless(MCP_AVAILABLE, "mcp SDK not installed")
+    def test_an_unresolvable_remote_at_startup_is_one_line_not_a_traceback(self):
+        """T937 (SEC-T722-04): without `--index-dir`, a remote that gives no project ends the server process
+        with exit 2 and one redacted line on stderr; no traceback, and no userinfo or query secret."""
+        import subprocess
+        for remote in (None, "https://bob:TSECRET@gitlab.com/../repo.git?private_token=QSECRET"):
+            with self.subTest(remote=remote), tempfile.TemporaryDirectory() as tmp:
+                workspace = Path(tmp) / "workspace"
+                _init_git_repo(workspace, remote)
+                proc = subprocess.run(
+                    [sys.executable, "-m", "implementation.runtime.memory.context_retriever_mcp_server",
+                     "--workspace-root", str(workspace), "--platform-root", str(Path(tmp) / ".claude")],
+                    cwd=str(REPO_ROOT), capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL,
+                )
+                self.assertEqual(proc.returncode, 2, proc.stderr)
+                self.assertEqual(proc.stdout, "")
+                lines = proc.stderr.splitlines()
+                self.assertEqual(len(lines), 1, proc.stderr)
+                self.assertTrue(lines[0].startswith("context-retriever-mcp-server: "), lines[0])
+                self.assertNotIn("Traceback", proc.stderr)
+                for secret in ("TSECRET", "QSECRET", "private_token"):
+                    self.assertNotIn(secret, proc.stderr)
+
 
 # T790 (QA-T760-03): generated config -> (wrapper key, the platform folder the entry must pass, its platform).
 PLATFORM_ROOT_PER_CONFIG = {
@@ -316,7 +339,7 @@ class PlatformDirPlaceholderGeneratorTests(unittest.TestCase):
     OUTPUTS = {".mcp.json": ("mcpServers", ".claude"), ".cline/mcp.json": ("mcpServers", ".cline"),
                ".opencode/opencode.json": ("mcp", ".opencode"), ".vscode/mcp.json": ("servers", ".github")}
 
-    def _run_sync(self, arg: str, edit_manifest=None):
+    def _run_sync(self, arg: str, edit_manifest=None, servers: str | None = None):
         import json
         import shutil
         import subprocess
@@ -329,7 +352,7 @@ class PlatformDirPlaceholderGeneratorTests(unittest.TestCase):
         shutil.copytree(impl / "_extras", root / "_extras")
         for kind in ("mcp", "agents", "commands", "instructions", "skills"):
             (root / "knowledge" / kind).mkdir(parents=True)
-        (root / "knowledge" / "mcp" / "servers.yaml").write_text(self.SERVERS.replace("ARG", arg), encoding="utf-8")
+        (root / "knowledge" / "mcp" / "servers.yaml").write_text(servers or self.SERVERS.replace("ARG", arg), encoding="utf-8")
         if edit_manifest:
             path = root / "platforms" / "cline.json"
             manifest = json.loads(path.read_text(encoding="utf-8"))
@@ -361,6 +384,25 @@ class PlatformDirPlaceholderGeneratorTests(unittest.TestCase):
             with self.subTest(arg=arg):
                 root, proc = self._run_sync(arg)
                 self._assert_refused(root, proc, "probe.args has an unknown placeholder")
+
+    def test_a_placeholder_outside_args_is_refused_before_any_write(self):
+        """T937 (TL-T819-04): only a whole `args` item is replaced, so `{{...}}` in any other field stops the run."""
+        stdio = ["servers:", "  probe:", "    tags: [core]", "    transport: stdio"]
+        remote = ["servers:", "  probe:", "    tags: [core]", "    transport: remote"]
+        cases = {
+            "probe.command": stdio + ["    command: \"{{platformDir}}/python3\""],
+            "probe.env.A": stdio + ["    command: python3", "    env:", "      A: \"{{platformDir}}\""],
+            "probe.env.B.wrap": stdio + ["    command: python3", "    env:",
+                                         "      B: { fromEnv: B, wrap: \"x {{VAR}}\" }"],
+            "probe.env.C": stdio + ["    command: python3", "    env:", "      C: { fromEnv: C, k{{: x }"],
+            "probe.url": remote + ["    url: \"https://h.invalid/{{platformDir}}\""],
+            "probe.headers.H": remote + ["    url: \"https://h.invalid/mcp\"", "    headers:",
+                                         "      H: \"}}\""],
+        }
+        for needle, lines in cases.items():
+            with self.subTest(field=needle):
+                root, proc = self._run_sync("", servers="\n".join(lines) + "\n")
+                self._assert_refused(root, proc, f"{needle} has an unknown placeholder")
 
     def test_an_output_folder_that_is_not_one_plain_dot_folder_is_refused(self):
         for bad in ("cline", ".cline/sub", ".Cline"):

@@ -12,6 +12,7 @@
   - The other options were "Accept the two rules only" and "I want to read it first".
   - Accepted ADRs are immutable; a change needs a superseding ADR.
   - **Superseded in part by `docs/decisions/ADR-016-security-engineer-confirmation-as-validity-condition.md`** (Rule 1's opening sentence and its consequence sentence, O4 in § Decision and in § Points that were open, and the first sentence of row C1, as far as ADR-016 says). The rest stands.
+  - **Superseded in part by `docs/decisions/ADR-017-medium-acceptance-record-provenance.md`** (the `mitigation` insertion of row C2, as far as ADR-017 says). The rest stands.
   - Drafted as Proposed in T800. Until it was accepted, no ruling, verdict or knowledge edit could cite it as authority (ADR-008 P5). Only the user accepts it. The acceptance is recorded in this header through a normal merge request (`git-workflow.md`).
   - The user's words are the quoted questions, answers and option descriptions, here and in § The user's answers. All other wording of this record is the drafter's.
 - **Date**: 2026-11-12
