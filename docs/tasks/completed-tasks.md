@@ -771,3 +771,4 @@ Append-only log. Entries move here after the orchestrator marks a task `done`.
 | T970 | Tech-lead review by area for v13.0.0 (plan-232): CONDITIONAL_PASS (C-1 TL-T970-01); TL-T970-02/-03 LOW | tech-lead | 2026-12-10 | `docs/artifacts/tech-lead-release-v13-v1.md` |
 | T971 | Release-level security re-check for v13.0.0 (plan-232): CONDITIONAL_PASS; SEC-T971-01 LOW | security-engineer | 2026-12-10 | `docs/artifacts/security-review-t971-release-v13-v1.md` |
 | T972 | Release verdict for v13.0.0 (plan-232): CONDITIONAL_PASS issued at `c1579384` (verdict `96e480b1`); independent check PASS by tech-lead (`1bf7db58`), recorded `bdb40b95` | release-manager | 2026-12-10 | `docs/releases/v13.0.0.md` |
+| T975 | Tracked-debt register v46 (plan-233): 842 ids, 68 tracked-LOW + K-20; new batch AD | tech-lead | 2026-12-10 | `docs/artifacts/tracked-debt-register-v46.md` |
