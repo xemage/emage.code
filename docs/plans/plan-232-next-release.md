@@ -353,3 +353,20 @@ OVERALL PASS
 
   **Result: PASS.** The acceptances of SEC-T660-01 and SEC-T665-01 for v13.0.0 hold. They stay valid only if v13.0.0 is tagged before 2027-01-28.
 - **Open before the tag:** a green pipeline on the release tip; the user's merge approvals; the user's deletion of `v13.0.0-gate.1` on origin and no `gate` ref on origin before and after the tag push.
+
+## Outcome (2026-12-10)
+
+**v13.0.0 is published.** The Release (2026-12-10T07:12:02Z) is on `bcea3927`.
+
+| Step | Record | The user's approval, verbatim |
+|---|---|---|
+| 1. Merge to `develop` | MR !761, merge commit `c7b48286` | "Yes, merge to develop (Recommended)" |
+| 2. Merge to `main` | MR !762, merge commit `6de28ab2` | "Yes, merge to main (Recommended)" |
+| 3. The tag | annotated `v13.0.0` (`eb5f6586`) on `bcea3927` | "Yes, push the tag (Recommended)". Before it, the user deleted the probe tag; origin showed no `gate` ref |
+| 4. The tag pipeline | 3178841258 | — |
+
+- **The tag pipeline:** all three jobs ran on runner #59129270 and succeeded, `release` included; "RELEASE TAG TREE: PASS". The five observation words equal the probe's (checkpoint-045).
+- **The Release body** equals `docs/releases/v13.0.0.md` at the tag (byte comparison).
+- **The drift check** afterwards: PASS.
+- **The conditions at the tag:** the recorded comparison (met, Addendum 13); the probe tag deleted on origin (met); tagged before 2027-01-28 (met, 2026-12-10); green pipeline on the release tip (met, 3178444916 and the MR pipelines).
+- **The checkpoint:** `docs/checkpoints/checkpoint-045-release-v13.0.0.md`. All plan-232 tasks are closed (T962 to T964, T966, T967, T969 to T974; T965 not created; the probe and publishing were the orchestrator's steps).
