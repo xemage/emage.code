@@ -14,7 +14,7 @@
 
 ## 1. What and why
 
-Carry out plan-232 § Task Decomposition item 9, for `v13.0.0`, on `release/v13.0.0` at `{HEAD}`. Review by area of the delta `v12.0.0..release/v13.0.0` and of `docs/releases/v13.0.0.md`: the B and A entries against the code, MI-1 to MI-9 by hand (TL-T780-09), TD-T723-01's `install.sh` lines on the release branch, the 11 must-not-assume points of T962 § 9.
+Carry out plan-232 § Task Decomposition item 9, for `v13.0.0`, on `release/v13.0.0` at the commit named in the dispatch message. Review by area of the delta `v12.0.0..release/v13.0.0` and of `docs/releases/v13.0.0.md`: the B and A entries against the code, MI-1 to MI-9 by hand (TL-T780-09), TD-T723-01's `install.sh` lines on the release branch, the 11 must-not-assume points of T962 § 9.
 
 ## 2. Output
 

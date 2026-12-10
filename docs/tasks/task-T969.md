@@ -14,7 +14,7 @@
 
 ## 1. What and why
 
-Carry out plan-232 § Task Decomposition item 8, for `v13.0.0`, on `release/v13.0.0` at `{HEAD}`. The full suite, the golden suite and the scorecard; `verify-release-docs.py --tag v13.0.0` (only the pending verdict lines may remain), `check-version-consistency.py`, `check-main-develop-drift.py`; a fresh install and an `--update` from v12.0.0 on a throwaway target under `/tmp/claude-1000/`, including the A-01 to A-05 refusals and MI-1.
+Carry out plan-232 § Task Decomposition item 8, for `v13.0.0`, on `release/v13.0.0` at the commit named in the dispatch message. The full suite, the golden suite and the scorecard; `verify-release-docs.py --tag v13.0.0` (only the pending verdict lines may remain), `check-version-consistency.py`, `check-main-develop-drift.py`; a fresh install and an `--update` from v12.0.0 on a throwaway target under `/tmp/claude-1000/`, including the A-01 to A-05 refusals and MI-1.
 
 ## 2. Output
 

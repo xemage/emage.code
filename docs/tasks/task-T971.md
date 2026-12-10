@@ -14,7 +14,7 @@
 
 ## 1. What and why
 
-Carry out plan-232 § Task Decomposition item 10, for `v13.0.0`, on `release/v13.0.0` at `{HEAD}`. The security re-check of the delta since v12.0.0, of T963, T973, T964 and T974, and of the release document's security claims: the SEC-T660-01 and SEC-T665-01 Conditions lines against ADR-011, ADR-016 and ADR-017 R1 to R5 (cited section Addendum 8, commit `517af016`, question date 2026-12-10, each finding's id and grade), and batch AB's release check (item 49).
+Carry out plan-232 § Task Decomposition item 10, for `v13.0.0`, on `release/v13.0.0` at the commit named in the dispatch message. The security re-check of the delta since v12.0.0, of T963, T973, T964 and T974, and of the release document's security claims: the SEC-T660-01 and SEC-T665-01 Conditions lines against ADR-011, ADR-016 and ADR-017 R1 to R5 (cited section Addendum 8, commit `517af016`, question date 2026-12-10, each finding's id and grade), and batch AB's release check (item 49).
 
 ## 2. Output
 
