@@ -2,12 +2,13 @@
 
 **ID:** T967
 **Owner:** release-manager
-**Status:** in_progress
+**Status:** done
 **Priority:** P0
 **Tier:** standard
 **Depends on:** T966
 **Affects:** —
 **Created:** 2026-12-09
+**Completed:** 2026-12-10
 **Based on:**
 - `docs/plans/plan-232-next-release.md` (§ Task Decomposition item 6; Addenda 1 to 9)
 - The user's answers of 2026-12-09, verbatim: "release preparation go"; "Approve (Recommended)"; "v12.1.0, MINOR (Recommended)" (2026-12-09, superseded by Addendum 7); "Yes, probe first (Recommended)"; "v13.0.0, MAJOR (Recommended)" (2026-12-10); "Accept for v13.0.0 (Recommended)" (SEC-T660-01, 2026-12-10); "Accept for v13.0.0 (Recommended)" (SEC-T665-01, 2026-12-10)

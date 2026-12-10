@@ -2,9 +2,9 @@
 
 | ID | Title | Owner | Status | Priority | Depends on | Last update |
 |----|-------|-------|--------|----------|-----------|-------------|
-| T974 | Dated confirmation for SEC-T660-01 and SEC-T665-01 before the v13.0.0 question (plan-232) | security-engineer | in_progress | P0 | T964 | 2026-12-10 |
-| T966 | Open release/v13.0.0 and bump the version markers (plan-232) | release-manager | in_progress | P0 | T962, T963, T964, T973 | 2026-12-09 |
-| T967 | Write docs/releases/v13.0.0.md (plan-232) | release-manager | in_progress | P0 | T966 | 2026-12-09 |
+| T969 | QA gate for v13.0.0 (plan-232) | qa-engineer | in_progress | P0 | T967 | 2026-12-10 |
+| T970 | Tech-lead review by area for v13.0.0 (plan-232) | tech-lead | in_progress | P0 | T967 | 2026-12-10 |
+| T971 | Release-level security re-check for v13.0.0 (plan-232) | security-engineer | in_progress | P0 | T967 | 2026-12-10 |
 
 > **Active rows (`plan-123`, post-release follow-ups after v8.0.0; approved by the user on 2026-10-16).** T662, T678 and T679 (Cursor removal in three steps under the accepted ADR-010), T663 (Opencode per-agent denies), T665 (GitLab token scope: implementation of the accepted design), T666 and T667 (named GitLab tool sets), T668 to T670 (golden realignment B under grant G-2, evaluator baseline v22, promote `orchestrator`; baseline v22 approved by the user on 2026-10-16), T672 to T677 (themed debt tasks from the tracked-debt register) (themed debt tasks). Baseline v21 until T669; root drift 0.
 

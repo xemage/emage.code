@@ -2,12 +2,13 @@
 
 **ID:** T974
 **Owner:** security-engineer
-**Status:** in_progress
+**Status:** done
 **Priority:** P0
 **Tier:** judgment
 **Depends on:** T964
 **Affects:** —
 **Created:** 2026-12-10
+**Completed:** 2026-12-10
 **Based on:**
 - `docs/plans/plan-232-next-release.md` (Addendum 7)
 - `docs/artifacts/security-confirmation-t964-sec-t660-t665-v1.md` (T964, made for v12.1.0)
