@@ -2,12 +2,13 @@
 
 **ID:** T972
 **Owner:** release-manager
-**Status:** in_progress
+**Status:** done
 **Priority:** P0
 **Tier:** judgment
 **Depends on:** T969, T970, T971
 **Affects:** —
 **Created:** 2026-12-10
+**Completed:** 2026-12-10
 **Based on:**
 - `docs/plans/plan-232-next-release.md` (§ Task Decomposition item 11; Addenda 1 to 12)
 - `docs/artifacts/qa-gate-release-v13-v1.md` (T969), `tech-lead-release-v13-v1.md` (T970), `security-review-t971-release-v13-v1.md` (T971)

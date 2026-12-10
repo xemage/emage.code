@@ -770,3 +770,4 @@ Append-only log. Entries move here after the orchestrator marks a task `done`.
 | T969 | QA gate for v13.0.0 (plan-232): CONDITIONAL_PASS; suite 3100 OK, golden 173, install/--update/rollback, A-02/A-03 refusals; QA-T969-01 Low | qa-engineer | 2026-12-10 | `docs/artifacts/qa-gate-release-v13-v1.md` |
 | T970 | Tech-lead review by area for v13.0.0 (plan-232): CONDITIONAL_PASS (C-1 TL-T970-01); TL-T970-02/-03 LOW | tech-lead | 2026-12-10 | `docs/artifacts/tech-lead-release-v13-v1.md` |
 | T971 | Release-level security re-check for v13.0.0 (plan-232): CONDITIONAL_PASS; SEC-T971-01 LOW | security-engineer | 2026-12-10 | `docs/artifacts/security-review-t971-release-v13-v1.md` |
+| T972 | Release verdict for v13.0.0 (plan-232): CONDITIONAL_PASS issued at `c1579384` (verdict `96e480b1`); independent check PASS by tech-lead (`1bf7db58`), recorded `bdb40b95` | release-manager | 2026-12-10 | `docs/releases/v13.0.0.md` |

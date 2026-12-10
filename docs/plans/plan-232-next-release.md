@@ -310,3 +310,46 @@ The user's approval at that moment, through a question dialog, verbatim: "Yes, p
 - **T970** (tech-lead), `tech-lead-release-v13-v1.md` (`368fa596`, cherry-picked): **CONDITIONAL_PASS**. C-1 = TL-T970-01 (the document must report the probe and T969 results before T972). TL-T970-02 (LOW; A-04's "40 link hops" was already refused in v12.0.0), TL-T970-03 (LOW; two maintainer-script functions over the size limits grew).
 - **T971** (security-engineer), `security-review-t971-release-v13-v1.md`: **CONDITIONAL_PASS**; no CRITICAL, HIGH or new MEDIUM; the Conditions lines meet ADR-011, ADR-016 and ADR-017; SEC-T971-01 (LOW). The orchestrator checked the provenance points (artifact addendum).
 - **T972** (release-manager) dispatched: the document updates for TL-T970-01, QA-T969-01 and TL-T970-02, then the verdict; independent check by tech-lead.
+
+## Addendum 13 (2026-12-10; the orchestrator's record): the verdict, the independent check, and the recorded comparison (ADR-017 R1; item 54 points 1 and 2)
+
+- **T972** (release-manager): `c1579384` updates the document (TL-T970-01, QA-T969-01 including X-08, TL-T970-02; the Rollback Plan now "tested" from T969's run); `96e480b1` issues the verdict, **CONDITIONAL_PASS**, issued at `c1579384`. `verify-release-docs.py --tag v13.0.0` exits 0; `check-version-consistency.py` PASS.
+- **Independent check** (tech-lead, who authored and edited no release file): **PASS** at `c1579384`, `docs/artifacts/independent-check-t972-v1.md` (`1bf7db58`). Its note on Release Gate Policy item 5 (the counts, gate rows and intro in `96e480b1` were written before the check and checked by it, as at v12.0.0) is accepted. The orchestrator recorded the result in the four allowed places (`bdb40b95`).
+- **The recorded comparison**, run by the orchestrator on 2026-12-10, before the merge to `develop`. Inputs: the verdict's Conditions lines at `96e480b1` (unchanged in `bdb40b95`), plan-232 Addendum 8 as committed in `517af016` (an ancestor of the release tip; its text is byte-identical at the tip), and Addendum 9. For each finding separately, the id, the grade, the version, the user's words (equal to the option label offered and to the answer the dialog returned), the question date, the cited section and commit, the plan's owner, fix and deadline, and the T974 citation:
+
+```
+SEC-T660-01 PASS id in question
+SEC-T660-01 PASS grade in question = verdict
+SEC-T660-01 PASS grade in answers row
+SEC-T660-01 PASS release v13.0.0 in question
+SEC-T660-01 PASS release in verdict
+SEC-T660-01 PASS user's words in answers
+SEC-T660-01 PASS user's words = offered label
+SEC-T660-01 PASS user's words in verdict
+SEC-T660-01 PASS question date 2026-12-10 (answers row)
+SEC-T660-01 PASS question date in verdict
+SEC-T660-01 PASS cited section+commit in verdict
+SEC-T660-01 PASS plan owner
+SEC-T660-01 PASS plan fix
+SEC-T660-01 PASS plan deadline
+SEC-T660-01 PASS T974 cited in question and verdict
+SEC-T665-01 PASS id in question
+SEC-T665-01 PASS grade in question = verdict
+SEC-T665-01 PASS grade in answers row
+SEC-T665-01 PASS release v13.0.0 in question
+SEC-T665-01 PASS release in verdict
+SEC-T665-01 PASS user's words in answers
+SEC-T665-01 PASS user's words = offered label
+SEC-T665-01 PASS user's words in verdict
+SEC-T665-01 PASS question date 2026-12-10 (answers row)
+SEC-T665-01 PASS question date in verdict
+SEC-T665-01 PASS cited section+commit in verdict
+SEC-T665-01 PASS plan owner
+SEC-T665-01 PASS plan fix
+SEC-T665-01 PASS plan deadline
+SEC-T665-01 PASS T974 cited in question and verdict
+OVERALL PASS
+```
+
+  **Result: PASS.** The acceptances of SEC-T660-01 and SEC-T665-01 for v13.0.0 hold. They stay valid only if v13.0.0 is tagged before 2027-01-28.
+- **Open before the tag:** a green pipeline on the release tip; the user's merge approvals; the user's deletion of `v13.0.0-gate.1` on origin and no `gate` ref on origin before and after the tag push.
