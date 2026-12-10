@@ -229,3 +229,127 @@ Both acceptances cover v12.1.0 only (ADR-011), rest on T964 (2026-12-09) and T87
 **T973** (security-engineer), `docs/artifacts/security-review-t973-t963-findings-v1.md`: **CONDITIONAL_PASS**. All three findings are `SECURITY:LOW`: SEC-T973-01 (F-1, A01; the tool is unregistered in the shipped entry and held by no agent), SEC-T973-02 (F-2, A06; none of the four Node-high CVEs has its precondition in any CI job; the PREREQUISITES Node floors go with SEC-T784-01), SEC-T973-03 (F-3, A06; all vendor-Low). No HIGH, so ADR-011 does not block. The condition: the three go to the next register as tracked LOW (owner devops-engineer; first post-release plan, at the latest 2027-03-19 for -02 and -03). The orchestrator checked the Node imports and the drift gate's `openssl` line (addendum in the artifact).
 
 **Wave 1 is closed:** T962, T963, T964 and T973. Next: merge wave 1 to `develop`, then open `release/v12.1.0` (T966).
+
+## Addendum 6 (2026-12-09; the orchestrator's record): wave 1 merged; the cited commit; wave 2 started
+
+- Wave 1 merged: MR !760, pinned `41b43189`, squashed into `develop` as `1cfdf154` (clean suite 3100 OK, skipped=25; both pipelines green). Ledger 0 active, 760 completed; root drift `[".vscode/mcp.json"]` (the user's own edit, not in the release).
+- **The cited commit.** The question of Addendum 2 was committed as `0f22c3cd5d903de1a7703badbb43151e599a70ff` and pushed before it was asked. The squash merge does not put that commit on `develop`; it stays reachable through GitLab's `refs/merge-requests/760/head` (`41b43189`, of which it is an ancestor), and its text is in `develop` from `1cfdf154`. The release document and the verdict cite: "plan-232 Addendum 2, recorded in commit `0f22c3cd` (MR !760; squashed into `develop` as `1cfdf154`), question put on 2026-12-09"; the answers: Addendum 3, commit `b7f747e8` (same MR).
+- `release/v12.1.0` is opened from `1cfdf154`. T966 (version markers) and T967 (the release document) go to release-manager in one dispatch, in that order.
+
+## Addendum 7 (2026-12-10; the orchestrator's record): the version changes to v13.0.0
+
+T966 (`41e461f2`) and T967 (`eea56868`) were written for v12.1.0. The document's Breaking changes section lists five changes that stop something that ran on v12.0.0 (A-01 to A-05, from T962 § 2 and § 3); A-01 (Brave 2.2.0 refuses to start when `BRAVE_MCP_ENABLED_TOOLS` is set) can stop a working setup on update. At approval the orchestrator had told the user that no removed behaviour was known, so the version went back to the user. The question (question dialog, 2026-12-10) set the five changes and the tech lead's hardening reading against a strict semver reading of A-01. The user's answer, option label verbatim:
+
+> v13.0.0, MAJOR (Recommended)
+
+Consequences:
+- `<version>` in this plan is now **`v13.0.0`**; the release branch is `release/v13.0.0` (the unpushed local `release/v12.1.0` was renamed; its commits stay). The probe tag is `v13.0.0-gate.1`.
+- **The acceptance of SEC-T660-01 and SEC-T665-01 in Addendum 3 named v12.1.0 and does not cover v13.0.0** (ADR-011: an acceptance covers only the release it was given for). T964 names v12.1.0, so it is not the dated statement for v13.0.0 (ADR-017 R2). New task **T974** (security-engineer, read-only): the dated statement for v13.0.0. Then the question is recorded verbatim in a section of this plan, committed and pushed before it is asked (ADR-017 R1), and the answers are recorded next to it.
+- T966 and T967 are re-opened for v13.0.0 (the markers re-bumped, the document renamed to `docs/releases/v13.0.0.md`, its version finding and the Conditions lines rewritten on the new record) after the user's answer.
+- Addenda 2 and 3 stay as the record of what was asked and answered for v12.1.0; they are not cited for v13.0.0.
+
+## Addendum 8 (2026-12-10; the orchestrator's record): T974, and the acceptance question for SEC-T660-01 and SEC-T665-01 for v13.0.0, recorded before it is asked
+
+**T974** (security-engineer), `docs/artifacts/security-confirmation-t974-sec-t660-t665-v1.md`, dated 2026-12-10, made for v13.0.0 before the question: both findings stay `SECURITY:MEDIUM`; T964 (2026-12-09) and through it T871 (2026-11-19) still hold; no fix exists inside the harness for either; proposed review date 2027-01-28. The orchestrator's addendum in the artifact closes the branch-diff point.
+
+**The question**, recorded here verbatim and committed and pushed before it is asked (ADR-017 R1). It is put to the user on 2026-12-10 through a question dialog with two questions, one per finding. Each question's text and option labels, verbatim:
+
+### Question for v13.0.0: SEC-T660-01
+
+> SEC-T660-01 (SECURITY:MEDIUM; the agents' tool lists are not a credential boundary): accept it for v13.0.0? The security confirmation T974 (docs/artifacts/security-confirmation-t974-sec-t660-t665-v1.md, 2026-12-10, made for v13.0.0 before this question; it re-confirms T964 of 2026-12-09 and T871 of 2026-11-19) finds no fix inside the harness: an agent shell runs as you and can read the GitLab token and call the API directly. Scope (register item 49, unchanged since v12.0.0): on Opencode the 15 agents with execute, the built-in agents and your own agent files, and the two orchestrators through their subagents still reach the token; the 13 agents without execute are covered only for the default gitlab-mcp directory. On Claude Code, GitHub Copilot and Cline every shell-holding agent and the session reach it. Plan: owner you (isolation) and devops-engineer (documentation); fix none possible in the harness; only you can close it, with an isolated OS user, container or VM that holds only the scoped token and no glab or git token; GitLab and the client vendors could only mitigate it. Deadline: the review on 2027-01-28, so v13.0.0 must be tagged before then. Your acceptance for v12.1.0 does not cover v13.0.0.
+
+Options (label: description), verbatim:
+- "Accept for v13.0.0 (Recommended)": SEC-T660-01 ships in v13.0.0 with a Conditions line that cites T974, T964 and T871, this question's plan-232 section with its commit and date, and the 2027-01-28 review. The acceptance covers v13.0.0 only.
+- "Isolate first": You set up the isolation before the tag, and the release waits for it; then the security engineer re-checks SEC-T660-01.
+
+### Question for v13.0.0: SEC-T665-01
+
+> SEC-T665-01 (SECURITY:MEDIUM; the in-memory GitLab token file stays readable by same-user processes and can reach swap or a hibernation image): accept it for v13.0.0? The security confirmation T974 (docs/artifacts/security-confirmation-t974-sec-t660-t665-v1.md, 2026-12-10, made for v13.0.0 before this question; it re-confirms T964 of 2026-12-09 and T871 of 2026-11-19) finds no fix inside the harness: it can neither create the isolation nor control the host's swap and hibernation. Scope: the read residual has the same per-platform scope as SEC-T660-01 (register item 49); the swap and hibernation part is a host property, the same on every platform. Unchanged since v12.0.0. Plan: owner you (isolation) and devops-engineer (documentation); fix none possible in the harness; only you can close it, with an isolated OS user, container or VM that holds only the scoped token, together with encrypted or disabled swap and hibernation; GitLab and the client vendors could only mitigate it. Deadline: the review on 2027-01-28, so v13.0.0 must be tagged before then. Your acceptance for v12.1.0 does not cover v13.0.0.
+
+Options (label: description), verbatim:
+- "Accept for v13.0.0 (Recommended)": SEC-T665-01 ships in v13.0.0 with a Conditions line that cites T974, T964 and T871, this question's plan-232 section with its commit and date, and the 2027-01-28 review. The acceptance covers v13.0.0 only.
+- "Isolate first": You set up the isolation and encrypted or disabled swap and hibernation before the tag, and the release waits for it; then the security engineer re-checks SEC-T665-01.
+
+**The user's answers:** recorded in Addendum 9, verbatim, after they are given.
+
+## Addendum 9 (2026-12-10; the orchestrator's record): the user's answers to the Addendum 8 question; T966 and T967 re-opened for v13.0.0
+
+The question recorded in Addendum 8 (commit `517af0168904530c2349919d0ca6094791805dfd`, pushed on `release/v13.0.0` before it was asked) was put to the user on 2026-12-10 through a question dialog, exactly as recorded there. The answers, option labels verbatim:
+
+| Finding | Grade | Release | The user's answer, verbatim | Question date |
+|---|---|---|---|---|
+| SEC-T660-01 | `SECURITY:MEDIUM` | v13.0.0 | "Accept for v13.0.0 (Recommended)" | 2026-12-10 |
+| SEC-T665-01 | `SECURITY:MEDIUM` | v13.0.0 | "Accept for v13.0.0 (Recommended)" | 2026-12-10 |
+
+Both acceptances cover v13.0.0 only (ADR-011), rest on T974 (2026-12-10, the dated statement for v13.0.0), T964 (2026-12-09) and T871 (2026-11-19, the confirming review), and bind the deadline 2027-01-28: v13.0.0 must be tagged before then. The release document (T967) and the verdict (T972) cite: "plan-232 Addendum 8, recorded in commit `517af016` on `release/v13.0.0`, question put on 2026-12-10"; the answers: this Addendum 9. The orchestrator's recorded verification before the first publishing step compares the verdict's record with Addendum 8, together with each finding's id and grade and the question date (item 54 points 1 and 2), and fails closed on a mismatch. Addenda 2 and 3 are not cited.
+
+**T966 and T967 re-opened** for v13.0.0: re-bump the version markers to v13.0.0 until `check-version-consistency.py` passes; rename the document to `docs/releases/v13.0.0.md` (`git mv`); rewrite its version finding (MAJOR, the user's words of Addendum 7; A-01 to A-05 are breaking changes), its Conditions lines on the Addendum 8 and 9 record, and every `v12.1.0` in it.
+
+## Addendum 10 (2026-12-10; the orchestrator's record): wave 2 done; wave 3 started
+
+- **T966** `52f26b0b` (markers v13.0.0; `check-version-consistency.py` PASS) and **T967** `42222296` (`docs/releases/v13.0.0.md`; `verify-release-docs.py --tag v13.0.0` prints only the 16 pending verdict lines). The orchestrator checked: the document cites Addendum 8 and `517af016`; it no longer cites `0f22c3cd` or `b7f747e8`; each remaining `v12.1.0` is history. Deviation accepted: the release manager's commits carry the Opus trailer (the model that did the work).
+- **T974** closed (Addenda 8, 9).
+- **Wave 3** dispatched on the head of this commit: T969 (qa-engineer), T970 (tech-lead), T971 (security-engineer). The probe tag (T968) is asked of the user separately; it adds no commit, so the gates and the probe see the same tree.
+
+## Addendum 11 (2026-12-10; the orchestrator's record): the probe tag (T968)
+
+The user's approval at that moment, through a question dialog, verbatim: "Yes, push the probe tag (Recommended)".
+- The orchestrator pushed the annotated tag `v13.0.0-gate.1` (tag object `c9d8c259`) on `b9d3cdfc`.
+- **Tag pipeline 3178398736** (failed, as expected; nothing published):
+  - `release-docs-gate` (job 18828537098) and `main-develop-drift-gate` (job 18828537099) both ran on runner #59129270 ("… via gitlab-runner-16028").
+  - The docs gate printed "release-docs-verify: missing required file: docs/releases/v13.0.0-gate.1.md".
+  - The drift gate printed "MAIN-DEVELOP DRIFT: PASS", then "RELEASE TAG TREE: FAIL" (the tree differs from `origin/main` before the release merge).
+  - `release` (job 18828537100) was skipped.
+- **The five observation words (item 52 point 18.1; batch X, SEC-T932-03, SEC-T947-01/-02)**, identical in both jobs, on the release-gate runner: `ca-file-var=yes`, `ca-file-nonempty=yes`, `clone-ca-config=yes`, `clone-ca-is-ca-file=yes`, `git-ssl-cainfo-var=no`. So the clone on the release-gate runner trusts exactly the runner's CA file. The real tag pipeline reads them again (TL-T962-02); point 18.2 (one silent fail-closed check) is a plan after the release.
+- The orchestrator read only these lines of the two job logs (output lines that consist of the word alone, not the echoed commands).
+- The probe tag was deleted locally. **User action:** delete `v13.0.0-gate.1` in the web UI (Repository → Tags) before `v13.0.0` is pushed (QA-T818-04 open; K-32).
+
+## Addendum 12 (2026-12-10; the orchestrator's record): the gates
+
+- **T969** (qa-engineer), `qa-gate-release-v13-v1.md` (`6a521a8a`, cherry-picked): **CONDITIONAL_PASS**. Suite 3100 OK (skipped=24, one fewer than develop because the ledger has active rows), golden 173 OK, scorecard OK; fresh install, `--update` from v12.0.0, a second `--update` (0 changes) and a rollback; A-02 and A-03 refused in every mode with nothing written; MI-1 matches the generated `brave` entries. QA-T969-01 (Low): "shipped" text an `--update` does not deliver. Conditions C1 (wording, before T972), C2 (green pipeline on the release tip; pipeline 3178385178 on `b9d3cdfc` is green), C3 (probe tag deleted on origin and locally before the tag).
+- **T970** (tech-lead), `tech-lead-release-v13-v1.md` (`368fa596`, cherry-picked): **CONDITIONAL_PASS**. C-1 = TL-T970-01 (the document must report the probe and T969 results before T972). TL-T970-02 (LOW; A-04's "40 link hops" was already refused in v12.0.0), TL-T970-03 (LOW; two maintainer-script functions over the size limits grew).
+- **T971** (security-engineer), `security-review-t971-release-v13-v1.md`: **CONDITIONAL_PASS**; no CRITICAL, HIGH or new MEDIUM; the Conditions lines meet ADR-011, ADR-016 and ADR-017; SEC-T971-01 (LOW). The orchestrator checked the provenance points (artifact addendum).
+- **T972** (release-manager) dispatched: the document updates for TL-T970-01, QA-T969-01 and TL-T970-02, then the verdict; independent check by tech-lead.
+
+## Addendum 13 (2026-12-10; the orchestrator's record): the verdict, the independent check, and the recorded comparison (ADR-017 R1; item 54 points 1 and 2)
+
+- **T972** (release-manager): `c1579384` updates the document (TL-T970-01, QA-T969-01 including X-08, TL-T970-02; the Rollback Plan now "tested" from T969's run); `96e480b1` issues the verdict, **CONDITIONAL_PASS**, issued at `c1579384`. `verify-release-docs.py --tag v13.0.0` exits 0; `check-version-consistency.py` PASS.
+- **Independent check** (tech-lead, who authored and edited no release file): **PASS** at `c1579384`, `docs/artifacts/independent-check-t972-v1.md` (`1bf7db58`). Its note on Release Gate Policy item 5 (the counts, gate rows and intro in `96e480b1` were written before the check and checked by it, as at v12.0.0) is accepted. The orchestrator recorded the result in the four allowed places (`bdb40b95`).
+- **The recorded comparison**, run by the orchestrator on 2026-12-10, before the merge to `develop`. Inputs: the verdict's Conditions lines at `96e480b1` (unchanged in `bdb40b95`), plan-232 Addendum 8 as committed in `517af016` (an ancestor of the release tip; its text is byte-identical at the tip), and Addendum 9. For each finding separately, the id, the grade, the version, the user's words (equal to the option label offered and to the answer the dialog returned), the question date, the cited section and commit, the plan's owner, fix and deadline, and the T974 citation:
+
+```
+SEC-T660-01 PASS id in question
+SEC-T660-01 PASS grade in question = verdict
+SEC-T660-01 PASS grade in answers row
+SEC-T660-01 PASS release v13.0.0 in question
+SEC-T660-01 PASS release in verdict
+SEC-T660-01 PASS user's words in answers
+SEC-T660-01 PASS user's words = offered label
+SEC-T660-01 PASS user's words in verdict
+SEC-T660-01 PASS question date 2026-12-10 (answers row)
+SEC-T660-01 PASS question date in verdict
+SEC-T660-01 PASS cited section+commit in verdict
+SEC-T660-01 PASS plan owner
+SEC-T660-01 PASS plan fix
+SEC-T660-01 PASS plan deadline
+SEC-T660-01 PASS T974 cited in question and verdict
+SEC-T665-01 PASS id in question
+SEC-T665-01 PASS grade in question = verdict
+SEC-T665-01 PASS grade in answers row
+SEC-T665-01 PASS release v13.0.0 in question
+SEC-T665-01 PASS release in verdict
+SEC-T665-01 PASS user's words in answers
+SEC-T665-01 PASS user's words = offered label
+SEC-T665-01 PASS user's words in verdict
+SEC-T665-01 PASS question date 2026-12-10 (answers row)
+SEC-T665-01 PASS question date in verdict
+SEC-T665-01 PASS cited section+commit in verdict
+SEC-T665-01 PASS plan owner
+SEC-T665-01 PASS plan fix
+SEC-T665-01 PASS plan deadline
+SEC-T665-01 PASS T974 cited in question and verdict
+OVERALL PASS
+```
+
+  **Result: PASS.** The acceptances of SEC-T660-01 and SEC-T665-01 for v13.0.0 hold. They stay valid only if v13.0.0 is tagged before 2027-01-28.
+- **Open before the tag:** a green pipeline on the release tip; the user's merge approvals; the user's deletion of `v13.0.0-gate.1` on origin and no `gate` ref on origin before and after the tag push.
