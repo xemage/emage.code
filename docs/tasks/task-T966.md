@@ -1,4 +1,4 @@
-# T966 — Open release/v12.1.0 and bump the version markers
+# T966 — Open release/v13.0.0 and bump the version markers
 
 **ID:** T966
 **Owner:** release-manager
@@ -9,16 +9,16 @@
 **Affects:** —
 **Created:** 2026-12-09
 **Based on:**
-- `docs/plans/plan-232-next-release.md` (§ Task Decomposition item 5; Addenda 1 to 6)
-- The user's answers of 2026-12-09, verbatim: "release preparation go"; "Approve (Recommended)"; "v12.1.0, MINOR (Recommended)"; "Yes, probe first (Recommended)"; "Accept for v12.1.0 (Recommended)" (SEC-T660-01); "Accept for v12.1.0 (Recommended)" (SEC-T665-01)
+- `docs/plans/plan-232-next-release.md` (§ Task Decomposition item 5; Addenda 1 to 9)
+- The user's answers of 2026-12-09, verbatim: "release preparation go"; "Approve (Recommended)"; "v12.1.0, MINOR (Recommended)" (2026-12-09, superseded by Addendum 7); "Yes, probe first (Recommended)"; "v13.0.0, MAJOR (Recommended)" (2026-12-10); "Accept for v13.0.0 (Recommended)" (SEC-T660-01, 2026-12-10); "Accept for v13.0.0 (Recommended)" (SEC-T665-01, 2026-12-10)
 
 ## 1. What and why
 
-Carry out plan-232 § Task Decomposition item 5, for `v12.1.0`.
+Carry out plan-232 § Task Decomposition item 5, for `v13.0.0`.
 
 ## 2. Output
 
-The version-marker commits, on `release/v12.1.0` (worktree `../worktrees/release-v12.1.0`).
+The version-marker commits, on `release/v13.0.0` (worktree `../worktrees/release-v13.0.0`).
 
 ## 3. Constraints
 
@@ -32,7 +32,7 @@ The version-marker commits, on `release/v12.1.0` (worktree `../worktrees/release
 
 ## 4. Acceptance criteria
 
-See plan-232 item 5. `python3 scripts/check-version-consistency.py` passes for v12.1.0. These must pass: `validate-tasks.py`, `test_link_integrity` and `test_team_health*`.
+See plan-232 item 5. `python3 scripts/check-version-consistency.py` passes for v13.0.0. These must pass: `validate-tasks.py`, `test_link_integrity` and `test_team_health*`.
 
 ## 5. Blocker protocol
 

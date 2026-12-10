@@ -271,3 +271,16 @@ Options (label: description), verbatim:
 - "Isolate first": You set up the isolation and encrypted or disabled swap and hibernation before the tag, and the release waits for it; then the security engineer re-checks SEC-T665-01.
 
 **The user's answers:** recorded in Addendum 9, verbatim, after they are given.
+
+## Addendum 9 (2026-12-10; the orchestrator's record): the user's answers to the Addendum 8 question; T966 and T967 re-opened for v13.0.0
+
+The question recorded in Addendum 8 (commit `517af0168904530c2349919d0ca6094791805dfd`, pushed on `release/v13.0.0` before it was asked) was put to the user on 2026-12-10 through a question dialog, exactly as recorded there. The answers, option labels verbatim:
+
+| Finding | Grade | Release | The user's answer, verbatim | Question date |
+|---|---|---|---|---|
+| SEC-T660-01 | `SECURITY:MEDIUM` | v13.0.0 | "Accept for v13.0.0 (Recommended)" | 2026-12-10 |
+| SEC-T665-01 | `SECURITY:MEDIUM` | v13.0.0 | "Accept for v13.0.0 (Recommended)" | 2026-12-10 |
+
+Both acceptances cover v13.0.0 only (ADR-011), rest on T974 (2026-12-10, the dated statement for v13.0.0), T964 (2026-12-09) and T871 (2026-11-19, the confirming review), and bind the deadline 2027-01-28: v13.0.0 must be tagged before then. The release document (T967) and the verdict (T972) cite: "plan-232 Addendum 8, recorded in commit `517af016` on `release/v13.0.0`, question put on 2026-12-10"; the answers: this Addendum 9. The orchestrator's recorded verification before the first publishing step compares the verdict's record with Addendum 8, together with each finding's id and grade and the question date (item 54 points 1 and 2), and fails closed on a mismatch. Addenda 2 and 3 are not cited.
+
+**T966 and T967 re-opened** for v13.0.0: re-bump the version markers to v13.0.0 until `check-version-consistency.py` passes; rename the document to `docs/releases/v13.0.0.md` (`git mv`); rewrite its version finding (MAJOR, the user's words of Addendum 7; A-01 to A-05 are breaking changes), its Conditions lines on the Addendum 8 and 9 record, and every `v12.1.0` in it.
