@@ -290,3 +290,16 @@ Both acceptances cover v13.0.0 only (ADR-011), rest on T974 (2026-12-10, the dat
 - **T966** `52f26b0b` (markers v13.0.0; `check-version-consistency.py` PASS) and **T967** `42222296` (`docs/releases/v13.0.0.md`; `verify-release-docs.py --tag v13.0.0` prints only the 16 pending verdict lines). The orchestrator checked: the document cites Addendum 8 and `517af016`; it no longer cites `0f22c3cd` or `b7f747e8`; each remaining `v12.1.0` is history. Deviation accepted: the release manager's commits carry the Opus trailer (the model that did the work).
 - **T974** closed (Addenda 8, 9).
 - **Wave 3** dispatched on the head of this commit: T969 (qa-engineer), T970 (tech-lead), T971 (security-engineer). The probe tag (T968) is asked of the user separately; it adds no commit, so the gates and the probe see the same tree.
+
+## Addendum 11 (2026-12-10; the orchestrator's record): the probe tag (T968)
+
+The user's approval at that moment, through a question dialog, verbatim: "Yes, push the probe tag (Recommended)".
+- The orchestrator pushed the annotated tag `v13.0.0-gate.1` (tag object `c9d8c259`) on `b9d3cdfc`.
+- **Tag pipeline 3178398736** (failed, as expected; nothing published):
+  - `release-docs-gate` (job 18828537098) and `main-develop-drift-gate` (job 18828537099) both ran on runner #59129270 ("… via gitlab-runner-16028").
+  - The docs gate printed "release-docs-verify: missing required file: docs/releases/v13.0.0-gate.1.md".
+  - The drift gate printed "MAIN-DEVELOP DRIFT: PASS", then "RELEASE TAG TREE: FAIL" (the tree differs from `origin/main` before the release merge).
+  - `release` (job 18828537100) was skipped.
+- **The five observation words (item 52 point 18.1; batch X, SEC-T932-03, SEC-T947-01/-02)**, identical in both jobs, on the release-gate runner: `ca-file-var=yes`, `ca-file-nonempty=yes`, `clone-ca-config=yes`, `clone-ca-is-ca-file=yes`, `git-ssl-cainfo-var=no`. So the clone on the release-gate runner trusts exactly the runner's CA file. The real tag pipeline reads them again (TL-T962-02); point 18.2 (one silent fail-closed check) is a plan after the release.
+- The orchestrator read only these lines of the two job logs (output lines that consist of the word alone, not the echoed commands).
+- The probe tag was deleted locally. **User action:** delete `v13.0.0-gate.1` in the web UI (Repository → Tags) before `v13.0.0` is pushed (QA-T818-04 open; K-32).
