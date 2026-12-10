@@ -2,12 +2,13 @@
 
 **ID:** T971
 **Owner:** security-engineer
-**Status:** in_progress
+**Status:** done
 **Priority:** P0
 **Tier:** judgment
 **Depends on:** T967
 **Affects:** —
 **Created:** 2026-12-10
+**Completed:** 2026-12-10
 **Based on:**
 - `docs/plans/plan-232-next-release.md` (§ Task Decomposition item 10; Addenda 1 to 10)
 - The user's words, verbatim: "release preparation go"; "Approve (Recommended)"; "Yes, probe first (Recommended)"; "v13.0.0, MAJOR (Recommended)" (2026-12-10); "Accept for v13.0.0 (Recommended)" (SEC-T660-01 and SEC-T665-01, 2026-12-10)

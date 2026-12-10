@@ -767,3 +767,6 @@ Append-only log. Entries move here after the orchestrator marks a task `done`.
 | T966 | Open release/v13.0.0 and bump the version markers (plan-232; first v12.1.0 `41e461f2`, re-bumped `52f26b0b` after the user's "v13.0.0, MAJOR (Recommended)") | release-manager | 2026-12-10 | `release/v13.0.0` |
 | T967 | Write docs/releases/v13.0.0.md (plan-232; drafted as v12.1.0 `eea56868`, renamed and rewritten `42222296`) | release-manager | 2026-12-10 | `docs/releases/v13.0.0.md` |
 | T974 | Dated confirmation for SEC-T660-01/-T665-01 for v13.0.0 (plan-232): no harness fix; then the user: "Accept for v13.0.0 (Recommended)" for each (Addenda 8, 9) | security-engineer | 2026-12-10 | `docs/artifacts/security-confirmation-t974-sec-t660-t665-v1.md` |
+| T969 | QA gate for v13.0.0 (plan-232): CONDITIONAL_PASS; suite 3100 OK, golden 173, install/--update/rollback, A-02/A-03 refusals; QA-T969-01 Low | qa-engineer | 2026-12-10 | `docs/artifacts/qa-gate-release-v13-v1.md` |
+| T970 | Tech-lead review by area for v13.0.0 (plan-232): CONDITIONAL_PASS (C-1 TL-T970-01); TL-T970-02/-03 LOW | tech-lead | 2026-12-10 | `docs/artifacts/tech-lead-release-v13-v1.md` |
+| T971 | Release-level security re-check for v13.0.0 (plan-232): CONDITIONAL_PASS; SEC-T971-01 LOW | security-engineer | 2026-12-10 | `docs/artifacts/security-review-t971-release-v13-v1.md` |
