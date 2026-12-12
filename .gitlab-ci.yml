@@ -21,12 +21,24 @@
 # sha256:c5ba3deef00c7758561a0f03c26f44f10589263d40e732b8748e0d1f38f6dd89, whose only change is the linux/riscv64 entry and its
 # attestation; the linux/amd64 manifest (sha256:a61cbd76…, the runner is x86-64) is byte-identical in both indexes, so the pin
 # was not moved (no tag-job edit, no allowed_images change on the release-gate runner). Alpine 3.24 main now ships nodejs 24.22.3-r0.
+# Re-read 2026-12-12 (T976, plan-234, SEC-T973-02/-03): node:24-alpine and python:3.12-alpine (and 24.24.0-alpine) now resolve to
+# Alpine 3.25.0 builds (libssl3 3.5.10), not taken: Alpine 3.25 ships nodejs 26.15 and git 2.56, so the unit-tests and CA-chain
+# `apk add` pins (nodejs, git) would not resolve there. node is pinned to the index of 24-alpine3.24 = 24.24-alpine3.24 =
+# 24.24.0-alpine3.24 (sha256:0a86784c…, read 2026-12-12; previous pin sha256:116b800c…, Node 24.22.3): Node 24.24.0 (config
+# NODE_VERSION), Alpine 3.24.4, apk-tools 3.0.9, ca-certificates-bundle 20261020-r0, libssl3 3.5.9-r0 (its base layer is the same
+# Alpine 3.24.4 minirootfs layer as the previous pin's, so the CA store is unchanged and has no hashed /etc/ssl/certs entries).
+# python:3.12-alpine3.24 (= 3.12.16-alpine3.24) still resolves to sha256:c5ba3dee… with the same linux/amd64 manifest
+# sha256:a61cbd76… as the pinned index (Python 3.12.16, Alpine 3.24.4, libssl3 3.5.9-r0): nothing newer on Alpine 3.24, so the
+# python pin stays (no tag-job edit, no allowed_images change). Alpine 3.24 main ships nodejs 24.24.0-r0 and openssl, libssl3 and
+# libcrypto3 3.5.10-r0, so every job that runs `apk add 'openssl~=3.5'` gets OpenSSL 3.5.10; an image whose own libssl3 is
+# 3.5.10 waits for an Alpine 3.24 rebuild upstream (Alpine 3.24.4, 2026-11-05, is the newest 3.24 release).
 # The date below is one date for both images: the day each was last looked at, which for an image does not mean a newer digest was taken.
-# ci_images_reviewed_on: 2026-11-19   (tests/functional/test_ci_hash_pins.py fails when this is older than 120 days)
+# ci_images_reviewed_on: 2026-12-12   (tests/functional/test_ci_hash_pins.py fails when this is older than 120 days)
 # Both bases are supported (T676 replaced the end-of-life node:20-alpine and alpine:3.20: the jobs
 # that held WIKI_TOKEN or ran the repository's Python scripts now share the one python image, which
 # is also the interpreter the tests run on). Every `apk add` package carries a fuzzy `~=MAJOR.MINOR`
-# pin (`nodejs`, `npm` and `docker-cli`: MAJOR): an exact `=` pin breaks as soon as Alpine ships a security
+# pin (`npm` and `docker-cli`: MAJOR; `nodejs` is MAJOR.MINOR since T976, `~=24.24`, the Node security release of
+# 2026-12-07, SEC-T973-02): an exact `=` pin breaks as soon as Alpine ships a security
 # rebuild of the same upstream version, which would fail the release job. To bump an image:
 # re-read the digest, read the Alpine version of its base layer, re-read the package versions
 # in that branch's APKINDEX, and change digest and pins together. Do not add an unpinned
@@ -49,7 +61,7 @@ stages:
   - release
 
 default:
-  image: node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5
+  image: node:24-alpine3.24@sha256:0a86784c21bbebb1d901d01fcfb06659da580c0d7e81a712d93e4fa2fb3a89f0
   interruptible: true
   tags:
     - docker
@@ -126,7 +138,7 @@ unit-tests:
     # dind runners bind the host Docker socket (Option A); point the CLI at it.
     DOCKER_HOST: unix:///var/run/docker.sock
   before_script:
-    - apk add --no-cache 'git~=2.54' 'bash~=5.3' 'nodejs~=24' 'docker-cli~=29' 'ripgrep~=15.1'
+    - apk add --no-cache 'git~=2.54' 'bash~=5.3' 'nodejs~=24.24' 'docker-cli~=29' 'ripgrep~=15.1'
     # T766: the openssl CLI for tests/functional/test_ca_chain_check.py (with CI set it fails instead of skipping).
     - apk add --no-cache 'openssl~=3.5'
     # T732 (SEC-T677-01): acorn for the JavaScript function-size guard, exact pin and sha512 integrity
@@ -213,7 +225,7 @@ ca-chain-check-python:
     - if: $CI_COMMIT_BRANCH
 
 ca-chain-check-node:
-  stage: verify  # no `image:`: runs in the default image, node:24-alpine, so it follows every bump of that digest
+  stage: verify  # no `image:`: runs in the default image, node:24-alpine3.24, so it follows every bump of that digest
   needs: []
   before_script:
     - mkdir /tmp/ca-shipped && cp -L /etc/ssl/cert.pem /tmp/ca-shipped/cert.pem
@@ -224,8 +236,9 @@ ca-chain-check-node:
     - (cd tests/fixtures/ca-chains && sha256sum -c SHA256SUMS)
     - sh scripts/check-ca-chains.sh --ca-release
     - sha256sum /tmp/ca-shipped/cert.pem /etc/ssl/cert.pem
-    # This image ships the bundle file only (no hashed /etc/ssl/certs entries, read from its layers on 2026-11-07 and for the
-    # 2026-11-11 digest; `apk add` of openssl and git does not pull in the ca-certificates package that would write them).
+    # This image ships the bundle file only (no hashed /etc/ssl/certs entries, read from its layers on 2026-11-07, for the
+    # 2026-11-11 digest and for the 2026-12-12 digest; `apk add` of openssl and git does not pull in the ca-certificates
+    # package that would write them).
     - sh scripts/check-ca-chains.sh --cafile /tmp/ca-shipped/cert.pem tests/fixtures/ca-chains
     - sh scripts/check-ca-chains.sh --cafile /etc/ssl/cert.pem tests/fixtures/ca-chains
     # SEC-T768-03: should a later install write hashed /etc/ssl/certs entries, which libcurl would also read, check them too.

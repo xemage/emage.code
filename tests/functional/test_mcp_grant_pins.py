@@ -7,7 +7,7 @@
   `context-retriever`), exactly, per agent, and that each named tool exists on the server that registers it;
 - the roles that the security guidelines call read-only hold no MCP tool that writes, and the set of agents that
   can write through MCP at all is pinned, so a write tool added to one more agent fails here;
-- the GitLab registry snapshot (275 names of `@zereight/mcp-gitlab@2.2.5`) classified by verb: every granted
+- the GitLab registry snapshot (291 names of `@zereight/mcp-gitlab@3.1.2`; 275 of 2.2.5 before T976) classified by verb: every granted
   mutating tool is a pinned write, and the forbidden-name pattern covers every other mutating tool;
 - the counts and name lists that the four documents state, read from the sentence that states them and compared
   with the agent sources.
@@ -85,11 +85,14 @@ PLAYWRIGHT_INTERACTIVE = {"browser_click", "browser_type", "browser_fill_form", 
                           "browser_select_option", "browser_handle_dialog"}
 
 # --- SEC-T660-06: the registry snapshot classified by verb -------------------------------------------------------
-READ_VERBS = {"get", "list", "search", "whoami", "my", "health", "verify", "validate", "wait", "orbit", "discover", "mr"}
+# T976 (3.1.2): `help` is read (the server answers with its own workflow guide text, no GitLab call); `rebase` and
+# `reorder` are mutating (`rebase_merge_request`, `reorder_issue`).
+READ_VERBS = {"get", "list", "search", "whoami", "my", "health", "verify", "validate", "wait", "orbit", "discover", "mr",
+              "help"}
 MUTATING_VERBS = {
     "approve", "bulk", "cancel", "confirm", "convert", "create", "delete", "dismiss", "download", "edit", "erase",
     "execute", "fork", "gitlab", "mark", "merge", "move", "play", "promote", "protect", "publish", "purge", "push",
-    "resolve", "retry", "stop", "take", "trigger", "unapprove", "unprotect", "update", "upload",
+    "rebase", "reorder", "resolve", "retry", "stop", "take", "trigger", "unapprove", "unprotect", "update", "upload",
 }
 
 
@@ -271,7 +274,7 @@ class GrantMutationTests(unittest.TestCase):
 
 
 class GitLabRegistryClassificationTests(unittest.TestCase):
-    """SEC-T660-06: the verb classes of the 275-name snapshot, not a hand-picked sample, decide what is a write."""
+    """SEC-T660-06: the verb classes of the 291-name snapshot (3.1.2), not a hand-picked sample, decide what is a write."""
 
     def setUp(self):
         self.names = json.loads(SNAPSHOT.read_text(encoding="utf-8"))["tools"]
@@ -419,7 +422,7 @@ class DocumentedGitLabCountMutationTests(unittest.TestCase):
                 for old, new in (("scrum-master (24 tools", "scrum-master (23 tools"),
                                  ("qa-engineer (19 tools", "qa-engineer (20 tools"),  # T688: 20 became 19
                                  ("poc-devops-engineer (6 tools", "poc-devops-engineer (7 tools"),
-                                 ("registers 275 tools", "registers 274 tools"),
+                                 ("registers 291 tools", "registers 290 tools"),
                                  ("Six of the seven roles hold `execute`", "Five of the seven roles hold `execute`"),
                                  ("seven agents hold named tools only", "eight agents hold named tools only")):
                     self.assertIn(old, text)

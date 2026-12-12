@@ -39,7 +39,7 @@ PROJECTIONS = [
 
 EXACT_VERSION = re.compile(r"^(@[a-z0-9-]+/)?[a-z0-9._-]+@\d+\.\d+\.\d+$")
 APPROVED_NPX_PINS = {
-    "gitlab": "@zereight/mcp-gitlab@2.2.5",
+    "gitlab": "@zereight/mcp-gitlab@3.1.2",
     "playwright": "@playwright/mcp@0.0.83",
     "memory": "@modelcontextprotocol/server-memory@1.0.0",
     "sequential-thinking": "@modelcontextprotocol/server-sequential-thinking@1.0.0",
@@ -529,8 +529,10 @@ class PlaywrightGrantSetTests(unittest.TestCase):
 
 # T660/T666/T667 (SEC-T657-02, SEC-T660-04): who holds which GitLab tool. NO agent holds the whole `gitlab`
 # server any more; the seven holders below hold the named tools, taken from the 275 tools that
-# `@zereight/mcp-gitlab@2.2.5` registers (`build/tools/registry.js` of the npm tarball;
-# docs/artifacts/security-review-t657-tool-name-mapping-v1.md).
+# `@zereight/mcp-gitlab@2.2.5` registered (`build/tools/registry.js` of the npm tarball;
+# docs/artifacts/security-review-t657-tool-name-mapping-v1.md). T976 (SEC-T973-01) re-read every one of them in
+# the 291 tools of the pinned 3.1.2: same names, same reads and writes, no name removed
+# (docs/artifacts/gitlab-mcp-3-1-2-named-tool-review-v1.md).
 # `discover_tools` is in all seven: the server's default `core` toolset omits milestones, label writes, issue
 # links, pipelines, the CI lint tools, tags and releases, and only `discover_tools` (or GITLAB_TOOLSETS) exposes
 # them. It changes the session's tool list and no GitLab data.
@@ -614,11 +616,14 @@ GITLAB_FORBIDDEN_NAME = re.compile(
     r"update_merge_request|publish|rebase|revert|mark_|stop_|"
     # T688 (SEC-T660-02): the last 1000 lines of a raw job trace, which can hold unmasked secrets
     r"job_(output|trace|log)|job_artifact|"
-    # T673 (SEC-T660-06): the remaining mutating classes of the 275-name registry. Reactions, draft notes, work items,
+    # T673 (SEC-T660-06): the remaining mutating classes of the 275-name registry (2.2.5; 291 names since 3.1.2, T976). Reactions, draft notes, work items,
     # timeline events, group milestones, issue-note and issue-description edits, release and snippet updates, schedule
     # ownership, proxy settings and type conversion. Verb-prefixed where a read of the same noun exists.
     r"convert_|_draft_note|emoji_reaction|timeline_event|(create|update|delete)_work_item|group_milestone|"
-    r"take_ownership|dependency_proxy|update_issue_(note|description)|update_release|update_snippet")
+    r"take_ownership|dependency_proxy|update_issue_(note|description)|update_release|update_snippet|"
+    # T976 (SEC-T973-01): the mutating tools that 3.1.2 adds (291 names). A file patch, an issue reorder and the
+    # iteration and cadence writes; `rebase_merge_request` and `update_protected_branch` are covered above.
+    r"update_file_patch|reorder_issue|(create|update)_group_iteration")
 GITLAB_WHOLE_SERVER_FORMS = ("mcp__gitlab", "mcp__gitlab__*", "gitlab/*", "gitlab_*")
 
 
@@ -827,7 +832,7 @@ class GitLabGrantSetTests(unittest.TestCase):
         servers = (REPO_ROOT / "implementation" / "knowledge" / "mcp" / "servers.yaml").read_text(encoding="utf-8")
         self.assertIn(f'"{snap["package"]}@{snap["version"]}"', servers, "the snapshot is for the pinned version")
         known = set(snap["tools"])
-        self.assertEqual(len(known), 275)
+        self.assertEqual(len(known), 291)  # 3.1.2 (T976); 275 at 2.2.5
         self.assertEqual(snap["tools"], sorted(known))
         for slug, names in EXPECTED_GITLAB_GRANTS.items():
             with self.subTest(agent=slug):

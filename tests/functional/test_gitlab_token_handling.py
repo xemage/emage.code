@@ -76,7 +76,7 @@ class ServersYamlTests(unittest.TestCase):
 
     def test_the_launcher_pin_is_unchanged(self):
         gitlab = _shipped_gitlab()
-        self.assertEqual((gitlab["command"], gitlab["args"]), ("npx", ["-y", "@zereight/mcp-gitlab@2.2.5"]))
+        self.assertEqual((gitlab["command"], gitlab["args"]), ("npx", ["-y", "@zereight/mcp-gitlab@3.1.2"]))
 
     def test_only_the_two_credential_entries_carry_a_default(self):
         servers = yaml.safe_load(SERVERS_YAML.read_text(encoding="utf-8"))["servers"]
