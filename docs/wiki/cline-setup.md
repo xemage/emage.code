@@ -103,7 +103,7 @@ After merging in the `gitlab` entry from the generated `.cline/mcp.json`:
     },
     "gitlab": {
       "command": "npx",
-      "args": ["-y", "@zereight/mcp-gitlab@2.2.5"],
+      "args": ["-y", "@zereight/mcp-gitlab@3.1.2"],
       "env": {
         "GITLAB_PERSONAL_ACCESS_TOKEN": "${env:GITLAB_PERSONAL_ACCESS_TOKEN}",
         "GITLAB_PERSONAL_ACCESS_TOKEN_FILE": "${env:GITLAB_PERSONAL_ACCESS_TOKEN_FILE}",
@@ -123,6 +123,13 @@ leaves an unset `${env:VAR}` reference as literal text (source read, not run;
 the CLI is unverified), and a non-empty `GITLAB_PERSONAL_ACCESS_TOKEN` wins over
 the token file: if you use the file, also set `GITLAB_PERSONAL_ACCESS_TOKEN` to
 an empty value. Details: [GitLab token](mcp-servers#gitlab-token).
+Because you merge this entry by hand, check an older `gitlab` entry of yours
+when you move to `@zereight/mcp-gitlab@3.1.2`: version 3.0.0 removed
+`GITLAB_READ_ONLY_MODE`, `GITLAB_ALLOWED_GROUPS`, `USE_GITLAB_WIKI`,
+`USE_MILESTONE` and `USE_PIPELINE`, and an active removed setting stops the
+server from starting (the generated entry sets none of them and keeps
+`GITLAB_PERMISSION_MODE`). Replacements: `implementation/PREREQUISITES.md`,
+"Server-side limits".
 
 ## Troubleshooting: rules not loading
 

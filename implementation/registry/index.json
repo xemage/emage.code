@@ -1,6 +1,6 @@
 {
   "schemaVersion": "3.0.0",
-  "generatedAt": "2026-12-09T17:16:29+01:00",
+  "generatedAt": "2026-12-12T08:42:43+01:00",
   "sourceRoot": "implementation/knowledge",
   "platforms": [
     "claude-code",

@@ -72,7 +72,7 @@ servers:
     denyUnlessGranted: true
     transport: stdio
     command: npx
-    args: ["-y", "@zereight/mcp-gitlab@2.2.5"]
+    args: ["-y", "@zereight/mcp-gitlab@3.1.2"]
     # T665 (SEC-T660-01, docs/artifacts/gitlab-token-handling-design-v1.md, decisions DEC-T664-1 to -6):
     # two ways to hand the token to the server, file mode first (docs/wiki/mcp-servers.md, "GitLab
     # token"). The pinned server reads `GITLAB_PERSONAL_ACCESS_TOKEN_FILE` (a PATH, not a secret) once at

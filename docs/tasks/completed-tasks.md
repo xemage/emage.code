@@ -772,3 +772,6 @@ Append-only log. Entries move here after the orchestrator marks a task `done`.
 | T971 | Release-level security re-check for v13.0.0 (plan-232): CONDITIONAL_PASS; SEC-T971-01 LOW | security-engineer | 2026-12-10 | `docs/artifacts/security-review-t971-release-v13-v1.md` |
 | T972 | Release verdict for v13.0.0 (plan-232): CONDITIONAL_PASS issued at `c1579384` (verdict `96e480b1`); independent check PASS by tech-lead (`1bf7db58`), recorded `bdb40b95` | release-manager | 2026-12-10 | `docs/releases/v13.0.0.md` |
 | T975 | Tracked-debt register v46 (plan-233): 842 ids, 68 tracked-LOW + K-20; new batch AD | tech-lead | 2026-12-10 | `docs/artifacts/tracked-debt-register-v46.md` |
+| T976 | Batch AD: GitLab MCP 3.1.2 pin, node 24.24.0 image, root refresh (plan-234) | devops-engineer | 2026-12-12 | `99364576`, `0078b517`, root refresh `23e4b10f`; `docs/artifacts/gitlab-mcp-3-1-2-named-tool-review-v1.md` |
+| T977 | Batch AD docs: SEC-T904-01, TL-T962-01, GitLab 3.1.2 wiki text (plan-234) | technical-writer | 2026-12-12 | `cef0898c` |
+| T978 | Security review of batch AD (plan-234): CONDITIONAL_PASS; SEC-T978-01..03 LOW | security-engineer | 2026-12-12 | `docs/artifacts/security-review-t978-batch-ad-v1.md` |

@@ -815,7 +815,8 @@ def eol_image_problems(ci_text: str) -> list[str]:
 
 
 def eol_problems_of(images: list[tuple[str, object]]) -> list[str]:
-    """Images that are end of life on 2026-10-22: Node <= 20 or odd majors, Alpine <= 3.21, Python <= 3.9."""
+    """Images that are end of life on 2026-12-12: Node <= 20 or odd majors, Alpine <= 3.21, Python <= 3.10 (3.10 ended in
+    October 2026; T976 review)."""
     problems = []
     for where, image in images:
         if not isinstance(image, str):
@@ -831,7 +832,7 @@ def eol_problems_of(images: list[tuple[str, object]]) -> list[str]:
                 problems.append(f"{image}: Node {major} is end of life or not an LTS line")
         elif name == "alpine" and version_tuple(tag)[:2] <= (3, 21):
             problems.append(f"{image}: Alpine {tag} is end of life")
-        elif name == "python" and version_tuple(tag)[:2] <= (3, 9):
+        elif name == "python" and version_tuple(tag)[:2] <= (3, 10):
             problems.append(f"{image}: Python {tag} is end of life")
     return problems
 
@@ -1665,7 +1666,7 @@ class TestCiFilePin(_CiMutations):
         self._assert_ci_refused(".y:\n  variables: {CI_COMMIT_BRANCH: y}\n" + self.ci, "the variable CI_COMMIT_BRANCH")
 
 
-EOL_TABLE_DATE = dt.date(2026, 10, 22)  # the day the table in eol_image_problems was written
+EOL_TABLE_DATE = dt.date(2026, 12, 12)  # the day the table in eol_image_problems was last reviewed (T976; written 2026-10-22)
 MAX_REVIEW_AGE_DAYS = 120
 
 
@@ -1708,7 +1709,8 @@ class TestCiImages(unittest.TestCase):
 
     def test_the_bases_are_the_two_supported_lines(self):
         names = {image.split("@")[0] for _, image in ci_images(self.ci)}
-        self.assertEqual(names, {"node:24-alpine", "python:3.12-alpine"})
+        # T976: the node tag names its Alpine branch, because `24-alpine` itself moved to Alpine 3.25 (no nodejs 24 apk there)
+        self.assertEqual(names, {"node:24-alpine3.24", "python:3.12-alpine"})
 
     def test_mutation_the_old_images_are_detected(self):
         bad = self.ci.replace("node:24-alpine", "node:20-alpine")
@@ -1719,7 +1721,8 @@ class TestCiImages(unittest.TestCase):
         self.assertTrue(any("Node 23" in p for p in eol_image_problems(bad)))
 
     def test_mutation_an_image_without_digest_is_detected(self):
-        bad = re.sub(r"(image: node:24-alpine)@sha256:[0-9a-f]{64}", r"\1", self.ci)
+        bad = re.sub(r"(image: node:24-alpine3\.24)@sha256:[0-9a-f]{64}", r"\1", self.ci)
+        self.assertNotEqual(bad, self.ci, "the mutation must change the file")
         self.assertTrue(any("no digest" in p for p in eol_image_problems(bad)))
 
 

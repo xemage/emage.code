@@ -324,7 +324,7 @@ class TestProvenance(unittest.TestCase):
     def test_report_marks_missing_provenance_and_exits_zero_unless_required(self):
         code, out = self.report(self.fetcher({"@zereight%2Fmcp-gitlab"}))
         self.assertEqual(code, 0)
-        self.assertIn("@zereight/mcp-gitlab@2.2.5: provenance yes", out)
+        self.assertIn("@zereight/mcp-gitlab@3.1.2: provenance yes", out)
         self.assertIn("toolradar-mcp@2.1.0: provenance NO", out)
         self.assertEqual(self.report(self.fetcher(set()), require=True)[0], 1)
         self.assertEqual(self.report(self.fetcher({"x"}), require=False)[0], 0)
@@ -333,7 +333,7 @@ class TestProvenance(unittest.TestCase):
         fetch = self.fetcher(set())
         self.report(fetch)
         self.assertEqual(len(fetch.urls), 16)
-        self.assertIn("https://registry.npmjs.org/@zereight%2Fmcp-gitlab/2.2.5", fetch.urls)
+        self.assertIn("https://registry.npmjs.org/@zereight%2Fmcp-gitlab/3.1.2", fetch.urls)
         self.assertIn("https://registry.npmjs.org/@zereight%2Fmcp-gitlab/latest", fetch.urls)
         self.assertTrue(all(u.startswith("https://registry.npmjs.org/") for u in fetch.urls))
 
@@ -389,7 +389,7 @@ class TestCli(unittest.TestCase):
     def test_the_script_runs_as_a_program(self):
         done = subprocess.run([sys.executable, "-I", str(SCRIPT), "list"], capture_output=True, text=True, check=False)
         self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertIn("npm\tgitlab\t@zereight/mcp-gitlab\t2.2.5", done.stdout)
+        self.assertIn("npm\tgitlab\t@zereight/mcp-gitlab\t3.1.2", done.stdout)
 
 
 if __name__ == "__main__":
