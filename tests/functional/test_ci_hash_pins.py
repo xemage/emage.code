@@ -194,51 +194,50 @@ DEFAULT_KEYS = {"image", "interruptible", "tags", "hooks"}
 # T931 (SEC-T920-03, plan-212): before the runner's clone, an empty CA directory for git (libcurl's compiled-in CA path
 # would otherwise be trusted beside the runner's http.<host>.sslCAInfo). Exactly these lines; no job sets its own hooks
 # or opts out of default, so every job's clone gets them.
-# T946 (SEC-T932-03, plan-221): after them, observation-only lines that report fixed words (ca-file-var=yes|no and so on)
-# about the CA file the runner's clone will trust. Only these exact lines may hold `echo`; hook_guard_problems checks
-# every hook line, these included, so an edit of both this constant and the file still cannot print a value or set a CA.
-HOOK_OBSERVE_LINES = [
-    'test -n "${CI_SERVER_TLS_CA_FILE:-}" && echo ca-file-var=yes || echo ca-file-var=no',
-    'test -f "${CI_SERVER_TLS_CA_FILE:-}" && test -s "${CI_SERVER_TLS_CA_FILE:-}" && echo ca-file-nonempty=yes'
-    ' || echo ca-file-nonempty=no',
-    'git config --get-urlmatch http.sslCAInfo "${CI_SERVER_URL:-}" >/dev/null 2>&1 && echo clone-ca-config=yes'
-    ' || echo clone-ca-config=no',
-    'test -n "${CI_SERVER_TLS_CA_FILE:-}" && test "$(git config --get-urlmatch http.sslCAInfo "${CI_SERVER_URL:-}"'
-    ' 2>/dev/null)" = "${CI_SERVER_TLS_CA_FILE}" && echo clone-ca-is-ca-file=yes || echo clone-ca-is-ca-file=no',
-    'test -z "${GIT_SSL_CAINFO+x}" && echo git-ssl-cainfo-var=no || echo git-ssl-cainfo-var=yes']
-DEFAULT_HOOKS = {"pre_get_sources_script": ['GIT_CA_PATH_EMPTY="$(mktemp -d)"',
-                                            'git config --global http.sslCAPath "${GIT_CA_PATH_EMPTY:?}"',
-                                            *HOOK_OBSERVE_LINES]}
-# The words the hook may never hold outside HOOK_OBSERVE_LINES (T931), and what no hook line may hold at all (T946).
-HOOK_OUTPUT_WORDS = re.compile(r"\becho\b|\bprintf\b|\benv\b|\bset\b")
-HOOK_ECHO = re.compile(r"\becho\b")
-HOOK_FIXED_ECHO = re.compile(r"\becho [a-z][a-z-]*=(?:yes|no)(?= \|\| |$)")
+HOOK_T931_LINES = ('GIT_CA_PATH_EMPTY="$(mktemp -d)"', 'git config --global http.sslCAPath "${GIT_CA_PATH_EMPTY:?}"')
+# T979 (SEC-T932-03, plan-235; replaces T946's five observation lines, the user's decision of 2026-12-08): after them,
+# one silent, fail-closed check. Its four conditions, in this order: git resolves http.sslCAInfo for the token-free
+# project URL to exactly the runner's CA file (SEC-T947-02 a: the clone's URL, not CI_SERVER_URL); that file is a
+# regular file; it is not empty; neither GIT_SSL_CAINFO nor GIT_SSL_CAPATH is set, even empty (SEC-T947-02 b). The
+# lookup's output is captured and only compared, and its errors go to /dev/null, so the line prints no path, URL or
+# value. `|| exit 1` makes every condition stop the script: under `set -e` a failed test that is not the last command
+# of an AND list does not.
+HOOK_CA_CONDITIONS = (
+    'test "$(git config --get-urlmatch http.sslCAInfo "${CI_PROJECT_URL:?}.git" 2>/dev/null)" = "${CI_SERVER_TLS_CA_FILE:?}"',
+    'test -f "${CI_SERVER_TLS_CA_FILE}"',
+    'test -s "${CI_SERVER_TLS_CA_FILE}"',
+    'test -z "${GIT_SSL_CAINFO+x}${GIT_SSL_CAPATH+x}"')
+HOOK_FAIL = " || exit 1"
+HOOK_CA_CHECK = " && ".join(HOOK_CA_CONDITIONS) + HOOK_FAIL
+DEFAULT_HOOKS = {"pre_get_sources_script": [*HOOK_T931_LINES, HOOK_CA_CHECK]}
+# The second layer, kept from T931/T946: what no hook line may hold at all.
 HOOK_REFUSED = re.compile(r"TOKEN|GIT_TRACE|GIT_CURL_VERBOSE|GIT_SSL_\w*=|\bexport\b|\bcat\b|\btee\b|\bprintf\b|\benv\b"
-                          r"|\bset\b|\b(?:ba)?sh\b|>>?\s*[^/&\s]"
+                          r"|\becho\b|\bset\b|\b(?:ba)?sh\b|>>?\s*[^/&\s]"
                           r"|>\s*/(?!dev/null\b)", re.IGNORECASE)
-HOOK_CA_KEY = re.compile(r"sslcainfo|sslverify|sslcert|sslkey", re.IGNORECASE)
-HOOK_CA_READ = re.compile(r"git config --get-urlmatch http\.sslCAInfo \"\$\{CI_SERVER_URL:-\}\""
-                          r"(?: >/dev/null 2>&1| 2>/dev/null\))")
 
 
-def hook_guard_problems(lines: list, observe: list = HOOK_OBSERVE_LINES) -> list[str]:
-    """T946 (SEC-T932-03): every hook line prints nothing but fixed words and sets no CA. No line holds a token name, git
-    or curl tracing, a GIT_SSL_* assignment, export, cat, tee, printf, env, set, sh/bash or a redirect other than to
-    /dev/null; echo only in the exact `observe` lines, and there each echo prints one `word=yes|no` literal; sslCAInfo only as
-    the read-only `--get-urlmatch` for CI_SERVER_URL with its output discarded or captured; no other TLS key at all."""
+def hook_guard_problems(lines: list) -> list[str]:
+    """T979 (SEC-T947-01): an allowlist of line shapes, not a denylist. Every hook line is one of HOOK_T931_LINES, or the
+    check: exactly the four HOOK_CA_CONDITIONS, each once, in any order, joined by ` && ` and ending in ` || exit 1`.
+    Any other line fails, whatever it runs (printenv, head, base64, git config --list, a pipe, a second command), and
+    HOOK_REFUSED is checked on every line as well. What this enforces, and no more: it does not read DEFAULT_HOOKS, so
+    an edit of DEFAULT_HOOKS and the file that adds or changes a hook line to anything outside these shapes still fails
+    here; an edit that also changes HOOK_T931_LINES, HOOK_CA_CONDITIONS or this function is stopped only by review of
+    this file. Order and completeness of the hook are the exact pin's job (file_level_problems)."""
     problems = []
     for line in lines:
         if not isinstance(line, str):
             problems.append(f"hook line {line!r} is not a string")
             continue
         if HOOK_REFUSED.search(line):
-            problems.append(f"hook line {line!r} holds a token name, tracing, a GIT_SSL_* assignment or an output path")
-        if line not in observe and HOOK_OUTPUT_WORDS.search(line):
-            problems.append(f"hook line {line!r} holds echo, printf, env or set outside the pinned observation lines")
-        if len(HOOK_ECHO.findall(line)) != len(HOOK_FIXED_ECHO.findall(line)):
-            problems.append(f"hook line {line!r} echoes something other than one fixed word=yes|no")
-        if len(HOOK_CA_KEY.findall(line)) != len(HOOK_CA_READ.findall(line)):
-            problems.append(f"hook line {line!r} names a TLS key other than the read-only sslCAInfo lookup (SEC-T932-03)")
+            problems.append(f"hook line {line!r} holds a token name, tracing, a GIT_SSL_* assignment, an output command "
+                            "or an output path")
+        if line in HOOK_T931_LINES:
+            continue
+        body = line[:-len(HOOK_FAIL)] if line.endswith(HOOK_FAIL) else None
+        if body is None or sorted(body.split(" && ")) != sorted(HOOK_CA_CONDITIONS):
+            problems.append(f"hook line {line!r} is neither a T931 line nor the silent CA check with exactly its four "
+                            "conditions and `|| exit 1` (SEC-T932-03, SEC-T947-01)")
     return problems
 # T931 (SEC-T756-02 rest, plan-212): the fetches outside the tag jobs, each job's lines in this order and contiguous.
 BRANCH_FETCH_JOBS = {
@@ -515,11 +514,14 @@ def file_level_problems(ci: dict) -> list[str]:
 def is_network_git_line(line: str) -> bool:
     """T933 (SEC-T932-02): a line that names git and a network subcommand (NETWORK_GIT_SUBCOMMANDS, defined below) as
     words, also behind `sh -c`, a variable or an `env` prefix: it reads the raw text, not an argv. A hyphen, dot or word
-    character on either side keeps `scripts/check-git-ca-pin.sh` and `git-fetch` out of the match, so a fetch in
-    other words still fails the pin and the one-line check script does not."""
+    character on either side keeps `scripts/check-git-ca-pin.sh` out of the match, so the one-line check script is not
+    a fetch. T979 (SEC-T934-02): the dashed form (`git-fetch`, `/usr/libexec/git-core/git-fetch-pack`) is matched too.
+    This is a tripwire over a closed set, not a proof that a line makes no network call: see NETWORK_GIT_SUBCOMMANDS for
+    what it does not match."""
     word = r"(?<![\w.-]){}(?![\w.-])"
-    return bool(re.search(word.format("git"), line)
-                and re.search(word.format("(?:" + "|".join(map(re.escape, sorted(NETWORK_GIT_SUBCOMMANDS))) + ")"), line))
+    subcommands = "(?:" + "|".join(map(re.escape, sorted(NETWORK_GIT_SUBCOMMANDS))) + ")"
+    return bool(re.search(word.format("git"), line) and re.search(word.format(subcommands), line)
+                or re.search(word.format("git-" + subcommands), line))
 
 
 def hook_and_fetch_problems(ci: dict) -> list[str]:
@@ -661,7 +663,7 @@ SCRIPT_HASH_JOBS = ("release-docs-gate", "main-develop-drift-gate", "release", "
                     "unit-tests", "main-develop-drift-check", "ca-chain-check-node")  # T933: + ca-chain-check-node (SEC-T932-02)
 SCRIPT_SHA256 = {
     "scripts/check-ca-chains.sh": "8c4bc203e14266eb4f182493f4e5c22f80c9e30f8303f03ac341d2acfc210f15",
-    "scripts/check-git-ca-pin.sh": "643860ea6801862941fd0440e5fe6e37100bd8241a96628d6a3685051a199c1e",
+    "scripts/check-git-ca-pin.sh": "16b9ab4355550004cb5a003b66a6dc2416ef4dc840e684f692507724c38b68aa",
     "scripts/check-main-develop-drift.py": "631be275ced543029d4b25649e79b61a24338313937a2c07002327373f82a2db",
     "scripts/check-release-tag-tree.py": "aa49f8310cd86534227bfaa2edc6d2277d7e90df086d7deb10980573d5fdd6b0",
     "scripts/publish-release.py": "a83fddfe57cb48f555cc685d101ddcd3268982040a74fa4335b6ab1012978c14",
@@ -1666,7 +1668,9 @@ class TestCiFilePin(_CiMutations):
         self._assert_ci_refused(".y:\n  variables: {CI_COMMIT_BRANCH: y}\n" + self.ci, "the variable CI_COMMIT_BRANCH")
 
 
-EOL_TABLE_DATE = dt.date(2026, 12, 12)  # the day the table in eol_image_problems was last reviewed (T976; written 2026-10-22)
+# The day the end-of-life table in eol_problems_of was last reviewed (T976; written 2026-10-22). SEC-T904-03: eol_problems_of
+# holds the table; eol_image_problems only parses the pipeline's images and calls it. The .gitlab-ci.yml header names the same.
+EOL_TABLE_DATE = dt.date(2026, 12, 12)
 MAX_REVIEW_AGE_DAYS = 120
 
 
@@ -1679,7 +1683,7 @@ def review_problems(ci_text: str, today: dt.date) -> list[str]:
     out = []
     if (today - reviewed).days > MAX_REVIEW_AGE_DAYS:
         out.append(f"images last reviewed {reviewed}, more than {MAX_REVIEW_AGE_DAYS} days ago: re-check the digests and "
-                   f"the end-of-life table in eol_image_problems, then update both dates")
+                   f"the end-of-life table in eol_problems_of, then update both dates")
     if reviewed < EOL_TABLE_DATE:
         out.append("ci_images_reviewed_on is older than the end-of-life table")
     if reviewed > today:
@@ -2247,19 +2251,32 @@ class TestCaPythonJobPin(_CiMutations):
         self.assertTrue(any("exactly the keys" in problem for problem in problems), problems)
 
 
-NETWORK_GIT_SUBCOMMANDS = {"fetch", "pull", "push", "clone", "ls-remote", "remote", "submodule"}
+# T933/T979 (SEC-T932-02, SEC-T934-02): the git subcommands that reach the network, as a CLOSED set. T979 added the
+# plumbing `fetch-pack`, `http-fetch`, `send-pack` and `http-push`. is_network_git_line and network_git_lines are
+# tripwires over this set, not a proof that a line makes no network call. They do NOT match: a git alias defined
+# outside the line (`git f origin`; network_git_lines, which reads argv words, misses `git -c alias.f=fetch f` too); a split, quoted or computed word (`g''it fetch`, `"$G" fetch`, `eval`); other plumbing or
+# helpers not in the set (`upload-pack`, `remote-https`, `archive --remote`); a lazy fetch from a promisor remote by
+# `checkout` or `log`; and any other program that reaches the network (curl, wget, python). In the three tag jobs the
+# exact line pins (PINNED_JOBS, APK_PERMITTED) refuse such a line anyway. In the branch jobs (BRANCH_FETCH_JOBS) only
+# the fetch lines are pinned, so a form outside this set added there passes; review of the CI file is the control.
+NETWORK_GIT_SUBCOMMANDS = {"fetch", "pull", "push", "clone", "ls-remote", "remote", "submodule", "fetch-pack",
+                           "http-fetch", "send-pack", "http-push"}
 
 
 def network_git_lines(ci: dict) -> list[tuple[str, str]]:
     """(job, line) for every line of the three tag jobs that runs git with a network subcommand. Only literal argv
     words are read: a line that hides git behind a variable or `eval` is refused in the drift gate by APK_PERMITTED,
-    and the other two tag jobs are pinned line by line in PINNED_JOBS."""
+    and the other two tag jobs are pinned line by line in PINNED_JOBS. T979 (SEC-T934-02): git given by a path
+    (`/usr/bin/git`) and the dashed form (`git-fetch`, also by a path) count too. A closed set: see
+    NETWORK_GIT_SUBCOMMANDS for what it does not match."""
     found = []
     for job in PINNED_JOBS:
         for field in ("before_script", "script", "after_script"):
             for line in ci[job].get(field, []):
-                words = unwrapped(line)
-                if "git" in words and NETWORK_GIT_SUBCOMMANDS & set(words[words.index("git") + 1:]):
+                names = [word.rsplit("/", 1)[-1] for word in unwrapped(line)]
+                dashed = {name.removeprefix("git-") for name in names if name.startswith("git-")}
+                after_git = set(names[names.index("git") + 1:]) if "git" in names else set()
+                if NETWORK_GIT_SUBCOMMANDS & (after_git | dashed):
                     found.append((job, line))
     return found
 
@@ -2420,7 +2437,11 @@ class TestCiT919TagJobsUseThePinnedChain(_CiMutations):
     def test_mutation_another_network_git_line_is_refused(self):
         for job, line in ((DRIFT_GATE_JOB, f"{RUN_ALLOWLISTED} -- git ls-remote origin"),
                           (DRIFT_GATE_JOB, f"{KEEP_JOB_TOKEN} git fetch origin main"),
-                          (RELEASE_JOB, "git fetch --tags")):
+                          (RELEASE_JOB, "git fetch --tags"),
+                          # T979 (SEC-T934-02): plumbing, the dashed form and git by a path
+                          (RELEASE_JOB, "git fetch-pack https://gitlab.invalid/g/p.git"),
+                          (RELEASE_JOB, "git-fetch --tags"), (DRIFT_GATE_JOB, "/usr/bin/git http-fetch -a x u"),
+                          (RELEASE_JOB, "/usr/libexec/git-core/git-fetch-pack u")):
             with self.subTest(job=job, line=line):
                 ci = copy.deepcopy(yaml.safe_load(self.ci))
                 ci[job]["script"] = [line, *ci[job]["script"]]
@@ -2576,17 +2597,20 @@ class TestCiT931CloneHookAndBranchFetches(_CiMutations):
                                                             f"http.sslCAPath={DRIFT_GATE_CA_PATH}"])
         hook = DEFAULT_HOOKS["pre_get_sources_script"]
         self.assertNotIn("TOKEN", " ".join(hook))
-        # T946: echo only in the exact observation lines; the other lines keep the T931 check unchanged
-        self.assertEqual(hook[2:], HOOK_OBSERVE_LINES)
-        self.assertNotRegex(" ".join(hook[:2]), r"\becho\b|\bprintf\b|\benv\b|\bset\b")
+        # T979: the T931 lines unchanged and first, then the one silent check; no line may print
+        self.assertEqual(hook, ['GIT_CA_PATH_EMPTY="$(mktemp -d)"',
+                                'git config --global http.sslCAPath "${GIT_CA_PATH_EMPTY:?}"',
+                                'test "$(git config --get-urlmatch http.sslCAInfo "${CI_PROJECT_URL:?}.git" 2>/dev/null)" = '
+                                '"${CI_SERVER_TLS_CA_FILE:?}" && test -f "${CI_SERVER_TLS_CA_FILE}" && '
+                                'test -s "${CI_SERVER_TLS_CA_FILE}" && test -z "${GIT_SSL_CAINFO+x}${GIT_SSL_CAPATH+x}" || exit 1'])
+        self.assertNotRegex(" ".join(hook), r"\becho\b|\bprintf\b|\benv\b|\bset\b")
         self.assertEqual(hook_guard_problems(hook), [])
 
     def test_mutation_another_default_hook_is_refused(self):
-        line_a, line_b, *observe = (f"      - {x}\n" for x in DEFAULT_HOOKS["pre_get_sources_script"])
+        line_a, line_b, check = (f"      - {x}\n" for x in DEFAULT_HOOKS["pre_get_sources_script"])
         forms = {"the config line dropped": (line_b, ""),
-                 "an observation line dropped (T946)": (observe[2], ""),
-                 "the observation lines before the config line (T946)": (f"{line_b}{''.join(observe)}",
-                                                                         f"{''.join(observe)}{line_b}"),
+                 "the CA check dropped (T979)": (check, ""),
+                 "the CA check before the config line (T979)": (f"{line_b}{check}", f"{check}{line_b}"),
                  "the store directory": (line_b, '      - git config --global http.sslCAPath /etc/ssl/certs\n'),
                  "a line added": (line_b, f"{line_b}      - apk add --no-cache curl\n"),
                  "no :? guard": (line_b, line_b.replace(":?", "")),
@@ -2594,34 +2618,43 @@ class TestCiT931CloneHookAndBranchFetches(_CiMutations):
         for name, (old, new) in forms.items():
             with self.subTest(name):
                 self._assert_ci_refused(self._in_file(old, new), "default.hooks must be exactly")
-        self._assert_ci_refused(self._in_file(f"  hooks:\n{self.HOOK}{line_a}{line_b}{''.join(observe)}", ""),
+        self._assert_ci_refused(self._in_file(f"  hooks:\n{self.HOOK}{line_a}{line_b}{check}", ""),
                                 "default must hold exactly")
 
-    # T946 (SEC-T932-03): hook lines that would print a value (path, URL, variable) or set or override the clone's CA.
-    PRINTS_A_VALUE = ('git config --get-urlmatch http.sslCAInfo "${CI_SERVER_URL:-}"',
+    # T946/T979 (SEC-T932-03, SEC-T947-01): added hook lines that would print a value (path, URL, variable, the
+    # environment or the configuration) or set or override the clone's CA. The guard is an allowlist of shapes, so each
+    # is refused whatever program it runs; the printers SEC-T947-01 named are among them.
+    PRINTS_A_VALUE = ('git config --get-urlmatch http.sslCAInfo "${CI_PROJECT_URL:?}.git"',
                       'git config --get-urlmatch http.sslCAInfo "${CI_SERVER_URL:-}" 2>&1',
                       'echo ca-file-var=${CI_SERVER_TLS_CA_FILE}',
                       'echo "ca-file=$CI_SERVER_TLS_CA_FILE"',
                       'test -n "${CI_SERVER_URL:-}" && echo url=yes || echo "${CI_SERVER_URL}"',
+                      'git config --get-urlmatch http.sslCAInfo "${CI_SERVER_URL:-}"',
                       "printf '%s' \"${CI_SERVER_TLS_CA_FILE:-}\"",
                       'cat "${CI_SERVER_TLS_CA_FILE:-}"',
                       'git config --get-urlmatch http.sslCAInfo "${CI_SERVER_URL:-}" > "${CI_PROJECT_DIR}/ca"',
                       'set -x',
-                      'GIT_TRACE_CURL=1 git ls-remote "${CI_SERVER_URL:-}"')
+                      'GIT_TRACE_CURL=1 git ls-remote "${CI_SERVER_URL:-}"',
+                      'printenv',
+                      'printenv | base64',
+                      'head -c 64 "${CI_SERVER_TLS_CA_FILE:-}"',
+                      'od -c "${CI_SERVER_TLS_CA_FILE:-}"',
+                      'git config --list',
+                      'git var -l',
+                      f'{HOOK_CA_CHECK.removesuffix(HOOK_FAIL)} || git config --list')
     SETS_THE_CA = ('git config --global http.sslCAInfo /etc/ssl/cert.pem',
                    'git config --global HTTP.SSLCAINFO /etc/ssl/cert.pem',
                    'git config --global "http.${CI_SERVER_URL:-}.sslCAInfo" "${CI_SERVER_TLS_CA_FILE:-}"',
                    'test -s "${CI_SERVER_TLS_CA_FILE:-}" && git config --global http.sslCAInfo "${CI_SERVER_TLS_CA_FILE}"',
                    'git config --global http.sslVerify false',
                    'export GIT_SSL_CAINFO=/etc/ssl/cert.pem',
-                   'GIT_SSL_CAINFO=/etc/ssl/cert.pem git config --get-urlmatch http.sslCAInfo "${CI_SERVER_URL:-}"'
-                   ' >/dev/null 2>&1 && echo clone-ca-config=yes || echo clone-ca-config=no')
+                   f'GIT_SSL_CAINFO=/etc/ssl/cert.pem {HOOK_CA_CHECK}',
+                   f'{HOOK_CA_CHECK.removesuffix(HOOK_FAIL)} || git config --global http.sslCAInfo /etc/ssl/cert.pem',
+                   f'{HOOK_CA_CHECK.removesuffix(HOOK_FAIL)} || GIT_SSL_NO_VERIFY=1')
 
     def _hook_mutation_refused(self, line: str) -> None:
         hook = [*DEFAULT_HOOKS["pre_get_sources_script"], line]
-        # an editor who changes the pinned constants too: the line is also added to the observation allowlist
-        self.assertNotEqual(hook_guard_problems(hook, [*HOOK_OBSERVE_LINES, line]), [], line)
-        self.assertNotEqual(hook_guard_problems(hook), [], line)
+        self.assertNotEqual(hook_guard_problems(hook), [], line)  # the guard does not read DEFAULT_HOOKS
         ci = load_ci(self.ci)
         ci["default"]["hooks"]["pre_get_sources_script"] = hook
         problems = file_level_problems(ci)
@@ -2638,53 +2671,150 @@ class TestCiT931CloneHookAndBranchFetches(_CiMutations):
             with self.subTest(line):
                 self._hook_mutation_refused(line)
 
-    def test_mutation_an_observation_line_changed_in_place_is_refused(self):
-        """T946: the pinned lines with their fixed words swapped for a value, or their output no longer discarded."""
-        for index, old, new in ((2, "echo ca-file-var=yes", 'echo "ca-file-var=${CI_SERVER_TLS_CA_FILE:-}"'),
-                                (4, " >/dev/null 2>&1", ""),
-                                (5, " 2>/dev/null)", ")"),
-                                (6, "echo git-ssl-cainfo-var=yes", "echo git-ssl-cainfo-var=$GIT_SSL_CAINFO")):
-            with self.subTest(index=index, new=new):
-                hook = list(DEFAULT_HOOKS["pre_get_sources_script"])
-                self.assertIn(old, hook[index])
-                hook[index] = hook[index].replace(old, new)
-                self.assertNotEqual(hook_guard_problems(hook, hook[2:]), [], hook[index])
-                self._assert_ci_refused(self._in_file(f"      - {DEFAULT_HOOKS['pre_get_sources_script'][index]}\n",
-                                                      f"      - {hook[index]}\n"), "default.hooks must be exactly")
+    # T979: the check line changed in place. Each is refused by the exact pin and by the guard.
+    CHECK_MUTANTS = {
+        "the lookup condition dropped": (HOOK_CA_CONDITIONS[0] + " && ", ""),
+        "the regular-file condition dropped": (" && " + HOOK_CA_CONDITIONS[1], ""),
+        "the non-empty condition dropped": (" && " + HOOK_CA_CONDITIONS[2], ""),
+        "the environment condition dropped": (" && " + HOOK_CA_CONDITIONS[3], ""),
+        "GIT_SSL_CAPATH no longer tested": ("${GIT_SSL_CAPATH+x}", ""),
+        "the fail-closed exit dropped": (HOOK_FAIL, ""),
+        "the exit made harmless": (HOOK_FAIL, " || true"),
+        "the lookup target is the server URL": ('"${CI_PROJECT_URL:?}.git"', '"${CI_SERVER_URL:?}"'),
+        "the lookup target is the clone URL": ('"${CI_PROJECT_URL:?}.git"', '"${CI_REPOSITORY_URL:?}"'),
+        "the lookup's errors printed": (" 2>/dev/null)", ")"),
+        "the lookup's errors joined to its output": (" 2>/dev/null)", " 2>&1)"),
+        "a value printed on failure": (HOOK_FAIL, ' || { echo "${CI_SERVER_TLS_CA_FILE}"; exit 1; }'),
+        "a word printed on success": (HOOK_FAIL, f"{HOOK_FAIL}; echo ca-check=ok"),
+        "the runner's file replaced by a default": ('"${CI_SERVER_TLS_CA_FILE:?}"', '"${CI_SERVER_TLS_CA_FILE:-/etc/ssl/cert.pem}"'),
+        "trust set before the lookup": ("test \"$(git config", "git config --global http.sslCAInfo /etc/ssl/cert.pem; test \"$(git config"),
+        "the variable test reads the value": ("${GIT_SSL_CAINFO+x}", "${GIT_SSL_CAINFO:-}"),
+    }
 
-    def test_the_observation_lines_exit_0_and_print_only_fixed_words(self):
-        """T946: each line runs under `sh -e` with the facts absent and present, exits 0 and prints exactly one
-        word=yes|no line; nothing it prints holds the CA path, the URL or the variable content."""
+    def test_mutation_the_check_line_changed_in_place_is_refused(self):
+        for name, (old, new) in self.CHECK_MUTANTS.items():
+            with self.subTest(name):
+                self.assertEqual(HOOK_CA_CHECK.count(old), 1, old)
+                mutant = HOOK_CA_CHECK.replace(old, new)
+                self.assertNotEqual(hook_guard_problems([*HOOK_T931_LINES, mutant]), [], mutant)
+                self._assert_ci_refused(self._in_file(f"      - {HOOK_CA_CHECK}\n", f"      - {mutant}\n"),
+                                        "default.hooks must be exactly")
+
+    def test_the_conditions_reordered_still_pass_the_guard_but_not_the_pin(self):
+        """Control: the guard checks the shape, the exact pin checks the line."""
+        reordered = " && ".join(reversed(HOOK_CA_CONDITIONS)) + HOOK_FAIL
+        self.assertEqual(hook_guard_problems([*HOOK_T931_LINES, reordered]), [])
+        self._assert_ci_refused(self._in_file(f"      - {HOOK_CA_CHECK}\n", f"      - {reordered}\n"),
+                                "default.hooks must be exactly")
+
+    HOST = "https://marker-host.invalid"
+    PROJECT = HOST + "/marker-group/marker-project"
+    RUNNER_KEY = (f"http.{HOST}.sslCAInfo", "{ca}")
+    MALFORMED = ("", "")  # appends a broken line to the global file: git's error names that file's path
+    # name: (global config keys, environment changes (None = unset), the CA file's kind, expected to pass)
+    CHECK_CASES = {
+        "the runner's key names the CA file": ([RUNNER_KEY], {}, "file", True),
+        "a key for another host does not matter": ([RUNNER_KEY, ("http.https://other.invalid.sslCAInfo", "/x")], {}, "file", True),
+        "no sslCAInfo resolves": ([], {}, "file", False),
+        "the runner's key names another file": ([(f"http.{HOST}.sslCAInfo", "/marker-other-ca")], {}, "file", False),
+        "a URL-less key names another file": ([("http.sslCAInfo", "/marker-other-ca")], {}, "file", False),
+        "a group-path key outranks the runner's key": ([RUNNER_KEY, (f"http.{HOST}/marker-group.sslCAInfo", "/x")], {},
+                                                       "file", False),
+        "a project-path key outranks the runner's key": ([RUNNER_KEY, (f"http.{PROJECT}.git.sslCAInfo", "/x")], {},
+                                                         "file", False),
+        "a key from GIT_CONFIG_COUNT outranks it": ([RUNNER_KEY], {"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_VALUE_0": "/x",
+                                                                   "GIT_CONFIG_KEY_0": f"http.{PROJECT}.git.sslCAInfo"},
+                                                    "file", False),
+        "the CA file is missing": ([RUNNER_KEY], {}, "missing", False),
+        "the CA file is empty": ([RUNNER_KEY], {}, "empty", False),
+        "the CA file is a directory": ([RUNNER_KEY], {}, "dir", False),
+        "GIT_SSL_CAINFO is set empty": ([RUNNER_KEY], {"GIT_SSL_CAINFO": ""}, "file", False),
+        "GIT_SSL_CAINFO names the CA file itself": ([RUNNER_KEY], {"GIT_SSL_CAINFO": "{ca}"}, "file", False),
+        "GIT_SSL_CAPATH is set empty": ([RUNNER_KEY], {"GIT_SSL_CAPATH": ""}, "file", False),
+        "CI_SERVER_TLS_CA_FILE is empty": ([RUNNER_KEY], {"CI_SERVER_TLS_CA_FILE": ""}, "file", False),
+        "CI_SERVER_TLS_CA_FILE is unset": ([RUNNER_KEY], {"CI_SERVER_TLS_CA_FILE": None}, "file", False),
+        "CI_PROJECT_URL is unset": ([RUNNER_KEY], {"CI_PROJECT_URL": None}, "file", False),
+        "the git configuration is malformed": ([RUNNER_KEY, MALFORMED], {}, "file", False),
+    }
+
+    def _run_check(self, shell: str, line: str, case: str, extra: dict | None = None) -> tuple:
+        keys, changes, kind, _ = self.CHECK_CASES[case]
+        work = tempfile.mkdtemp(dir=self.tmp)
+        ca = os.path.join(work, "marker-ca.pem")
+        if kind in ("file", "empty"):
+            with open(ca, "w", encoding="utf-8") as handle:
+                handle.write("not a certificate\n" if kind == "file" else "")
+        elif kind == "dir":
+            os.mkdir(ca)
+        env = {"PATH": os.environ["PATH"], "HOME": work, "GIT_CONFIG_NOSYSTEM": "1",
+               "GIT_CONFIG_GLOBAL": os.path.join(work, "gitconfig"), "CI_PROJECT_URL": self.PROJECT,
+               "CI_SERVER_TLS_CA_FILE": ca}
+        open(env["GIT_CONFIG_GLOBAL"], "w", encoding="utf-8").close()
+        for key, value in keys:
+            if (key, value) == self.MALFORMED:
+                with open(env["GIT_CONFIG_GLOBAL"], "a", encoding="utf-8") as handle:
+                    handle.write("[http\n")
+                continue
+            subprocess.run(["git", "config", "--global", key, value.replace("{ca}", ca)], env=env, check=True, timeout=30)
+        with open(env["GIT_CONFIG_GLOBAL"], encoding="utf-8") as handle:
+            before = handle.read()
+        for name, value in {**changes, **(extra or {})}.items():
+            if value is None:
+                env.pop(name)
+            else:
+                env[name] = value.replace("{ca}", ca)
+        reached = os.path.join(work, "reached")
+        # a later line in the same script, as the runner's clone is: it must not run when the check fails
+        run = subprocess.run([shell, "-ec", f'{line}\n: > "{reached}"\n'], env=env, cwd=work, capture_output=True,
+                             text=True, timeout=30)
+        with open(env["GIT_CONFIG_GLOBAL"], encoding="utf-8") as handle:
+            self.assertEqual(handle.read(), before, "the check changes no git configuration")
+        return run, os.path.exists(reached), (work, ca, self.HOST)
+
+    def _shells(self) -> list[str]:
         if not shutil.which("git") or not shutil.which("sh"):
             self.skipTest("git and sh are needed")
-        with tempfile.TemporaryDirectory() as tmp:
-            ca = os.path.join(tmp, "marker-ca.pem")
-            with open(ca, "w", encoding="utf-8") as handle:
-                handle.write("not a certificate\n")
-            url = "https://marker-host.invalid"
-            base = {"PATH": os.environ["PATH"], "HOME": tmp, "GIT_CONFIG_NOSYSTEM": "1", "CI_SERVER_URL": url}
-            cases = {"nothing": ({}, None, ["no", "no", "no", "no", "no"]),
-                     "variable only": ({"CI_SERVER_TLS_CA_FILE": ca}, None, ["yes", "yes", "no", "no", "no"]),
-                     "runner config": ({"CI_SERVER_TLS_CA_FILE": ca}, ca, ["yes", "yes", "yes", "yes", "no"]),
-                     "another file": ({"CI_SERVER_TLS_CA_FILE": ca}, "/x", ["yes", "yes", "yes", "no", "no"]),
-                     "env override": ({"GIT_SSL_CAINFO": ca}, None, ["no", "no", "no", "no", "yes"])}
-            for name, (extra, configured, expected) in cases.items():
-                with self.subTest(name):
-                    env = {**base, **extra, "GIT_CONFIG_GLOBAL": os.path.join(tmp, f"{name}.gitconfig")}
-                    open(env["GIT_CONFIG_GLOBAL"], "w", encoding="utf-8").close()
-                    if configured:
-                        subprocess.run(["git", "config", "--global", f"http.{url}.sslCAInfo", configured], env=env,
-                                       check=True)
-                    got = []
-                    for line in HOOK_OBSERVE_LINES:
-                        run = subprocess.run(["sh", "-ec", line], env=env, capture_output=True, text=True, timeout=30)
-                        self.assertEqual(run.returncode, 0, line)
-                        self.assertEqual(run.stderr, "", line)
-                        self.assertRegex(run.stdout, r"\A[a-z-]+=(?:yes|no)\n\Z", line)
-                        for secret in ("marker", tmp, url):
-                            self.assertNotIn(secret, run.stdout)
-                        got.append(run.stdout.strip().split("=")[1])
-                    self.assertEqual(got, expected)
+        return [name for name in ("sh", "bash") if shutil.which(name)]
+
+    def test_the_check_passes_only_on_the_pinned_ca_and_prints_nothing(self):
+        """T979: under `sh -ec` (and bash), followed by a line that stands for the clone. It passes only when every
+        condition holds; otherwise the script stops non-zero before the next line. It prints nothing, except that an
+        unset or empty CI_PROJECT_URL or CI_SERVER_TLS_CA_FILE makes the shell name that variable (never a value)."""
+        with tempfile.TemporaryDirectory() as self.tmp:
+            for shell in self._shells():
+                for case, (_, changes, _, ok) in self.CHECK_CASES.items():
+                    with self.subTest(shell=shell, case=case):
+                        run, reached, values = self._run_check(shell, HOOK_CA_CHECK, case)
+                        self.assertEqual((run.returncode == 0, reached), (ok, ok), run.stderr)
+                        self.assertEqual(run.stdout, "")
+                        unset = [n for n in ("CI_PROJECT_URL", "CI_SERVER_TLS_CA_FILE") if changes.get(n, "x") in ("", None)]
+                        if unset:
+                            self.assertIn(unset[0], run.stderr)
+                            self.assertEqual(len(run.stderr.splitlines()), 1, run.stderr)
+                        else:
+                            self.assertEqual(run.stderr, "")
+                        for value in (*values, "marker"):
+                            self.assertNotIn(value, run.stdout + run.stderr)
+
+    def test_each_condition_of_the_check_is_load_bearing(self):
+        """T979: a COPY of the line with one condition dropped, or without `|| exit 1`, lets its bad case reach the
+        next line; the pinned line stops it (the test above)."""
+        drops = {"the lookup condition dropped": "the runner's key names another file",
+                 "the regular-file condition dropped": "the CA file is a directory",
+                 "the non-empty condition dropped": "the CA file is empty",
+                 "the environment condition dropped": "GIT_SSL_CAINFO is set empty",
+                 "GIT_SSL_CAPATH no longer tested": "GIT_SSL_CAPATH is set empty",
+                 "the fail-closed exit dropped": "no sslCAInfo resolves",
+                 "the exit made harmless": "the CA file is missing",
+                 "the lookup target is the server URL": "a project-path key outranks the runner's key"}
+        with tempfile.TemporaryDirectory() as self.tmp:
+            for shell in self._shells():
+                for mutant_name, case in drops.items():
+                    old, new = self.CHECK_MUTANTS[mutant_name]
+                    mutant = HOOK_CA_CHECK.replace(old, new)
+                    with self.subTest(shell=shell, mutant=mutant_name, case=case):
+                        run, reached, _ = self._run_check(shell, mutant, case, {"CI_SERVER_URL": self.HOST})
+                        self.assertTrue(reached, f"the mutant must let {case!r} through: {run.stderr}")
 
     def test_mutation_a_job_with_its_own_hooks_or_inherit_is_refused(self):
         for job, old in (("unit-tests", "  stage: test\n"), ("markdown-links", "  stage: lint\n"),
@@ -2725,19 +2855,30 @@ class TestCiT933PinTestGaps(_CiMutations):
 
     def test_is_network_git_line_reads_words_not_substrings(self):
         for line in ("git pull", "git ls-remote origin", "git remote update", "git clone https://x/y.git", "env git push",
-                     'sh -c "git pull"', "git -c a=b fetch", "git fetch origin"):
+                     'sh -c "git pull"', "git -c a=b fetch", "git fetch origin",
+                     # T979 (SEC-T934-02): plumbing and the dashed form
+                     "git fetch-pack https://x/y.git", "git http-fetch -a x https://x/y.git", "git send-pack x",
+                     "git http-push x", "git-fetch origin", "/usr/libexec/git-core/git-fetch-pack https://x/y.git",
+                     "git-ls-remote origin"):
             with self.subTest(line=line):
                 self.assertTrue(is_network_git_line(line))
         for line in (GIT_CA_PIN_CHECK, f"mkdir {DRIFT_GATE_CA_PATH}", "git status", "git config --global a b",
-                     "echo fetch", "pip install gitpython"):
+                     "echo fetch", "pip install gitpython", "git-config --list", "sh scripts/fetch-pack.sh"):
             with self.subTest(line=line):
                 self.assertFalse(is_network_git_line(line))
+        # documented gaps of the closed set (SEC-T934-02): NOT matched. The tag jobs' exact line pins refuse them; in a
+        # branch job they would pass this tripwire (see NETWORK_GIT_SUBCOMMANDS)
+        for line in ("git f origin", "g''it fetch", '"$G" fetch origin', "git upload-pack x"):
+            with self.subTest(gap=line):
+                self.assertFalse(is_network_git_line(line))
 
-    def test_mutation_any_network_git_subcommand_in_a_branch_job_is_refused(self):
+    def test_mutation_a_listed_network_git_subcommand_in_a_branch_job_is_refused(self):
+        """Each listed subcommand (NETWORK_GIT_SUBCOMMANDS, a closed set), not any network call."""
         for name, (_, pinned) in BRANCH_FETCH_JOBS.items():
             second = f"    - {pinned[3]}\n"
             for added in ("git pull", "git ls-remote origin", "git remote update", "git clone https://gitlab.invalid/g/p.git x",
-                          "git -c http.sslCAInfo=/other-ca fetch origin", "git push origin develop", "sh -c 'git pull'"):
+                          "git -c http.sslCAInfo=/other-ca fetch origin", "git push origin develop", "sh -c 'git pull'",
+                          "git fetch-pack https://gitlab.invalid/g/p.git", "git-fetch origin", "git http-fetch -a x u"):
                 with self.subTest(job=name, added=added):
                     self._assert_ci_refused(self._mutated_job(second, f"{second}    - {added}\n", name),
                                             f"{name}: the fetches must be exactly")
@@ -2883,8 +3024,10 @@ class TestCheckGitCaPinScript(unittest.TestCase):
                              text=True, timeout=30, check=False)
         self.assert_refused(run, "usage:")
 
+    # T979 (SEC-T934-01): GIT_SSL_VERSION and GIT_SSL_CIPHER_LIST, as named in git-config(1) under http.sslVersion and
+    # http.sslCipherList (git's Documentation/config/http.adoc, read 2026-12-12; also the local git 2.43 man page).
     GIT_SSL_NAMES = ("GIT_SSL_CAINFO", "GIT_SSL_CAPATH", "GIT_SSL_NO_VERIFY", "GIT_SSL_CERT", "GIT_SSL_KEY",
-                     "GIT_SSL_CERT_PASSWORD_PROTECTED")
+                     "GIT_SSL_CERT_PASSWORD_PROTECTED", "GIT_SSL_VERSION", "GIT_SSL_CIPHER_LIST")
 
     def test_a_git_ssl_variable_is_refused_even_when_empty_and_its_value_is_not_printed(self):
         """T933 (SEC-T932-01): the name alone decides; git reads these after its configuration."""
@@ -2912,6 +3055,31 @@ class TestCheckGitCaPinScript(unittest.TestCase):
         self.env.update({"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "http.sslVerify", "GIT_CONFIG_VALUE_0": "false"})
         self.assert_refused(self.run_check(), why)
 
+    def test_a_tls_version_or_cipher_list_key_is_refused_in_every_scope_and_form_whatever_its_value(self):
+        """T979 (SEC-T934-01): plain and URL-specific (also for a URL with a user or another host), local, global and
+        through the environment, a bare key too; the value is never printed."""
+        why = "an http.sslVersion, http.sslCipherList or URL-specific form of them is set"
+        for scope in ("--local", "--global"):
+            for name in ("sslVersion", "sslCipherList", "SSLVERSION"):
+                for url in ("", "https://gitlab.invalid.", "https://gitlab.invalid/group.", f"https://{self.SECRET}@gitlab.invalid.",
+                            "https://other.invalid."):
+                    for value in ("tlsv1", "", f"/other-ca-{self.SECRET}"):
+                        key = f"http.{url}{name}"
+                        with self.subTest(scope=scope, key=key, value=value):
+                            self.git_config(key, value, scope=scope)
+                            self.assert_refused(self.run_check(), why)
+                            self.git_config("--unset", key, scope=scope)
+        (self.d / "home" / "gitconfig").write_text("[http]\n\tsslVersion\n", encoding="utf-8")  # a bare key
+        self.assert_refused(self.run_check(), why)
+        (self.d / "home" / "gitconfig").write_text("", encoding="utf-8")
+        for key in ("http.sslCipherList", "http.https://gitlab.invalid.sslVersion"):
+            with self.subTest(env_key=key):
+                env = dict(self.env)
+                self.env.update({"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": key, "GIT_CONFIG_VALUE_0": "/other-ca"})
+                self.assert_refused(self.run_check(), why)
+                self.env = env
+        self.assertEqual(self.run_check().returncode, 0)
+
     def test_ssl_verify_true_or_bare_passes(self):
         self.git_config("http.sslVerify", "true")
         self.git_config("http.https://gitlab.invalid.sslVerify", "true")
@@ -2930,19 +3098,23 @@ class TestCheckGitCaPinScript(unittest.TestCase):
             "GIT_SSL_KEY": ('[ -z "${GIT_SSL_KEY+x}" ] || fail', "true || fail"),
             "GIT_SSL_CERT_PASSWORD_PROTECTED": ('[ -z "${GIT_SSL_CERT_PASSWORD_PROTECTED+x}" ] ||', "true ||"),
             "sslverify": ('[ "$value" = true ] || exit 1', "true"),
+            "GIT_SSL_VERSION": ('[ -z "${GIT_SSL_VERSION+x}" ] || fail', "true || fail"),
+            "GIT_SSL_CIPHER_LIST": ('[ -z "${GIT_SSL_CIPHER_LIST+x}" ] || fail', "true || fail"),
+            "sslversion": ('[ "$status" -eq 1 ] || fail "an http.sslVersion', 'true || fail "an http.sslVersion'),
         }
+        keys = {"sslverify": ("http.sslVerify", "false"), "sslversion": ("http.https://gitlab.invalid.sslVersion", "tlsv1")}
         for name, (old, new) in mutants.items():
             with self.subTest(name):
                 self.assertEqual(text.count(old), 1, old)
                 copy = self.d / f"mutant-{name}.sh"
                 copy.write_text(text.replace(old, new), encoding="utf-8")
-                if name == "sslverify":
-                    self.git_config("http.sslVerify", "false")
+                if name in keys:
+                    self.git_config(*keys[name])
                 else:
                     self.env[name] = ""
                 run = subprocess.run(["sh", str(copy), str(self.d / "ca.pem"), str(self.d / "empty"), self.URL],
                                      cwd=self.d / "repo", env=self.env, capture_output=True, text=True, timeout=30, check=False)
                 self.assertEqual(run.returncode, 0, "the mutant must let the bad input through: " + run.stderr)
                 self.env.pop(name, None)
-                if name == "sslverify":
-                    self.git_config("--unset", "http.sslVerify")
+                if name in keys:
+                    self.git_config("--unset", keys[name][0])

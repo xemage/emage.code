@@ -44,7 +44,8 @@
 # in that branch's APKINDEX, and change digest and pins together. Do not add an unpinned
 # image or `apk add` (tests/functional/test_publish_release.py fails on it).
 # Test constants that change with a bump (TL-T761-08): tests/functional/test_ci_hash_pins.py holds EOL_TABLE_DATE (the day the end-of-life
-# table in eol_problems_of was written; update it, and the table, whenever a line goes end of life or at every review), PINNED_IMAGE (the
+# table in eol_problems_of was last reviewed, SEC-T904-03: eol_problems_of holds the table, eol_image_problems only parses the
+# pipeline and calls it; update the date, and the table, whenever a line goes end of life or at every review), PINNED_IMAGE (the
 # `python:3.12-alpine` pattern: edit it when the Python minor changes) and DRIFT_GATE_APK (the exact `apk add` argument list,
 # `openssl~=3.5` and `git~=2.54`: edit it when those pins move; the ca-chain-check-python job must carry the same list). Then set
 # ci_images_reviewed_on below. Full steps: docs/wiki/mcp-pin-bump-checklist.md section 3.
@@ -69,20 +70,21 @@ default:
   # so libcurl cannot add its compiled-in CA path (/etc/ssl/certs on Alpine) beside the CA file the runner pins for the
   # clone as http.<host>.sslCAInfo (= CI_SERVER_TLS_CA_FILE). GitLab runs these commands before cloning, in the helper;
   # they touch no token. No job may set its own hooks or opt out of default (test_ci_hash_pins).
-  # T946 (SEC-T932-03, plan-221, observation only): the runner writes `git config --global http.<host>.sslCAInfo
-  # "$CI_SERVER_TLS_CA_FILE"` before these hooks (docker executor, not a shared env), so the last five lines report, as
-  # fixed words only, whether the CA file variable is set, whether it is a non-empty file, whether git resolves an
-  # sslCAInfo for CI_SERVER_URL, whether that is the runner's CA file, and whether GIT_SSL_CAINFO is set. They print no
-  # path, URL or value, change no trust and always exit 0.
+  # T979 (SEC-T932-03, plan-235; the user's decision of 2026-12-08, "Replace them with one silent check"): the runner
+  # writes `git config --global http.<host>.sslCAInfo "$CI_SERVER_TLS_CA_FILE"` before these hooks (docker executor, not a
+  # shared env), so the last line fails the job before the clone unless git resolves http.sslCAInfo for the token-free
+  # "${CI_PROJECT_URL}.git" to exactly the runner's CA file, that file is a regular, non-empty file, and neither
+  # GIT_SSL_CAINFO nor GIT_SSL_CAPATH is set (even empty). It prints nothing (the lookup's output is captured and only
+  # compared, its errors go to /dev/null; an unset or empty CI_PROJECT_URL or CI_SERVER_TLS_CA_FILE makes the shell
+  # name that variable, never a value) and changes no trust. `|| exit 1` is needed: under `set -e` a failed test that is
+  # not the last command of an AND list does not stop the script. It replaces T946's five observation lines, which
+  # printed fixed words and always exited 0. A shell executor (shared env) writes the runner's key to another file,
+  # so there this line fails closed (SEC-T947-02 d).
   hooks:
     pre_get_sources_script:
       - GIT_CA_PATH_EMPTY="$(mktemp -d)"
       - git config --global http.sslCAPath "${GIT_CA_PATH_EMPTY:?}"
-      - test -n "${CI_SERVER_TLS_CA_FILE:-}" && echo ca-file-var=yes || echo ca-file-var=no
-      - test -f "${CI_SERVER_TLS_CA_FILE:-}" && test -s "${CI_SERVER_TLS_CA_FILE:-}" && echo ca-file-nonempty=yes || echo ca-file-nonempty=no
-      - git config --get-urlmatch http.sslCAInfo "${CI_SERVER_URL:-}" >/dev/null 2>&1 && echo clone-ca-config=yes || echo clone-ca-config=no
-      - test -n "${CI_SERVER_TLS_CA_FILE:-}" && test "$(git config --get-urlmatch http.sslCAInfo "${CI_SERVER_URL:-}" 2>/dev/null)" = "${CI_SERVER_TLS_CA_FILE}" && echo clone-ca-is-ca-file=yes || echo clone-ca-is-ca-file=no
-      - test -z "${GIT_SSL_CAINFO+x}" && echo git-ssl-cainfo-var=no || echo git-ssl-cainfo-var=yes
+      - test "$(git config --get-urlmatch http.sslCAInfo "${CI_PROJECT_URL:?}.git" 2>/dev/null)" = "${CI_SERVER_TLS_CA_FILE:?}" && test -f "${CI_SERVER_TLS_CA_FILE}" && test -s "${CI_SERVER_TLS_CA_FILE}" && test -z "${GIT_SSL_CAINFO+x}${GIT_SSL_CAPATH+x}" || exit 1
 
 variables:
   GIT_DEPTH: "20"
