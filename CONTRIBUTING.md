@@ -327,18 +327,36 @@ configuration would outrank the `-c` keys or holds another value (SEC-T920-04; i
 `"${CI_PROJECT_URL}.git"`, never the clone URL, and prints no path, key or value). It also fails closed when
 any of `GIT_SSL_CAINFO`, `GIT_SSL_CAPATH`, `GIT_SSL_NO_VERIFY`, `GIT_SSL_CERT`, `GIT_SSL_KEY` or
 `GIT_SSL_CERT_PASSWORD_PROTECTED` is set, even empty (git reads them after its configuration), and when an
-`http.sslVerify` or `http.<url>.sslVerify` in any scope is not `true` (T933, SEC-T932-01). `scripts/publish-release.py`
+`http.sslVerify` or `http.<url>.sslVerify` in any scope is not `true` (T933, SEC-T932-01). It also fails closed
+when `GIT_SSL_VERSION` or `GIT_SSL_CIPHER_LIST` is set, even empty, and when any `http.sslVersion`,
+`http.sslCipherList` or URL-specific form of them exists in any scope, whatever its value (T979, SEC-T934-01;
+the names are those of git-config(1), where an empty variable makes git ignore the key); it tests the variable's
+name only and discards the keys' output. `scripts/publish-release.py`
 makes the same URL-specific and `sslVerify` checks in Python before its fetches (T933, SEC-T920-04); it already
 withholds `GIT_SSL_*` from git. Whether the `dind` runner
 of `unit-tests` provides `CI_SERVER_TLS_CA_FILE` is proven only by its pipeline; if it does not, the job
 fails and the fix is on that runner, not a fallback to the image's store. The runner's own clone, which
 pins `http.<host>.sslCAInfo` to the same file itself, gets an empty `http.sslCAPath` from the `default:`
 `hooks: pre_get_sources_script` (SEC-T920-03), so libcurl does not add its compiled-in CA directory; no
-job may set its own `hooks` or `inherit`. `tests/functional/test_ci_hash_pins.py` pins these lines, the
-exact `python:3.12-alpine` digest (SEC-T918-03; also for a registry-prefixed form, T933), every network git line of the
-branch jobs (the listed network subcommands of `NETWORK_GIT_SUBCOMMANDS`, T933), and the sha256 of every `*.py` or `*.sh` file the pinned jobs call, in any directory, and
+job may set its own `hooks` or `inherit`. The same hook's last line is one silent, fail-closed check (T979,
+SEC-T932-03, the user's decision of 2026-12-08): the job stops before the clone unless git resolves
+`http.sslCAInfo` for the token-free `"${CI_PROJECT_URL}.git"` to exactly `CI_SERVER_TLS_CA_FILE`, that file is
+a regular, non-empty file, and neither `GIT_SSL_CAINFO` nor `GIT_SSL_CAPATH` is set (even empty). It prints nothing
+and changes no trust. A runner whose clone is not pinned to its CA file this way, a shell executor included
+(which writes the key to another file), fails every job there; the fix is on the runner.
+`tests/functional/test_ci_hash_pins.py` pins these lines (the hook's lines also against an allowlist of shapes), the
+exact `python:3.12-alpine` digest (SEC-T918-03; also for a registry-prefixed form, T933), the lines of the
+branch jobs that name git with one of the network subcommands listed in `NETWORK_GIT_SUBCOMMANDS` (T933; T979 added
+`fetch-pack`, `http-fetch`, `send-pack`, `http-push` and the dashed `git-fetch` form), and the sha256 of every `*.py` or `*.sh` file the pinned jobs call, in any directory, and
 of `tests/fixtures/ca-chains/SHA256SUMS` (SEC-T918-01, -02): a change to one of those files fails that
-test until its hash is updated there, and that update is reviewed by the Security Engineer.
+test until its hash is updated there, and that update is reviewed by the Security Engineer. The network git and
+script checks are tripwires over closed sets, not proofs (SEC-T934-02). The git check does not match a git alias
+defined outside the line, a split, quoted or computed word (`g''it fetch`, `"$G" fetch`, `eval`), git plumbing or
+helpers outside the list (`upload-pack`, `remote-https`), a lazy fetch from a promisor remote, or another program that
+reaches the network (`curl`, `wget`, Python). The script check sees only `*.py` and `*.sh` paths, so not a
+`python -m` module, a `.js` or `.mjs` file, or the tests that `tests/run.py` discovers. In the three tag jobs every
+line is pinned exactly anyway. In the branch jobs only the fetch lines are, so a form outside these sets passes there,
+and review of `.gitlab-ci.yml` is the control.
 
 **`wiki-sync` trusts the same kind of file (T927, TD-T923-02).** The `wiki-sync` job sends `WIKI_TOKEN`
 in `PRIVATE-TOKEN`, so it runs `python3 -I scripts/sync-wiki.py --ca-file "${CI_SERVER_TLS_CA_FILE}" --expected-host gitlab.com`.

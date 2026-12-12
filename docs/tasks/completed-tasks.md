@@ -775,3 +775,5 @@ Append-only log. Entries move here after the orchestrator marks a task `done`.
 | T976 | Batch AD: GitLab MCP 3.1.2 pin, node 24.24.0 image, root refresh (plan-234) | devops-engineer | 2026-12-12 | `99364576`, `0078b517`, root refresh `23e4b10f`; `docs/artifacts/gitlab-mcp-3-1-2-named-tool-review-v1.md` |
 | T977 | Batch AD docs: SEC-T904-01, TL-T962-01, GitLab 3.1.2 wiki text (plan-234) | technical-writer | 2026-12-12 | `cef0898c` |
 | T978 | Security review of batch AD (plan-234): CONDITIONAL_PASS; SEC-T978-01..03 LOW | security-engineer | 2026-12-12 | `docs/artifacts/security-review-t978-batch-ad-v1.md` |
+| T979 | Batch X last round: one silent fail-closed CA check, SEC-T934-01/-02, SEC-T904-03 (plan-235) | devops-engineer | 2026-12-12 | `2b2be4fe` |
+| T980 | Security review of batch X last round (plan-235): PASS; SEC-T980-01/-02 LOW | security-engineer | 2026-12-12 | `docs/artifacts/security-review-t980-batch-x-silent-check-v1.md` |
