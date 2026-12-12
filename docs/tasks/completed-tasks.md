@@ -777,3 +777,4 @@ Append-only log. Entries move here after the orchestrator marks a task `done`.
 | T978 | Security review of batch AD (plan-234): CONDITIONAL_PASS; SEC-T978-01..03 LOW | security-engineer | 2026-12-12 | `docs/artifacts/security-review-t978-batch-ad-v1.md` |
 | T979 | Batch X last round: one silent fail-closed CA check, SEC-T934-01/-02, SEC-T904-03 (plan-235) | devops-engineer | 2026-12-12 | `2b2be4fe` |
 | T980 | Security review of batch X last round (plan-235): PASS; SEC-T980-01/-02 LOW | security-engineer | 2026-12-12 | `docs/artifacts/security-review-t980-batch-x-silent-check-v1.md` |
+| T981 | Tracked-debt register v47 (plan-236): 847 ids, 64 tracked-LOW + K-20; item 55 (GitLab 3.x migration) | tech-lead | 2026-12-12 | `docs/artifacts/tracked-debt-register-v47.md` |
