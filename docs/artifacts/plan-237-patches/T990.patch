@@ -1,0 +1,37 @@
+diff --git a/implementation/_extras/README.md b/implementation/_extras/README.md
+new file mode 100644
+index 00000000..739b02c9
+--- /dev/null
++++ b/implementation/_extras/README.md
+@@ -0,0 +1,3 @@
++# Extras
++
++Files that a platform manifest copies unchanged into its output (`extras` in `implementation/platforms/<platform>.json`). No manifest uses this at present. Keep the folder: the generator and its tests read it.
+diff --git a/implementation/_extras/github/hooks/post-edit-reminder.json b/implementation/_extras/github/hooks/post-edit-reminder.json
+deleted file mode 100644
+index b5d8e0b2..00000000
+--- a/implementation/_extras/github/hooks/post-edit-reminder.json
++++ /dev/null
+@@ -1,9 +0,0 @@
+-[
+-  {
+-    "event": "postEditFile",
+-    "command": "echo",
+-    "args": [
+-      "Post-edit checklist:\n1. Code follows coding standards (naming, error handling, patterns)\n2. Security: input validation, no SQL injection, no hardcoded secrets, auth checks\n3. Artifact versioning: reference consumed artifact versions, name outputs as <type>-vN.md\n4. Task tracking: update task status in docs/tasks/active-tasks.md if applicable\n5. Run lint and tests before committing\n6. Use conventional commits: <type>(<scope>): <description>"
+-    ]
+-  }
+-]
+diff --git a/implementation/platforms/github.json b/implementation/platforms/github.json
+index d65b2275..fe493f4b 100644
+--- a/implementation/platforms/github.json
++++ b/implementation/platforms/github.json
+@@ -32,7 +32,5 @@
+     "outputFile": "../.vscode/mcp.json",
+     "format": "vscode"
+   },
+-  "extras": [
+-    { "from": "_extras/github/hooks/post-edit-reminder.json", "to": "hooks/post-edit-reminder.json" }
+-  ]
++  "extras": []
+ }

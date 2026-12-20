@@ -1,0 +1,217 @@
+diff --git a/docs/wiki/instructions-overview.md b/docs/wiki/instructions-overview.md
+index e2b7657f..65a0bb7c 100644
+--- a/docs/wiki/instructions-overview.md
++++ b/docs/wiki/instructions-overview.md
+@@ -29,7 +29,7 @@ the two into one page would blur that distinction rather than clarify it.
+ |-------------|-----------|------|
+ | `coding-standards` | `**/*.{ts,js,py,java,cs,go,rs,rb,php,swift,kt}` | Naming conventions, function-design limits (max 50 lines, max 4 parameters, early returns), error-handling patterns, baseline security hygiene, code organization, and the `<type>-vN.md` artifact-versioning convention every other knowledge-base component's own filename follows. |
+ | `git-workflow` | `**` | Short always-on rule: no direct commits to `main`/`develop` (docs and ledger changes included), branch and worktree names, Conventional Commits format and merge request rules. The worktree and recovery commands are in skill `worktree-isolation`. |
+-| `poc-guidelines` | `**` | Hypothesis-first validation for PoC workstreams, mandatory `POC-DEBT` shortcut tagging, and the Debt Scorecard a PoC cannot be marked complete without. |
++| `poc-guidelines` | `**/{POC-DEBT-SCORECARD,TECHNICAL-DEBT}.md` | Hypothesis-first validation for PoC workstreams, mandatory `POC-DEBT` shortcut tagging, and the Debt Scorecard a PoC cannot be marked complete without. |
+ | `security-guidelines` | `**` | OWASP Top 10 prevention patterns, agent permission classification (write-capable vs. read-only vs. conditional), and the Immutable Security Constraints that no agent or PoC time pressure may override. |
+ 
+ `coding-standards` and `security-guidelines` are the two instructions
+diff --git a/implementation/knowledge/agents/poc-orchestrator.md b/implementation/knowledge/agents/poc-orchestrator.md
+index 4bd1e46b..031c1e8b 100644
+--- a/implementation/knowledge/agents/poc-orchestrator.md
++++ b/implementation/knowledge/agents/poc-orchestrator.md
+@@ -17,6 +17,17 @@ Always begin by restating the hypothesis in this format:
+ - **Success signal:** [Observable evidence that validates the hypothesis]
+ - **Timebox:** [Maximum time/effort for this PoC]
+ 
++## Rule File
++
++The `poc-guidelines` rule does not load by itself, because production work does not need it. Read it before you write the plan, and give its path as the first input of every delegation:
++
++| Platform | Path |
++|----------|------|
++| Claude Code | `.claude/rules/poc-guidelines.md` |
++| GitHub Copilot | `.github/instructions/poc-guidelines.instructions.md` |
++| Opencode | `.opencode/instructions/poc-guidelines.md` |
++| Cline | `.clinerules/poc-guidelines.md` |
++
+ ## Plan-Approve-Execute (PoC-Adapted)
+ 
+ ### PLAN PHASE (lightweight)
+@@ -82,7 +93,7 @@ Always begin by restating the hypothesis in this format:
+ Every delegation includes:
+ 1. **Objective**: What to accomplish
+ 2. **Hypothesis context**: The PoC hypothesis and success signal
+-3. **Inputs**: Relevant artifacts (versioned)
++3. **Inputs**: The path of the `poc-guidelines` rule (§ Rule File), then the relevant artifacts (versioned)
+ 4. **Speed directive**: "Optimize for demo speed, not production quality. Security is the exception: simplify how a security control is built, but never omit, remove or weaken one the code needs, never commit a secret, never use real PII, and never breach any other Immutable Security Constraint (`security-guidelines.md`)."
+ 5. **Debt tagging**: "Tag all shortcuts with `POC-DEBT` comments per `poc-guidelines.md`. Report known gaps."
+ 6. **Expected outputs**: Artifacts to produce
+diff --git a/implementation/knowledge/commands/evaluate-poc.md b/implementation/knowledge/commands/evaluate-poc.md
+index 7bd67673..3be40c3b 100644
+--- a/implementation/knowledge/commands/evaluate-poc.md
++++ b/implementation/knowledge/commands/evaluate-poc.md
+@@ -8,6 +8,8 @@ audience: both
+ 
+ Evaluate the current PoC and determine whether it validates the stated hypothesis.
+ 
++Read the `poc-guidelines` rule first (`poc-orchestrator` agent § Rule File names its path).
++
+ ## Evaluation Framework
+ 
+ Please return:
+diff --git a/implementation/knowledge/commands/new-poc.md b/implementation/knowledge/commands/new-poc.md
+index 39a10680..bd7b9bbc 100644
+--- a/implementation/knowledge/commands/new-poc.md
++++ b/implementation/knowledge/commands/new-poc.md
+@@ -8,6 +8,8 @@ audience: both
+ 
+ I want to start a proof-of-concept project.
+ 
++Read the `poc-guidelines` rule first (`poc-orchestrator` agent § Rule File names its path).
++
+ ## Phase 0: Lightweight Plan
+ 
+ 1. **Create a lightweight PoC plan** before execution:
+diff --git a/implementation/knowledge/commands/poc-demo.md b/implementation/knowledge/commands/poc-demo.md
+index 58e7840c..c80466df 100644
+--- a/implementation/knowledge/commands/poc-demo.md
++++ b/implementation/knowledge/commands/poc-demo.md
+@@ -8,6 +8,8 @@ audience: both
+ 
+ Prepare a polished PoC demo package for stakeholder review.
+ 
++Read the `poc-guidelines` rule first (`poc-orchestrator` agent § Rule File names its path).
++
+ ## Demo Package
+ 
+ Please provide:
+diff --git a/implementation/knowledge/instructions/poc-guidelines.md b/implementation/knowledge/instructions/poc-guidelines.md
+index 940fcdd9..f253e180 100644
+--- a/implementation/knowledge/instructions/poc-guidelines.md
++++ b/implementation/knowledge/instructions/poc-guidelines.md
+@@ -1,16 +1,16 @@
+ ---
+ description: "Use for proof-of-concept workstreams where speed and hypothesis validation are primary goals. Enforces mandatory debt tracking, hypothesis-first validation, and debt scorecards."
+-applyTo: "**"
++applyTo: "**/{POC-DEBT-SCORECARD,TECHNICAL-DEBT}.md"
+ maturity: stable
+ ---
+ 
+ # PoC Guidelines
+ 
+ ## Rails
+-**Inputs**: Triggers on `**` — applies whenever `poc-orchestrator` or a PoC
+-specialist agent begins hypothesis-driven exploratory work, per
+-`poc-orchestrator.md`'s Plan Phase, which restates the hypothesis before any
+-task is created.
++**Inputs**: Applies whenever `poc-orchestrator` or a PoC specialist agent does
++hypothesis-driven exploratory work. It loads by itself only when a PoC debt
++file is opened. `poc-orchestrator` reads it before the Plan Phase and names its
++path in every delegation (`poc-orchestrator.md` § Rule File).
+ 
+ **Out of scope**: Does not apply to production-track work — see
+ `git-workflow.md` and `coding-standards.md` for that track's rules instead.
+diff --git a/implementation/platforms/opencode.json b/implementation/platforms/opencode.json
+index 819dad68..33868bb4 100644
+--- a/implementation/platforms/opencode.json
++++ b/implementation/platforms/opencode.json
+@@ -42,8 +42,7 @@
+       "instructions": [
+         "instructions/coding-standards.md",
+         "instructions/git-workflow.md",
+-        "instructions/security-guidelines.md",
+-        "instructions/poc-guidelines.md"
++        "instructions/security-guidelines.md"
+       ]
+     }
+   }
+diff --git a/tests/_baselines/context-size.json b/tests/_baselines/context-size.json
+index d1c78d6e..ef48b109 100644
+--- a/tests/_baselines/context-size.json
++++ b/tests/_baselines/context-size.json
+@@ -1,7 +1,7 @@
+ {
+   "note": "Ceilings in characters for the text that every session loads (scripts/context_size.py). Raise one only in the merge request that needs it, with the reason in its plan.",
+   "max_chars": {
+-    "claude-code": 30500,
+-    "opencode": 35500
++    "claude-code": 21000,
++    "opencode": 25500
+   }
+ }
+diff --git a/tests/functional/test_platform_projections.py b/tests/functional/test_platform_projections.py
+index ae3e834e..2445aef4 100644
+--- a/tests/functional/test_platform_projections.py
++++ b/tests/functional/test_platform_projections.py
+@@ -404,8 +404,7 @@ class TestPlatformProjections(unittest.TestCase):
+         # maturity-evidence: instruction/coding-standards
+         # maturity-evidence: instruction/git-workflow
+         # maturity-evidence: instruction/security-guidelines
+-        # maturity-evidence: instruction/poc-guidelines
+-        # This assertion genuinely exercises all four instructions: it fails if any
++        # This assertion genuinely exercises all three instructions: it fails if any
+         # one of them is dropped from, reordered in, or renamed within the opencode
+         # projection's `instructions` list.
+         self.assertEqual(
+@@ -414,7 +413,6 @@ class TestPlatformProjections(unittest.TestCase):
+                 "instructions/coding-standards.md",
+                 "instructions/git-workflow.md",
+                 "instructions/security-guidelines.md",
+-                "instructions/poc-guidelines.md",
+             ],
+         )
+ 
+diff --git a/tests/functional/test_rule_scopes.py b/tests/functional/test_rule_scopes.py
+index 73988093..95e63f9b 100644
+--- a/tests/functional/test_rule_scopes.py
++++ b/tests/functional/test_rule_scopes.py
+@@ -1,9 +1,11 @@
+ """plan-237: what every session loads stays short, and what is no longer always loaded stays findable.
+ 
+ - `git-workflow` is the only rule with `applyTo: "**"`, and it is short; its commands are in skill `worktree-isolation`.
++- `poc-guidelines` loads for PoC work only; the PoC orchestrator names its path.
+ """
+ from __future__ import annotations
+ 
++import json
+ import re
+ import subprocess
+ import tempfile
+@@ -11,7 +13,7 @@ import unittest
+ from pathlib import Path
+ 
+ from tests._helpers.frontmatter import parse_file
+-from tests._helpers.repo import knowledge_root
++from tests._helpers.repo import implementation_root, knowledge_root
+ 
+ RULES = knowledge_root() / "instructions"
+ SKILLS = knowledge_root() / "skills"
+@@ -67,5 +69,32 @@ class GitRuleTests(unittest.TestCase):
+             self.assertEqual(sh("cat c"), "dirty")
+ 
+ 
++class PocRuleTests(unittest.TestCase):
++    # maturity-evidence: instruction/poc-guidelines
++    PATHS = {"claude-code": ".claude/rules/poc-guidelines.md",
++             "github": ".github/instructions/poc-guidelines.instructions.md",
++             "opencode": ".opencode/instructions/poc-guidelines.md",
++             "cline": ".clinerules/poc-guidelines.md"}
++
++    def test_the_poc_rule_does_not_load_in_production_work(self):
++        self.assertEqual(scope("poc-guidelines"), "**/{POC-DEBT-SCORECARD,TECHNICAL-DEBT}.md")
++        for platform, rel in self.PATHS.items():
++            front = parse_file(implementation_root() / rel)[0]
++            with self.subTest(platform=platform):
++                self.assertEqual(front.get("paths") or front.get("applyTo"), scope("poc-guidelines"))
++        opencode = json.loads((implementation_root() / ".opencode" / "opencode.json").read_text(encoding="utf-8"))
++        self.assertNotIn("instructions/poc-guidelines.md", opencode["instructions"])
++
++    def test_the_poc_orchestrator_names_the_path_on_every_platform_and_passes_it_on(self):
++        text = body(knowledge_root() / "agents" / "poc-orchestrator.md")
++        section = text.split("## Rule File", 1)[1].split("\n## ", 1)[0]
++        for rel in self.PATHS.values():
++            self.assertIn(f"`{rel}`", section)
++        self.assertRegex(text, r"3\. \*\*Inputs\*\*: The path of the `poc-guidelines` rule")
++        for command in ("new-poc", "evaluate-poc", "poc-demo"):
++            with self.subTest(command=command):
++                self.assertIn("Read the `poc-guidelines` rule first", body(knowledge_root() / "commands" / f"{command}.md"))
++
++
+ if __name__ == "__main__":
+     unittest.main()

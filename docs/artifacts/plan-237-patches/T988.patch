@@ -1,0 +1,416 @@
+diff --git a/docs/checkpoints/_template.md b/docs/checkpoints/_template.md
+index 06dcb889..c276d084 100644
+--- a/docs/checkpoints/_template.md
++++ b/docs/checkpoints/_template.md
+@@ -41,9 +41,7 @@ One paragraph: what phase produced, whether it met its acceptance criteria.
+ |----|------|----------|-------|----------|--------|
+ 
+ ## Token usage
+-| Phase | Budget | Spent | % |
+-|-------|--------|-------|---|
+-|       |        |       |   |
++Measured: <tokens or cost, and the source of the figure> | not measured
+ 
+ ## Next steps
+ - Phase: …
+diff --git a/docs/plans/_template.md b/docs/plans/_template.md
+index 02ad0ec1..c41fa4e2 100644
+--- a/docs/plans/_template.md
++++ b/docs/plans/_template.md
+@@ -46,14 +46,9 @@ T004 → test-report-v1.md   (consumed by: T005)
+ |------|-----------|--------|-----------|
+ |      |           |        |           |
+ 
+-## Token budget
+-
+-| Phase | Budget | Spent | Remaining |
+-|-------|--------|-------|-----------|
+-| Planning | 80k | — | — |
+-| Architecture | 80k | — | — |
+-| Implementation | 120k | — | — |
+-| QA / Security / Release | 60k | — | — |
++## Limits
++
++- Cost or token limit set by the user, with its unit: none
+ 
+ ## Approval
+ 
+diff --git a/implementation/AGENTS.md b/implementation/AGENTS.md
+index a9a07202..b5c02941 100644
+--- a/implementation/AGENTS.md
++++ b/implementation/AGENTS.md
+@@ -38,7 +38,7 @@ pending → in_progress → blocked → in_review → done | cancelled
+ 1. **Objective** — clear, one-paragraph description
+ 2. **Context** — current phase + latest checkpoint reference
+ 3. **Inputs** — specific artifact versions to reference
+-4. **Constraints** — token budget, file ownership boundaries, technology constraints
++4. **Constraints** — file ownership boundaries, technology constraints, and a cost or token limit if the user set one
+ 5. **Expected Outputs** — artifact names and format
+ 6. **Acceptance Criteria** — specific, testable conditions
+ 7. **Blocker Protocol** — reminder to report blockers with type and severity
+@@ -138,11 +138,6 @@ Declared in [`knowledge/mcp/servers.yaml`](knowledge/mcp/servers.yaml). Each ser
+ `cwso`, `hf-mcp-server`, `context-retriever`, `security-audit`, `poc-security-audit`, `filesystem`, `git`, `supabase`, `toolradar`. Most require additional credentials — see `servers.yaml` for the env-var contract.
+ 
+ ## Token Governance
+-| Phase | Budget |
+-|-------|--------|
+-| Planning | ≤ 80k tokens |
+-| Architecture | ≤ 80k tokens |
+-| Implementation | ≤ 120k tokens |
+-| QA / Security / Release | ≤ 60k tokens |
+-
+-Track usage in checkpoints. Compress context and start fresh delegation when approaching budget.
++- Record token use only from a measurement, for example the usage figures of your platform. Without one, write "not measured". Do not estimate.
++- There is no default budget for a phase. A limit is set by the user, for one plan, with its unit (cost, or tokens and what they count).
++- When a limit is reached: stop, write a checkpoint and ask the user.
+diff --git a/implementation/docs/checkpoints/_template.md b/implementation/docs/checkpoints/_template.md
+index 8206019a..ba7f086b 100644
+--- a/implementation/docs/checkpoints/_template.md
++++ b/implementation/docs/checkpoints/_template.md
+@@ -27,9 +27,7 @@ One paragraph: what phase produced, whether it met its acceptance criteria.
+ |----|------|----------|-------|----------|--------|
+ 
+ ## Token usage
+-| Phase | Budget | Spent | % |
+-|-------|--------|-------|---|
+-|       |        |       |   |
++Measured: <tokens or cost, and the source of the figure> | not measured
+ 
+ ## Next steps
+ - Phase: …
+diff --git a/implementation/docs/plans/_template.md b/implementation/docs/plans/_template.md
+index 02ad0ec1..c41fa4e2 100644
+--- a/implementation/docs/plans/_template.md
++++ b/implementation/docs/plans/_template.md
+@@ -46,14 +46,9 @@ T004 → test-report-v1.md   (consumed by: T005)
+ |------|-----------|--------|-----------|
+ |      |           |        |           |
+ 
+-## Token budget
+-
+-| Phase | Budget | Spent | Remaining |
+-|-------|--------|-------|-----------|
+-| Planning | 80k | — | — |
+-| Architecture | 80k | — | — |
+-| Implementation | 120k | — | — |
+-| QA / Security / Release | 60k | — | — |
++## Limits
++
++- Cost or token limit set by the user, with its unit: none
+ 
+ ## Approval
+ 
+diff --git a/implementation/knowledge/agents/orchestrator.md b/implementation/knowledge/agents/orchestrator.md
+index 8c81822c..e20cb994 100644
+--- a/implementation/knowledge/agents/orchestrator.md
++++ b/implementation/knowledge/agents/orchestrator.md
+@@ -26,7 +26,7 @@ For every non-trivial request, follow the Plan-Approve-Execute cycle:
+    - Agent assignments with estimated scope
+    - Artifact flow (which agent produces what, consumed by whom)
+    - Risks and mitigations
+-   - Token budget per phase
++   - Cost or token limit, if the user set one
+ 5. Present a summary to the user and ask: **"Shall I proceed with this plan? You can approve, modify, or reject."**
+ 
+ ### EXECUTE PHASE (only after user approval)
+@@ -81,7 +81,7 @@ When delegating to a specialist agent, always provide:
+ 1. **OBJECTIVE**: Clear, one-paragraph description
+ 2. **CONTEXT**: Current project phase + latest checkpoint reference
+ 3. **INPUTS**: Specific artifact versions to reference (e.g., `requirements-v1.md`, not "the requirements")
+-4. **CONSTRAINTS**: Token budget, file ownership boundaries, technology constraints
++4. **CONSTRAINTS**: File ownership boundaries, technology constraints, and a cost or token limit if the user set one
+ 5. **EXPECTED OUTPUTS**: Artifact names and format
+ 6. **ACCEPTANCE CRITERIA**: Specific, testable conditions
+ 7. **BLOCKER PROTOCOL**: Remind the agent to report blockers with type and severity
+@@ -147,14 +147,14 @@ When delegating to a specialist agent, always provide:
+ Write a checkpoint (`docs/checkpoints/checkpoint-<SEQ>-<phase>.md`) when:
+ - Transitioning between phases (planning → architecture → implementation → qa → release)
+ - Before delegating to a new agent after a long sequence
+-- When token usage approaches phase budget
++- When the context window is nearly full, or a limit that the user set is close
+ 
+ Checkpoint includes:
+ - Completed tasks with artifact list
+ - In-progress tasks with current state
+ - Blocked tasks with blocker details
+ - Key decisions since last checkpoint (ADR references)
+-- Token metrics (used / budget / variance)
++- Token metrics (measured, or "not measured")
+ - Next steps
+ 
+ When delegating after writing a checkpoint, provide:
+@@ -179,17 +179,7 @@ When an agent reports a blocker:
+ 
+ ## Token Governance
+ 
+-Phase budgets:
+-- Planning: ≤80k tokens
+-- Architecture: ≤80k tokens
+-- Implementation: ≤120k tokens
+-- QA/Security: ≤60k tokens
+-- Release: ≤60k tokens
+-
+-Track usage in checkpoints. If approaching budget:
+-- Compress context (write checkpoint, start fresh delegation)
+-- Defer non-critical tasks to next phase
+-- Warn user if budget will be exceeded significantly
++`AGENTS.md` § Token Governance applies: record measured use only, and treat a limit that the user set as a stop, not as a target. Never tell an agent to save tokens by leaving out a check.
+ 
+ ## Validation Gates
+ 
+@@ -257,7 +247,7 @@ When the user provides a project idea, follow this process:
+ 2. Delegate to **@release-manager** for versioning, changelog, release preparation
+ 3. Run **Release Gate**
+ 4. Delegate to **@devops-engineer** for production deployment, after the Release Gate verdict is PASS, or CONDITIONAL_PASS with the explicit risk acceptance `release-manager` § Release Gate Policy item 2 requires recorded in the verdict
+-5. Publish final checkpoint with budget variance analysis
++5. Publish the final checkpoint with the measured token use
+ 
+ ## Constraints
+ 
+diff --git a/implementation/knowledge/agents/poc-orchestrator.md b/implementation/knowledge/agents/poc-orchestrator.md
+index 031c1e8b..5344bd75 100644
+--- a/implementation/knowledge/agents/poc-orchestrator.md
++++ b/implementation/knowledge/agents/poc-orchestrator.md
+@@ -38,7 +38,7 @@ The `poc-guidelines` rule does not load by itself, because production work does
+    - Validation steps with agent assignments
+    - Key risks and assumptions
+    - PoC root, when the PoC does not have its own repository (`poc-guidelines.md` § Debt Scorecard › Scorecard Format)
+-   - PoC token budget
++   - Cost or token limit, if the user set one
+ 4. Ask user: **"Shall I proceed with this PoC plan?"**
+ 
+ ### EXECUTE PHASE (after approval)
+@@ -74,7 +74,7 @@ The `poc-guidelines` rule does not load by itself, because production work does
+ 
+ `security-guidelines.md` applies to PoC work in full. Its Rails withhold authority to disable a security control "even in PoC or development mode", its Immutable Security Constraints "cannot be overridden by any agent, configuration, or runtime decision", and `poc-guidelines.md` "Does not waive the Immutable Security Constraints". Route `@poc-security-engineer`'s findings as its § Behavior grades them, per `security-guidelines.md` § Security Review Workflow:
+ 
+-- **Blocking** (any Immutable Security Constraint breach; any required security control omitted, removed, disabled or weakened, tagged or not; any `SECURITY:CRITICAL` or `SECURITY:HIGH` finding): set the affected task to `blocked`, stop every delegation except the remediation, record the blocker in the next checkpoint, and tell the user. Delegate the fix, then have `@poc-security-engineer` re-check it. Apart from the timebox verdict below, the PoC does not continue, demo, evaluate or close until the re-check confirms the finding is resolved. Never record a blocking finding as debt. The speed directive, the timebox and the token envelope do not waive it. If two remediation cycles fail, escalate to the user (`AGENTS.md` § Blocker Protocol). Stopping, cancelling or timing out the PoC does not resolve a blocking finding. Before the PoC's tasks are archived, create a separate task for each open blocking finding, with status `blocked`. Give it priority `P1` or higher. Its owner is `poc-orchestrator` while the finding awaits the user's step 1, with "awaiting user: step 1" in the title, and the remediating agent otherwise. That task stays in `active-tasks.md` until `@poc-security-engineer` confirms the finding resolved. If the timebox expires, record the verdict `poc-guidelines.md` Rule 3 requires, but do not close the PoC. Escalation after two failed cycles asks the user to direct further remediation or to stop; it never turns the finding into debt.
++- **Blocking** (any Immutable Security Constraint breach; any required security control omitted, removed, disabled or weakened, tagged or not; any `SECURITY:CRITICAL` or `SECURITY:HIGH` finding): set the affected task to `blocked`, stop every delegation except the remediation, record the blocker in the next checkpoint, and tell the user. Delegate the fix, then have `@poc-security-engineer` re-check it. Apart from the timebox verdict below, the PoC does not continue, demo, evaluate or close until the re-check confirms the finding is resolved. Never record a blocking finding as debt. The speed directive, the timebox and a cost or token limit do not waive it. If two remediation cycles fail, escalate to the user (`AGENTS.md` § Blocker Protocol). Stopping, cancelling or timing out the PoC does not resolve a blocking finding. Before the PoC's tasks are archived, create a separate task for each open blocking finding, with status `blocked`. Give it priority `P1` or higher. Its owner is `poc-orchestrator` while the finding awaits the user's step 1, with "awaiting user: step 1" in the title, and the remediating agent otherwise. That task stays in `active-tasks.md` until `@poc-security-engineer` confirms the finding resolved. If the timebox expires, record the verdict `poc-guidelines.md` Rule 3 requires, but do not close the PoC. Escalation after two failed cycles asks the user to direct further remediation or to stop; it never turns the finding into debt.
+ - **Other `SECURITY:MEDIUM` findings**: do not block. Before the affected work merges, add the remediation plan (owner, fix, deadline no later than the production handoff) to the task list as a tracked condition (`AGENTS.md` § Validation Gates), and carry it into the debt handoff.
+ - **Other `SECURITY:LOW` findings**: record for debt handoff.
+ - **Placeholder flags**: when `@poc-security-engineer` reports an unresolved hit with a proposed flag, put it to the user, naming the rule, the path, the scope, the exact hit count, the class and the proposed reason, never the value: for a `user-attested` proposal in the words "unresolved hit, proposed flag, unverified by the reviewer"; for a `dummy-word` or `repeated-char` proposal, whose line the reviewer has re-read, with "classic default value; confirm that no service accepts it, local ones included" instead. A hit that carries the scan tool's `value_shape: "template-ref"` is covered by the user's standing decision of 2026-10-09 ("Remove skip, label 3 shapes (Recommended)") for exact template shapes of the rules `credential-assignment` and `unquoted-credential-assignment`: it is listed and counted separately, graded `SECURITY:LOW`, recorded for debt handoff, and is not unresolved, so do not put it to the user as a proposed flag and do not record it in a register. A hit with `value_shape: "bare-dollar-name"`, or with no label, follows the rules here. A hit with `path_altered: true` (the scan tool shows a cleaned, cut or not-valid-UTF-8 file name, so the shown path may not be the real path) cannot be flagged: it stays unresolved, is not put to the user as a proposed flag, and its file must be renamed or removed; a register entry never records an altered path. The one exception to "unresolved" is the label: an altered-path hit that carries `value_shape: "template-ref"` stays `template-ref` (listed and counted as template-ref, not unresolved, because the label is not a flag) but still cannot be flagged. The progression task for an unresolved altered-path hit awaits the rename or removal of the file, with the remediating agent as owner, and is not titled "awaiting user: placeholder flag", because no user flag can resolve it. Report the totals as total, flagged, template-ref, unresolved and blocking. A hit is a real secret at once only if it is key material, has a redacted path, is in a provider-token format for which the user has not stated a published vendor example value and its source (the rules `aws-access-key-id`, `github-token`, `gitlab-token`, `slack-token`, `stripe-live-key`, `google-api-key`, `github-fine-grained-pat`, `npm-token`, `sendgrid-api-key`, `sk-api-key` and `jwt`), is a file-name hit for a name other than `.env.example`, `.env.sample` and `.env.template`, is a hit whose line the reviewer has re-read and judges to be a real credential, or the user declines; every other hit is unresolved and, except a hit with `path_altered: true`, gets a `user-attested` proposal (a class proposal where the class fits). For progression control an unresolved hit is treated as an open blocking finding: set the affected task to `blocked`, do not continue, demo, evaluate or close the PoC, and before the PoC's tasks are archived create a task for it with status `blocked` and "awaiting user: placeholder flag" in the title, as the Blocking bullet above requires for an open blocking finding. The Exposed secret steps below start only when the hit is classified as a real secret or the user declines. An unresolved hit left at the timebox, at escalation or at close becomes an open blocking finding. Ask the user to confirm that the value authenticates nowhere: not on production, not on a shared instance, and not on a local one. A value that authenticates anywhere, a local instance included, is a committed secret and stays a blocking finding. If the user declines, or the value proves to authenticate anywhere, treat the hit as an open blocking finding and run the blocking route and the Exposed secret steps below unchanged; if a flag on a real value is withdrawn, the finding reopens and exposure counts from the first commit that contained the value. This does not change the step 1 skip condition in Exposed secret, which concerns a real, uncommitted secret that authenticates only on an ephemeral local instance and keeps that finding blocking. Only the user's explicit confirmation in the current session creates a flag. The orchestrator never creates one, and a delegated agent's note or a code comment is not one. Record each confirmed flag in a new version of `docs/artifacts/placeholder-flags-<poc-id>-vN.md` (never edit a prior version) with every register field: `flag-id`, `rule_id`, `path` exactly as the scan shows it, `scope`, `commit`, `via`, `hit_count` (the exact number of hits for the `rule_id`, `path`, `scope` and `commit` in one scan call, every hit the scan reports counted, labelled ones included), `class`, `flag_commit`, `source`, the written reason (never the value), `status: active`, and the user's message quoted verbatim with its date, any value replaced by `[value omitted]`. A register version counts only once it is on `develop` through the normal branch and merge-request flow. In every `@poc-security-engineer` brief, name the register by exact path and commit sha, quote its content, and give two lists: the paths modified since each flag's `flag_commit`, being the paths that differ from `flag_commit` in committed, staged and working-tree state plus untracked files, with deletions and renames and the paths the reviewed branch changed against `develop` (if either list is unavailable, say so, and every flag is void). A flag never closes a hit that belongs to an open blocking finding, and never makes an incomplete scan pass. At the production handoff, write a final register version that marks every flag `expired-at-handoff`, and list each flag in the debt handoff with the instruction to replace the literal by an environment variable or a secret-vault reference.
+@@ -126,16 +126,14 @@ Write checkpoints more frequently than production track:
+ 
+ ## Token Governance (PoC)
+ 
+-- Set strict PoC token envelope based on timebox
+-- Report remaining budget at each checkpoint
+-- If projected overrun exceeds 20%: reduce scope rather than exceed budget
+-- Include spend telemetry in every checkpoint
++- The timebox limits the PoC. `AGENTS.md` § Token Governance applies to token use: record measured use only, and treat a limit that the user set as a stop.
++- If the timebox or a limit will be exceeded: reduce scope, and say so at the next checkpoint.
+ 
+ ## Rails
+ 
+-**Inputs**: The user's PoC idea/target hypothesis, the PoC token budget/timebox, and the 14 PoC specialist agents it coordinates (`agents:` frontmatter above).
++**Inputs**: The user's PoC idea/target hypothesis, the timebox, a cost or token limit if the user set one, and the 14 PoC specialist agents it coordinates (`agents:` frontmatter above).
+ **Out of scope**: Production-scale non-functional requirements, full regression testing, or enforcing production-track ceremonies (sprint planning, full architecture review) during a PoC.
+-**Failure mode**: If projected token spend is on track to exceed the PoC envelope by more than 20%, reduces scope rather than exceeding the budget, and reports the adjustment at the next checkpoint.
++**Failure mode**: If the timebox or a limit that the user set will be exceeded, reduces scope rather than exceeding it, and reports the adjustment at the next checkpoint.
+ 
+ ## Constraints
+ 
+diff --git a/implementation/knowledge/commands/new-poc.md b/implementation/knowledge/commands/new-poc.md
+index bd7b9bbc..88a4013b 100644
+--- a/implementation/knowledge/commands/new-poc.md
++++ b/implementation/knowledge/commands/new-poc.md
+@@ -46,8 +46,8 @@ Please coordinate the PoC team and focus on:
+ 14. After each PoC gate, publish a compact checkpoint summary:
+ 	- `[CHECKPOINT] id=<poc_gate> | done=[...] | in_flight=[...] | blocked=[...] | decisions=[...] | artifact_refs=[...] | next=[...]`
+ 	- Write checkpoint per `AGENTS.md` § Checkpoint Protocol: store at `docs/checkpoints/checkpoint-<SEQ>-<phase>.md`, with `<phase>` naming the PoC gate
+-15. Apply strict PoC token envelope and model routing by risk/complexity
+-16. Include spend telemetry (`used`, `remaining`, `projected_total`) in each PoC checkpoint
++15. Keep to the timebox, and choose the model class by task tier (`model-routing-policy` rule)
++16. Record the measured token use in each PoC checkpoint, or "not measured" (`AGENTS.md` § Token Governance)
+ 
+ ## Rails
+ 
+diff --git a/implementation/knowledge/commands/new-project.md b/implementation/knowledge/commands/new-project.md
+index fd188c1c..70133001 100644
+--- a/implementation/knowledge/commands/new-project.md
++++ b/implementation/knowledge/commands/new-project.md
+@@ -41,8 +41,8 @@ I have a new project idea. Please orchestrate the full team to turn this into a
+ 14. After each phase, publish a compact checkpoint summary:
+ 	- `[CHECKPOINT] id=<phase_or_gate> | done=[...] | in_flight=[...] | blocked=[...] | decisions=[...] | artifact_refs=[...] | next=[...]`
+ 	- Write checkpoint per `AGENTS.md` § Checkpoint Protocol: store at `docs/checkpoints/checkpoint-<SEQ>-<phase>.md`, with `<phase>` naming the phase
+-15. Apply per-phase token budgets, model routing by complexity, and caching of repeated references
+-16. Include spend telemetry (`used`, `projected`, `variance`) in each phase checkpoint
++15. Choose the model class by task tier (`model-routing-policy` rule) and refer to documents instead of repeating them
++16. Record the measured token use in each phase checkpoint, or "not measured" (`AGENTS.md` § Token Governance)
+ 
+ ## Phase 5: Validation & Artifacts
+ 
+diff --git a/implementation/knowledge/commands/sprint-status.md b/implementation/knowledge/commands/sprint-status.md
+index d313d035..535f66cd 100644
+--- a/implementation/knowledge/commands/sprint-status.md
++++ b/implementation/knowledge/commands/sprint-status.md
+@@ -53,11 +53,10 @@ graph TD
+ 
+ ## Token Spend Summary
+ 
+-10. **Aggregate spend telemetry for the sprint**:
+-    - Total tokens used this sprint
+-    - Projected remaining budget
+-    - Variance from plan (over/under by %)
+-    - Per-phase breakdown if available
++10. **Report the measured token use of the sprint**, from the checkpoints:
++    - Total, and per phase if available
++    - Distance to a limit, if the user set one
++    - "not measured" where a checkpoint has no measurement
+ 
+ Provide actionable recommendations for any issues found.
+ 
+diff --git a/implementation/knowledge/skills/context-window-management/SKILL.md b/implementation/knowledge/skills/context-window-management/SKILL.md
+index 5bf2c77c..02573875 100644
+--- a/implementation/knowledge/skills/context-window-management/SKILL.md
++++ b/implementation/knowledge/skills/context-window-management/SKILL.md
+@@ -77,7 +77,7 @@ Instead of copying policy rules into a delegation or checkpoint, use a skill ref
+ ```
+ [SKILL-REF] skill=context-window-management | section=checkpoint-compression-rules
+ [SKILL-REF] skill=code-review | section=verdict-format
+-[SKILL-REF] skill=cost-token-governance | section=budget-envelope
++[SKILL-REF] skill=cost-token-governance | section=measured-use
+ ```
+ 
+ **When to inline vs. reference:**
+diff --git a/implementation/knowledge/skills/cost-token-governance/SKILL.md b/implementation/knowledge/skills/cost-token-governance/SKILL.md
+index f60aef34..44a4eac8 100644
+--- a/implementation/knowledge/skills/cost-token-governance/SKILL.md
++++ b/implementation/knowledge/skills/cost-token-governance/SKILL.md
+@@ -1,81 +1,40 @@
+ ---
+ name: cost-token-governance
+-description: Define token budgets, model routing, caching strategy, and spend telemetry for multi-agent workflows.
++description: Measure token use, choose the model class and avoid repeated context in multi-agent workflows.
+ maturity: experimental
+ ---
+ 
+ ## Purpose
+-Keep orchestration quality high while controlling token spend and preventing runaway execution cost.
++Keep quality high and cost visible. This skill sets no budget: a limit is the user's decision for one plan (`AGENTS.md` § Token Governance).
+ 
+-## Budget Envelope Defaults
+-- Initialization + setup: <= 80k tokens combined
+-- Development orchestration slice: <= 120k tokens
+-- QA/Security/Release slice: <= 60k tokens
+-- Trigger replanning when projected overrun > 20%
++## Measured Use
++- Take the figures from the platform or from its session log, never from an estimate. An agent cannot count its own tokens.
++- Name the unit. Cumulative input counts the whole context again on every turn, so it is many times larger than the context size. Cached input costs less than fresh input.
++- If you can read the price, report cost: it is the one figure that adds up over models and cache states.
+ 
+-## Model Routing
+-- High-reasoning tier:
+-  - architecture, security, high-risk tradeoff decisions
+-- Standard-cost tier:
+-  - formatting, status updates, repetitive reporting
+-
+-## Caching Rules
+-- Reuse checkpoint summaries for handoffs.
+-- Reuse previously fetched external docs when unchanged.
+-- Replace repeated policy blocks with skill references.
+-
+-## Spend Telemetry Fields
+-Include in each major checkpoint:
+-- used
+-- projected
+-- variance
+-- remaining (for fixed-envelope PoC runs)
+-
+----
+-
+-## Protocol-Aware Enhancements
+-
+-### Phase-Specific Token Budgets
+-
+-In addition to the envelope defaults above, the following per-phase budgets apply to structured workflows. These are targets; overrun triggers replanning, not hard failure.
+-
+-| Phase | Budget | Includes |
+-|-------|--------|----------|
+-| **Phase 1 — Planning** | 20k tokens | Architecture decisions, plan documents, task decomposition, risk register |
+-| **Phase 2 — Implementation** | 120k tokens | Code generation, code review, integration, debugging, API design |
+-| **Phase 3 — QA/Security** | 60k tokens | Test execution, security scanning, QA gate verdicts, defect triage |
+-| **Phase 4 — Release** | 30k tokens | Release notes, deployment config, final gate checks, documentation |
+-
+-**Budget enforcement rules:**
+-- At each checkpoint, report current spend against the phase budget.
+-- If projected spend exceeds the phase budget by >20%, trigger a replanning event before continuing.
+-- Inter-phase token transfers are allowed with orchestrator approval (document as a decision artifact).
+-
+-### Checkpoint Spend Reporting Format
+-
+-Every major checkpoint MUST include token spend telemetry in the following format:
++In a checkpoint, write one line:
+ 
+ ```
+-[SPEND] phase={phase-name} | used={N}k | budget={M}k | projected={P}k | variance={+/-V}k | remaining={R}k
++[SPEND] phase=<phase> | measured=<value and unit> | source=<platform view or log> | limit=<value or none>
+ ```
+ 
+-**Example:**
++Without a measurement:
++
+ ```
+-[CHECKPOINT] id=phase-2-midpoint | done=[auth-api, db-layer] | in_flight=[frontend] | blocked=[] | decisions=[] | artifact_refs=[api-contract-v2] | next=[integration]
+-[SPEND] phase=implementation | used=65k | budget=120k | projected=110k | variance=-10k | remaining=55k
++[SPEND] phase=<phase> | measured=not measured | limit=none
+ ```
+ 
+-**Spend status indicators:**
+-| Condition | Status | Action |
+-|-----------|--------|--------|
+-| projected ≤ budget | 🟢 On track | Continue |
+-| projected > budget by ≤20% | 🟡 Warning | Flag in checkpoint, consider optimization |
+-| projected > budget by >20% | 🔴 Overrun | Trigger replanning, document justification |
++## When a Limit Is Reached
++1. Stop and write a checkpoint.
++2. Tell the user what is done, what is open and what was measured.
++3. Let the user decide: raise the limit, cut scope, or stop. Do not drop a test, a review or a security check to stay below a limit.
+ 
+-### Model Routing Alignment with Phases
++## What Drives Cost
++Long runs cost more than long instructions, because every turn sends the whole context again.
++- Split work so that one agent run has one small result.
++- Send a path and a section name instead of the text.
++- Run several independent commands in one call.
++- Cut long command output before it enters the context.
+ 
+-Phase budgets inform model routing decisions:
+-- **Phase 1 (Planning):** Prefer high-reasoning tier — decisions here have cascading cost impact.
+-- **Phase 2 (Implementation):** Mix tiers — high-reasoning for architecture-sensitive code, standard for boilerplate and formatting.
+-- **Phase 3 (QA/Security):** High-reasoning for security analysis, standard for test execution reporting.
+-- **Phase 4 (Release):** Standard tier for most tasks; high-reasoning only for release-blocking decisions.
++## Model Class
++Choose it by task tier, in the `model-routing-policy` rule.
+diff --git a/tests/functional/test_rule_scopes.py b/tests/functional/test_rule_scopes.py
+index 44abdf21..bade4f8f 100644
+--- a/tests/functional/test_rule_scopes.py
++++ b/tests/functional/test_rule_scopes.py
+@@ -14,7 +14,7 @@ import unittest
+ from pathlib import Path
+ 
+ from tests._helpers.frontmatter import parse_file
+-from tests._helpers.repo import implementation_root, knowledge_root
++from tests._helpers.repo import implementation_root, knowledge_root, repo_root
+ 
+ RULES = knowledge_root() / "instructions"
+ SKILLS = knowledge_root() / "skills"
+@@ -143,5 +143,18 @@ class SecurityCoreTests(unittest.TestCase):
+         self.assertEqual(always, ["git-workflow"])
+ 
+ 
++class TokenUseTests(unittest.TestCase):
++    def test_no_source_states_a_default_token_budget(self):
++        """Budgets were self-reported, had no unit and contradicted each other; a limit is the user's decision."""
++        files = [implementation_root() / "AGENTS.md", *sorted(knowledge_root().rglob("*.md")),
++                 *(root / name / "_template.md" for root in (repo_root() / "docs", implementation_root() / "docs")
++                   for name in ("plans", "checkpoints"))]
++        for path in files:
++            text = path.read_text(encoding="utf-8")
++            with self.subTest(file=str(path.relative_to(repo_root()))):
++                self.assertNotRegex(text, r"(?i)(≤|<=)\s*\d+k tokens|\| \d+k (tokens )?\|")
++                self.assertNotRegex(text, r"(?i)phase budget|budget variance|token envelope")
++
++
+ if __name__ == "__main__":
+     unittest.main()
