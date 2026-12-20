@@ -1,0 +1,145 @@
+diff --git a/docs/wiki/instructions-overview.md b/docs/wiki/instructions-overview.md
+index 65a0bb7c..37b6f95e 100644
+--- a/docs/wiki/instructions-overview.md
++++ b/docs/wiki/instructions-overview.md
+@@ -30,7 +30,7 @@ the two into one page would blur that distinction rather than clarify it.
+ | `coding-standards` | `**/*.{ts,js,py,java,cs,go,rs,rb,php,swift,kt}` | Naming conventions, function-design limits (max 50 lines, max 4 parameters, early returns), error-handling patterns, baseline security hygiene, code organization, and the `<type>-vN.md` artifact-versioning convention every other knowledge-base component's own filename follows. |
+ | `git-workflow` | `**` | Short always-on rule: no direct commits to `main`/`develop` (docs and ledger changes included), branch and worktree names, Conventional Commits format and merge request rules. The worktree and recovery commands are in skill `worktree-isolation`. |
+ | `poc-guidelines` | `**/{POC-DEBT-SCORECARD,TECHNICAL-DEBT}.md` | Hypothesis-first validation for PoC workstreams, mandatory `POC-DEBT` shortcut tagging, and the Debt Scorecard a PoC cannot be marked complete without. |
+-| `security-guidelines` | `**` | OWASP Top 10 prevention patterns, agent permission classification (write-capable vs. read-only vs. conditional), and the Immutable Security Constraints that no agent or PoC time pressure may override. |
++| `security-guidelines` | code and configuration files | OWASP Top 10 prevention patterns, agent permission classification (write-capable vs. read-only vs. conditional), and the Immutable Security Constraints that no agent or PoC time pressure may override. |
+ 
+ `coding-standards` and `security-guidelines` are the two instructions
+ `AGENTS.md` names explicitly, in its "Code Standards" and "Security"
+diff --git a/implementation/AGENTS.md b/implementation/AGENTS.md
+index 5f667433..a9a07202 100644
+--- a/implementation/AGENTS.md
++++ b/implementation/AGENTS.md
+@@ -83,6 +83,22 @@ in the task brief or checkpoint.
+ - Parameterized queries only.
+ - Input validation at all system boundaries.
+ 
++These constraints hold in every mode, PoC included. No agent, configuration or deadline overrides them:
++1. No secrets in source control: no API keys, passwords, tokens, certificates or private keys.
++2. No real personal data in test or demo data.
++3. No security check is disabled or bypassed: middleware, input validation, authentication.
++4. No external input is used before it is validated.
++5. No agent or service gives itself more permissions.
++6. No sensitive data is stored unencrypted.
++
++Ask the user in the current session before you run or suggest:
++- `git push --force` or `-f`, `git reset --hard`, `git clean -fd`, `git branch -D` on a shared branch, a rebase of a pushed branch, an amend after a push
++- `rm -rf` on the repository root or a parent folder, or a `mv` that overwrites without a backup
++
++Do not read, print or copy `.env`, `.env.*`, `credentials.json`, `*.pem`, `*.key`, `id_rsa` or `secrets.yaml`. Never put a secret value in chat, a commit, a handoff or a checkpoint: name the variable and let the user set it.
++
++If a task needs one of these, do not do it. Say which rule stops you and offer a safe way. The security rule file above loads by itself only when you open a code or configuration file, so read it before you review security, grade a finding or design a security control.
++
+ ## Knowledge Base
+ - The single source of truth for agents, skills, commands, and instructions is `knowledge/`.
+ - **Every** per-platform folder is **derived**, not authored — `.github/`, `.opencode/`, `.claude/`, `.cline/` and `.clinerules/`, with no exceptions and `.claude/` explicitly included. Each is owned by a generator and an installer, never by the author, so **do not hand-edit any of them**: author in the emage.code repository's `implementation/knowledge/` and regenerate. Both generators are required:
+diff --git a/implementation/knowledge/instructions/security-guidelines.md b/implementation/knowledge/instructions/security-guidelines.md
+index f9f48dc8..57701f07 100644
+--- a/implementation/knowledge/instructions/security-guidelines.md
++++ b/implementation/knowledge/instructions/security-guidelines.md
+@@ -1,16 +1,18 @@
+ ---
+ description: "Use when implementing authentication, authorization, input validation, cryptography, session management, or any security-sensitive code. Covers OWASP Top 10 prevention patterns, agent permission classification, and immutable security constraints."
+-applyTo: "**"
++applyTo: "**/{Dockerfile*,*.ts,*.tsx,*.js,*.jsx,*.mjs,*.cjs,*.vue,*.svelte,*.html,*.py,*.java,*.cs,*.go,*.rs,*.rb,*.php,*.swift,*.kt,*.sql,*.sh,*.ps1,*.tf,*.yml,*.yaml,*.toml,*.json}"
+ maturity: stable
+ ---
+ 
+ # Security Guidelines
+ 
+ ## Rails
+-**Inputs**: Triggers on `**` — applies whenever any agent implements
++**Inputs**: Loads when an agent opens a code or configuration file (frontmatter
++`applyTo`), and applies whenever any agent implements or reviews
+ authentication, authorization, input validation, cryptography, session
+-management, or other security-sensitive code, per this instruction's own
+-frontmatter `description`.
++management, or other security-sensitive code. The Immutable Security
++Constraints and the Agent Safety Guards are also in `AGENTS.md` § Security,
++which is always loaded; both places must state the same six constraints.
+ 
+ **Out of scope**: Does not replace a dedicated threat model or penetration
+ test — see the Security Review Workflow for how OWASP findings feed into
+diff --git a/tests/_baselines/context-size.json b/tests/_baselines/context-size.json
+index ef48b109..1c209e3d 100644
+--- a/tests/_baselines/context-size.json
++++ b/tests/_baselines/context-size.json
+@@ -1,7 +1,7 @@
+ {
+   "note": "Ceilings in characters for the text that every session loads (scripts/context_size.py). Raise one only in the merge request that needs it, with the reason in its plan.",
+   "max_chars": {
+-    "claude-code": 21000,
+-    "opencode": 25500
++    "claude-code": 13500,
++    "opencode": 27000
+   }
+ }
+diff --git a/tests/functional/test_rule_scopes.py b/tests/functional/test_rule_scopes.py
+index 95e63f9b..44abdf21 100644
+--- a/tests/functional/test_rule_scopes.py
++++ b/tests/functional/test_rule_scopes.py
+@@ -2,6 +2,7 @@
+ 
+ - `git-workflow` is the only rule with `applyTo: "**"`, and it is short; its commands are in skill `worktree-isolation`.
+ - `poc-guidelines` loads for PoC work only; the PoC orchestrator names its path.
++- The security constraints and guards are in AGENTS.md; the checklists of `security-guidelines` load with code.
+ """
+ from __future__ import annotations
+ 
+@@ -96,5 +97,51 @@ class PocRuleTests(unittest.TestCase):
+                 self.assertIn("Read the `poc-guidelines` rule first", body(knowledge_root() / "commands" / f"{command}.md"))
+ 
+ 
++class SecurityCoreTests(unittest.TestCase):
++    """The constraints and the guards stay always loaded (AGENTS.md); the checklists load with code and configuration."""
++
++    # constraint title in the rule file -> what the always-loaded line must say
++    CONSTRAINTS = {
++        "No secrets in source control": "No secrets in source control",
++        "No real PII in test data": "No real personal data in test or demo data",
++        "No disabled security checks": "No security check is disabled or bypassed",
++        "No unvalidated external input": "No external input is used before it is validated",
++        "No privilege escalation paths": "No agent or service gives itself more permissions",
++        "No unencrypted sensitive data at rest": "No sensitive data is stored unencrypted",
++    }
++    GUARDED = ("git push --force", "git reset --hard", "git clean -fd", "git branch -D", "rm -rf")
++    SECRET_FILES = (".env", ".env.*", "credentials.json", "*.pem", "*.key", "id_rsa", "secrets.yaml")
++
++    def core(self) -> str:
++        text = (implementation_root() / "AGENTS.md").read_text(encoding="utf-8")
++        return text.split("\n## Security\n", 1)[1].split("\n## ", 1)[0]
++
++    def test_the_core_states_every_constraint_of_the_rule_file(self):
++        rule = body(RULES / "security-guidelines.md").split("## Immutable Security Constraints", 1)[1].split("\n## ", 1)[0]
++        self.assertEqual(re.findall(r"^\d\. \*\*(.+?)\*\*", rule, re.M), list(self.CONSTRAINTS))
++        numbered = re.findall(r"^\d\. (.+)$", self.core(), re.M)
++        self.assertEqual(len(numbered), len(self.CONSTRAINTS))
++        for line, want in zip(numbered, self.CONSTRAINTS.values()):
++            self.assertTrue(line.startswith(want), line)
++
++    def test_the_core_states_every_guard_of_the_rule_file(self):
++        rule = body(RULES / "security-guidelines.md").split("## Agent Safety Guards", 1)[1].split("\n## ", 1)[0]
++        for needle in self.GUARDED + tuple(f"`{name}`" for name in self.SECRET_FILES):
++            with self.subTest(needle=needle):
++                self.assertIn(needle, rule)
++                self.assertIn(needle, self.core())
++
++    def test_the_rule_file_loads_with_code_and_configuration(self):
++        names = re.fullmatch(r"\*\*/\{(.+)\}", scope("security-guidelines")).group(1).split(",")
++        code = re.fullmatch(r"\*\*/\*\.\{(.+)\}", scope("coding-standards")).group(1).split(",")
++        for ext in code + ["sql", "sh", "tf", "yml", "yaml", "json", "toml"]:
++            self.assertIn(f"*.{ext}", names)
++        self.assertIn("Dockerfile*", names)
++
++    def test_git_is_the_only_rule_that_always_loads(self):
++        always = [p.stem for p in sorted(RULES.glob("*.md")) if parse_file(p)[0].get("applyTo", "**") == "**"]
++        self.assertEqual(always, ["git-workflow"])
++
++
+ if __name__ == "__main__":
+     unittest.main()
