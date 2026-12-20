@@ -1,16 +1,16 @@
 ---
 description: "Use for proof-of-concept workstreams where speed and hypothesis validation are primary goals. Enforces mandatory debt tracking, hypothesis-first validation, and debt scorecards."
-applyTo: "**"
+applyTo: "**/{POC-DEBT-SCORECARD,TECHNICAL-DEBT}.md"
 maturity: stable
 ---
 
 # PoC Guidelines
 
 ## Rails
-**Inputs**: Triggers on `**` — applies whenever `poc-orchestrator` or a PoC
-specialist agent begins hypothesis-driven exploratory work, per
-`poc-orchestrator.md`'s Plan Phase, which restates the hypothesis before any
-task is created.
+**Inputs**: Applies whenever `poc-orchestrator` or a PoC specialist agent does
+hypothesis-driven exploratory work. It loads by itself only when a PoC debt
+file is opened. `poc-orchestrator` reads it before the Plan Phase and names its
+path in every delegation (`poc-orchestrator.md` § Rule File).
 
 **Out of scope**: Does not apply to production-track work — see
 `git-workflow.md` and `coding-standards.md` for that track's rules instead.

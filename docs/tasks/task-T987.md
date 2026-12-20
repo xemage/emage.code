@@ -2,13 +2,13 @@
 
 **ID:** T987
 **Owner:** backend-developer
-**Status:** pending
+**Status:** done
 **Priority:** P1
 **Tier:** mechanical
 **Depends on:** T986
 **Affects:** —
 **Created:** 2026-12-20
-**Completed:** —
+**Completed:** 2026-12-20
 **Based on:**
 - `docs/plans/plan-237-lean-harness.md` (merge request A)
 - The user's answer of 2026-12-20, verbatim: "Short always-on core (Recommended)"
@@ -67,7 +67,7 @@ Expected: `generated`.
 python3 scripts/context_size.py --json
 ```
 
-Expected: exactly `{"claude-code": 13163, "opencode": 26852}`.
+Expected: exactly `{"claude-code": 13901, "opencode": 28078}`.
 
 **Step 5. Run the tests of this change.**
 

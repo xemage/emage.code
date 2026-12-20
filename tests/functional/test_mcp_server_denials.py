@@ -702,15 +702,13 @@ def override_findings(text: str) -> list[str]:
     return found
 
 
-CLAIM_DOCS = ("wiki", "agents-root", "agents-impl")
+CLAIM_DOCS = ("wiki",)  # T984: both AGENTS.md files only point to the wiki page
 
 
 class DocumentationTests(unittest.TestCase):
     DOCS = {
         "wiki": REPO / "docs" / "wiki" / "mcp-servers.md",
         "prerequisites": IMPL / "PREREQUISITES.md",
-        "agents-root": REPO / "AGENTS.md",
-        "agents-impl": IMPL / "AGENTS.md",
     }
 
     def text(self, key: str) -> str:
@@ -740,7 +738,7 @@ class DocumentationTests(unittest.TestCase):
 
     def test_no_doc_claims_the_denial_is_absent_on_opencode(self):
         # PREREQUISITES.md is left out: it never carried a sentence of this shape (the pre-T658 text passes), so
-        # the check cannot fail there. The wiki and both AGENTS.md files did carry it.
+        # the check cannot fail there. The wiki did carry it.
         for key in CLAIM_DOCS:
             with self.subTest(doc=key):
                 self.assertEqual(unqualified_open_claims(self.text(key)), [])
@@ -781,7 +779,7 @@ class DocumentationAnchorTests(unittest.TestCase):
                     self.assertTrue(denial_findings(key, mutated))
 
     def test_dropping_the_agent_file_override_gap_is_noticed(self):
-        for key in ("wiki", "agents-root", "agents-impl"):
+        for key in CLAIM_DOCS:
             text = self.text(key)
             block = t658_block(key, text)
             mutated = text.replace(block, GAP_SENTENCE.sub("An agent file of your own is irrelevant here", block), 1)

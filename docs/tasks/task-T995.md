@@ -2,13 +2,13 @@
 
 **ID:** T995
 **Owner:** security-engineer
-**Status:** pending
+**Status:** done
 **Priority:** P1
 **Tier:** judgment
 **Depends on:** —
 **Affects:** —
 **Created:** 2026-12-20
-**Completed:** —
+**Completed:** 2026-12-20
 **Based on:**
 - `docs/plans/plan-237-lean-harness.md`
 - `docs/artifacts/plan-237-patches/` (the patches that T997, T982 to T991 and T994 apply unchanged)

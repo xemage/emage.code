@@ -2,13 +2,13 @@
 
 **ID:** T997
 **Owner:** backend-developer
-**Status:** pending
+**Status:** done
 **Priority:** P1
 **Tier:** mechanical
 **Depends on:** —
 **Affects:** —
 **Created:** 2026-12-20
-**Completed:** —
+**Completed:** 2026-12-20
 **Based on:**
 - `docs/plans/plan-237-lean-harness.md` (merge request A)
 - `docs/plans/plan-237-lean-harness.md` § Evidence (the cause of the failure)

@@ -2,7 +2,8 @@
 
 > Filename: `ADR-018-review-depth-by-risk.md` (zero-padded sequential, kebab-case slug).
 
-- **Status**: Proposed. Only the user accepts it. Until then no task may cite it as authority.
+- **Status**: Proposed, second wording. Only the user accepts it. Until then no task may cite it as authority.
+  - The user accepted the first wording on 2026-12-20, verbatim: "ADR-018 accepted". The security review T995 ended after that and found two gaps in points 1 and 2 (SEC-T995-03, SEC-T995-04). Points 1 and 2 now contain its replacement texts. The stricter wording needs the user's own word.
 - **Date**: 2026-12-20
 - **Decider(s)**: the user. Drafted by the orchestrator.
 - **Tasks**: T993, T994 (both wait for the acceptance)
@@ -30,18 +31,22 @@ The option as shown:
 |---|---|---|
 | Security-relevant | any path of the list below | code review and a Security Engineer review |
 | Normal | anything else that changes behaviour | code review |
-| Small | only text, comments, formatting or tests, nothing from the list, and one revert undoes it | one recorded check by the top-level session: read the whole diff, run the tests, note commit and result in the plan |
+| Small | only documentation for people, comments, formatting or tests, nothing from the list, and one revert undoes it | one recorded check by someone who did not write the change (the top-level session, or another agent if the top-level session wrote it): read the whole diff, run the tests, note class, commit and result in the plan |
 
 **2. Security-relevant paths in this repository:**
 
-- `.gitlab-ci.yml`, `ci/`, `scripts/`, `Makefile`
-- `implementation/scripts/`, `implementation/runtime/`, `implementation/platforms/`, `implementation/knowledge/mcp/`
-- `implementation/knowledge/instructions/security-guidelines.md`, the agents `security-engineer` and `poc-security-engineer`, and the `tools:` line of any agent
-- `implementation/AGENTS.md` § Security and § MCP Servers, `implementation/PREREQUISITES.md`, `implementation/SECURITY.md`
+- `.gitlab-ci.yml`, `.gitlab/`, `ci/`, `scripts/`, `Makefile`
+- `implementation/scripts/`, `implementation/runtime/`, `implementation/platforms/`, `implementation/_extras/`, `implementation/knowledge/mcp/`
+- the rules `security-guidelines`, `git-workflow` and `poc-guidelines`
+- the agents `security-engineer`, `poc-security-engineer`, `orchestrator`, `poc-orchestrator`, `tech-lead`, `release-manager` and `devops-engineer`, and the `tools:` and `agents:` lines of any agent
+- the skills `validation-gates`, `code-review`, `worktree-isolation` and `release-workflow`, and the commands `security-audit` and `code-review`
+- `implementation/AGENTS.md`, `CLAUDE.md`, `implementation/PREREQUISITES.md`, `implementation/SECURITY.md`, `docs/wiki/mcp-servers.md`, `docs/wiki/mcp-pin-bump-checklist.md`
 - every dependency file, lockfile and version pin
-- a test that guards any of these
+- decision records on reviews, gates or findings, and the accepted risks in `docs/tracked-debt.md`
+- a test, or a file in `tests/_baselines/`, that guards any of these
+- a hand edit in a generated or installed folder or MCP configuration (`implementation/.*`, `.claude/`, `.cline/`, `.clinerules/`, `.github/`, `.opencode/`, `.mcp.json`, `.vscode/mcp.json`, the root `AGENTS.md`)
 
-One such file makes the whole merge request security-relevant. If the class is unclear, the higher one applies.
+A file that the generators or the installer wrote unchanged takes the class of its source. Every other file under `implementation/knowledge/` is at least Normal. The list does not replace the first row of `validation-gates` § Review Depth Follows Risk: a change that fits that row is security-relevant too, whatever its path. One such file makes the whole merge request security-relevant. If the class is unclear, the higher one applies.
 
 **3. Unchanged:** the green pipeline, the full test suite before each merge, the pinned merge by the top-level session, the Security gate and the Release gate, and ADR-011 to ADR-017 on accepted medium findings. The author of a change never does its check alone.
 

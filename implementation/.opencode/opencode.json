@@ -3,8 +3,7 @@
   "instructions": [
     "instructions/coding-standards.md",
     "instructions/git-workflow.md",
-    "instructions/security-guidelines.md",
-    "instructions/poc-guidelines.md"
+    "instructions/security-guidelines.md"
   ],
   "mcp": {
     "gitlab": {

@@ -44,10 +44,8 @@ SNAPSHOT = REPO / "tests" / "_baselines" / "gitlab-mcp-tool-names.json"
 DOCS = {
     "wiki": REPO / "docs" / "wiki" / "mcp-servers.md",
     "prerequisites": IMPL / "PREREQUISITES.md",
-    "agents-root": REPO / "AGENTS.md",
-    "agents-impl": IMPL / "AGENTS.md",
 }
-GITLAB_PARAGRAPH_DOCS = ("wiki", "agents-root", "agents-impl")
+GITLAB_PARAGRAPH_DOCS = ("wiki",)  # T984: both AGENTS.md files only point to the wiki page
 
 # --- SEC-T657-07: the grants of the servers that are neither GitLab nor Playwright, pinned per agent ----------------
 SECURITY_AUDIT = {f"mcp__security-audit__{t}" for t in
@@ -507,15 +505,15 @@ class DocumentedTokenPlacementTests(unittest.TestCase):
             with self.subTest(doc=key):
                 self.assertEqual(token_placement_findings(key, DOCS[key].read_text(encoding="utf-8")), [])
 
-    def test_the_two_agents_files_state_the_profile_export_caveat(self):
-        for key in ("agents-root", "agents-impl"):
+    def test_the_wiki_paragraph_states_the_profile_export_caveat(self):
+        for key in GITLAB_PARAGRAPH_DOCS:
             with self.subTest(doc=key):
                 paragraph = gitlab_paragraph(DOCS[key].read_text(encoding="utf-8")) or ""
                 self.assertIn("the harness does not assume disk encryption", paragraph)
-                self.assertIn("an exported token in a shell profile file is a plaintext secret at rest too", paragraph)
+                self.assertIn("An exported token in a shell profile file is a plaintext secret at rest too", paragraph)
 
     def test_dropping_the_placement_or_splitting_the_paragraph_is_noticed(self):
-        text = DOCS["agents-root"].read_text(encoding="utf-8")
+        text = DOCS["wiki"].read_text(encoding="utf-8")
         dropped = text.replace("kept in memory (`$XDG_RUNTIME_DIR`, else `/dev/shm`), not at rest on disk", "", 1)
         self.assertTrue(token_placement_findings("mutant", dropped))
         split = text.replace("Use a least-privilege token", "\nGitLab grants: Use a least-privilege token", 1)

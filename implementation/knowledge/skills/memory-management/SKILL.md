@@ -34,7 +34,7 @@ A project that does not use this harness and maintains its own `AGENTS.md` by ha
 |------|---------|-------|----------|-------------|
 | **Tier 1: MCP Memory** | MCP Memory tool (`/memories/`) | Runtime | Session or persistent | Runtime facts, quick notes, working state, temporary context |
 | **Tier 2: Project documents** | Project-owned documents under `docs/` | Project | Permanent (version controlled; `install.sh` never deletes files under `docs/`) | Promoted project conventions, architectural decisions, recurring patterns |
-| **Tier 3: Checkpoints** | `docs/checkpoints/` | Phase/session | Semi-permanent (compressed over time) | Progress state, completed work, active blockers, decision history |
+| **Tier 3: Checkpoints** | `docs/checkpoints/` | Phase/session | Permanent (version controlled, never shortened) | Progress state, completed work, active blockers, decision history |
 
 ### What Tier 2 Is — and Is Not
 
@@ -55,7 +55,7 @@ MCP Memory (fast, volatile)
 Project documents under docs/ (permanent, project-owned)
     │
     ▼  progress state captured periodically
-Checkpoints (semi-permanent, compressed over time)
+Checkpoints (permanent, never shortened)
 ```
 
 ## Procedures
@@ -162,7 +162,7 @@ When an agent needs context, search in this order:
 2. **Tier 2 documents under `docs/`** — for the project's promoted conventions and decisions (ADRs under `docs/decisions/`)
 3. **`AGENTS.md`** — for the harness's conventions, roles, and standards (read-only: rendered by `install.sh`)
 4. **Latest checkpoint** — for recent progress and active state
-5. **Older checkpoints** — for historical decisions and completed work (check compressed versions first)
+5. **Older checkpoints** — for historical decisions and completed work (search first, then read the section you need)
 
 ## Examples
 

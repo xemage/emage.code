@@ -1076,8 +1076,6 @@ class DocumentationTests(unittest.TestCase):
     DOCS = {
         "wiki": REPO / "docs" / "wiki" / "mcp-servers.md",
         "prerequisites": IMPL / "PREREQUISITES.md",
-        "agents-root": REPO / "AGENTS.md",
-        "agents-impl": IMPL / "AGENTS.md",
     }
 
     @classmethod
@@ -1168,8 +1166,9 @@ class DocumentationTests(unittest.TestCase):
                 self.assertRegex(text, r"(?i)built-in agents \(build, plan, general, explore")  # (c)
 
     def test_used_by_rows_do_not_claim_agents_that_hold_no_token(self):
-        for label in ("wiki", "agents-root", "agents-impl"):
-            text = self.DOCS[label].read_text(encoding="utf-8")
+        agents = {"agents-root": REPO / "AGENTS.md", "agents-impl": IMPL / "AGENTS.md"}
+        for label, path in {"wiki": self.DOCS["wiki"], **agents}.items():
+            text = path.read_text(encoding="utf-8")
             with self.subTest(doc=label):
                 for server in ("brave", "context7", "hindsight"):
                     rows = [l for l in text.splitlines() if l.startswith(f"| `{server}` |")]

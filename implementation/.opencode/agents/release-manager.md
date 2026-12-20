@@ -140,8 +140,8 @@ When generating changelogs:
 
 This is the release-branch specialization of the GitFlow rules `git-workflow.md`
 defines project-wide — `main`/`develop` protection, branch naming, and the MR-only
-merge path apply identically here; nothing about a release branch exempts it from
-that instruction's Recovery Procedure if a protected push is ever rejected.
+merge path apply identically here. If a protected push is rejected, follow skill
+`worktree-isolation` § Recover a Commit Made on a Protected Branch.
 
 ```
 main ─────●────────────────●──── (production releases)

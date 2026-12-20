@@ -1,6 +1,6 @@
 {
   "schemaVersion": "3.0.0",
-  "generatedAt": "2026-12-12T08:42:43+01:00",
+  "generatedAt": "2026-12-20T15:53:39+01:00",
   "sourceRoot": "implementation/knowledge",
   "platforms": [
     "claude-code",
@@ -234,7 +234,7 @@
       "category": "agent",
       "name": "Orchestrator",
       "path": "agents/orchestrator.md",
-      "checksum": "9b1a71b9639faa1008c013877b51c1dd8e843760a915c108c37b1c9c0e29f5ba",
+      "checksum": "8d253b88894fbb15a0291a93d1f09c683ae2792b4f2f9bd30395a0ee31df629b",
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
@@ -278,7 +278,7 @@
       "category": "agent",
       "name": "PoC Orchestrator",
       "path": "agents/poc-orchestrator.md",
-      "checksum": "eef3650fed061b0535d748fcc55f433edaf6ff5b709000d4e256e5ff122dd9cc",
+      "checksum": "765501676aeb8bec0c7fcd3cdf3f4855da597cc5880c321d6ae1b8b64b7fe35f",
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
@@ -410,7 +410,7 @@
       "category": "agent",
       "name": "Release Manager",
       "path": "agents/release-manager.md",
-      "checksum": "32638770920569bca8f1ef089e8c1e7f9d2173e569b517e3c10df57ceb14d2fd",
+      "checksum": "41229ea2373350f31bf2e145b0de4be59f8e9ac2e1f6ac5f1d53bda82433d8b9",
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
@@ -740,7 +740,7 @@
       "category": "command",
       "name": "evaluate-poc",
       "path": "commands/evaluate-poc.md",
-      "checksum": "da1e5360df11013b28e0f523e9159efd53c9e2be38f147bdd6f1208d5d9d1cfd",
+      "checksum": "50d0977372172933d52f9887a34ce832fc4639cbe1a81615c515c2c539391b71",
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
@@ -806,7 +806,7 @@
       "category": "command",
       "name": "new-poc",
       "path": "commands/new-poc.md",
-      "checksum": "f7e78b9d1efe641748f70bb96272f67ef584c4fcf18fb3f21641ddfbbbef6407",
+      "checksum": "15f517cd54f5be6d06c044ed8478e0cd18b266bed5e216638b1f9cfa9e3906fc",
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
@@ -828,7 +828,7 @@
       "category": "command",
       "name": "new-project",
       "path": "commands/new-project.md",
-      "checksum": "df7bd82f2375c4955bf4fc3d787cdbc7a3fb58df0d724567d2646360c500e8ac",
+      "checksum": "036c931db19615b69a6eb8844f67fe587a9c33de15e9622d1beb71a91c351a8e",
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
@@ -872,7 +872,7 @@
       "category": "command",
       "name": "poc-demo",
       "path": "commands/poc-demo.md",
-      "checksum": "caea41d44f60f0874ffe1386285fa74f6a34087da87496124e5095cc163b8651",
+      "checksum": "5cfb5757ba8afe9399b2f8c7e1682da9e30413069527d7e7e44059e8b15f3e98",
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
@@ -960,7 +960,7 @@
       "category": "command",
       "name": "sprint-status",
       "path": "commands/sprint-status.md",
-      "checksum": "4c6c433c2554e9297f0a6faf36dca57071fb65bdcd9e7ebd5c189961fda51231",
+      "checksum": "133071173b153705fd96189ea98b1d34681e7b2ae0aba2da85f78bddfbe94bda",
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
@@ -1070,7 +1070,7 @@
       "category": "instruction",
       "name": "git-workflow",
       "path": "instructions/git-workflow.md",
-      "checksum": "dbb921a329700f910b687c3bd55b0f43585b4d74862fb44bdbca8c63e9e15e3d",
+      "checksum": "7751c788be7c97df948c7f1debed66f557b460de086c8c63eaf6681b1e6b2398",
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
@@ -1136,7 +1136,7 @@
       "category": "instruction",
       "name": "poc-guidelines",
       "path": "instructions/poc-guidelines.md",
-      "checksum": "32ab9d2c5287018a02d6ddcf711fcbe4461c4a32f40dcb8f507cc664f1e4f548",
+      "checksum": "793475374dc34d9eddddee4adbf2b5de25288870a5ec641bfc28bc11db7f8813",
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
@@ -1158,7 +1158,7 @@
       "category": "instruction",
       "name": "security-guidelines",
       "path": "instructions/security-guidelines.md",
-      "checksum": "8db64490a473170577102e9052a663e5d23f605a7317f83b4d3c9079e487a983",
+      "checksum": "7e6945f6308fee74492323df868168b83557b593264065ae0dc70bcb6da6c75e",
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
@@ -1224,7 +1224,7 @@
       "category": "skill",
       "name": "checkpoint-protocol",
       "path": "skills/checkpoint-protocol/SKILL.md",
-      "checksum": "9f45d2bedde81a2e48d6883af3a4fa3e10678470b911141463ce3ed12d2d79b5",
+      "checksum": "c24fc9a26a111476ab0fc8a1169c8669d122f261786b829826602c88e4da425e",
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
@@ -1290,7 +1290,7 @@
       "category": "skill",
       "name": "context-window-management",
       "path": "skills/context-window-management/SKILL.md",
-      "checksum": "76558f387669b677bcf985a93caaa6d281739f71279d297a4c521bfd2df48280",
+      "checksum": "6d32958e9bd42233434d4ed2e1fe7cfa05c1739176d54bb29e7d44db67d96986",
       "maturity": "experimental",
       "compatibility": {
         "supportedPlatforms": [
@@ -1312,7 +1312,7 @@
       "category": "skill",
       "name": "cost-token-governance",
       "path": "skills/cost-token-governance/SKILL.md",
-      "checksum": "59e6b20bdba62a1a632bb5ef970f54af24f33f435e0d319c1d8c13f29e33ee2d",
+      "checksum": "6e8da5bfda50c5e18adcf291ac5982faee029cb405aa1bdc1433c6c30a840eb3",
       "maturity": "experimental",
       "compatibility": {
         "supportedPlatforms": [
@@ -1422,7 +1422,7 @@
       "category": "skill",
       "name": "memory-management",
       "path": "skills/memory-management/SKILL.md",
-      "checksum": "9a311eb93a971753e44cf8989df35c063480af052248c9c1e73134304032d621",
+      "checksum": "7950c3f764fae4e5993be81c10e2353ade3e1f4dbcf9a13cc0c0a7d85e5fef85",
       "maturity": "experimental",
       "compatibility": {
         "supportedPlatforms": [
@@ -1752,7 +1752,7 @@
       "category": "skill",
       "name": "worktree-isolation",
       "path": "skills/worktree-isolation/SKILL.md",
-      "checksum": "4a6fb1424f18a03df6917bec9cce14581f269485337fc346100b0d0221417870",
+      "checksum": "57e13aaf420d1782c8d6a62197d264e72e8e78096ad8450a5e92295239fbe21f",
       "maturity": "experimental",
       "compatibility": {
         "supportedPlatforms": [

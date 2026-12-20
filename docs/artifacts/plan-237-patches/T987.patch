@@ -12,41 +12,43 @@ index 65a0bb7c..37b6f95e 100644
  `coding-standards` and `security-guidelines` are the two instructions
  `AGENTS.md` names explicitly, in its "Code Standards" and "Security"
 diff --git a/implementation/AGENTS.md b/implementation/AGENTS.md
-index 5f667433..a9a07202 100644
+index cb4a3b0b..3fc8a282 100644
 --- a/implementation/AGENTS.md
 +++ b/implementation/AGENTS.md
-@@ -83,6 +83,22 @@ in the task brief or checkpoint.
+@@ -84,6 +84,24 @@ in the task brief or checkpoint.
  - Parameterized queries only.
  - Input validation at all system boundaries.
  
 +These constraints hold in every mode, PoC included. No agent, configuration or deadline overrides them:
 +1. No secrets in source control: no API keys, passwords, tokens, certificates or private keys.
-+2. No real personal data in test or demo data.
++2. No real personal data in test or demo data: use synthetic or anonymized data.
 +3. No security check is disabled or bypassed: middleware, input validation, authentication.
-+4. No external input is used before it is validated.
-+5. No agent or service gives itself more permissions.
++4. No external input is used before it is validated: user input, API calls, file uploads, environment variables.
++5. No agent or service gives itself more permissions. Every permission change needs the explicit approval of a higher authority.
 +6. No sensitive data is stored unencrypted.
 +
-+Ask the user in the current session before you run or suggest:
++Never run or suggest these without the user's explicit approval in the current session:
 +- `git push --force` or `-f`, `git reset --hard`, `git clean -fd`, `git branch -D` on a shared branch, a rebase of a pushed branch, an amend after a push
 +- `rm -rf` on the repository root or a parent folder, or a `mv` that overwrites without a backup
 +
 +Do not read, print or copy `.env`, `.env.*`, `credentials.json`, `*.pem`, `*.key`, `id_rsa` or `secrets.yaml`. Never put a secret value in chat, a commit, a handoff or a checkpoint: name the variable and let the user set it.
 +
-+If a task needs one of these, do not do it. Say which rule stops you and offer a safe way. The security rule file above loads by itself only when you open a code or configuration file, so read it before you review security, grade a finding or design a security control.
++If a task needs one of these, stop: say which rule stops you, offer a safe way and note it in the task. Continue only with a command from the list above, and only after that approval.
++
++Read the security rule file above before you write or review security-relevant code, change a permission or a tool list, grade a finding or design a security control. An orchestrator reads its § Agent Permission Classification before the first delegation. Do not wait for the file: it loads by itself only when you open a code or configuration file, and on Claude Code not for files in a sibling worktree.
 +
  ## Knowledge Base
  - The single source of truth for agents, skills, commands, and instructions is `knowledge/`.
  - **Every** per-platform folder is **derived**, not authored — `.github/`, `.opencode/`, `.claude/`, `.cline/` and `.clinerules/`, with no exceptions and `.claude/` explicitly included. Each is owned by a generator and an installer, never by the author, so **do not hand-edit any of them**: author in the emage.code repository's `implementation/knowledge/` and regenerate. Both generators are required:
 diff --git a/implementation/knowledge/instructions/security-guidelines.md b/implementation/knowledge/instructions/security-guidelines.md
-index f9f48dc8..57701f07 100644
+index f9f48dc8..fc1fb396 100644
 --- a/implementation/knowledge/instructions/security-guidelines.md
 +++ b/implementation/knowledge/instructions/security-guidelines.md
-@@ -1,16 +1,18 @@
+@@ -1,16 +1,20 @@
  ---
  description: "Use when implementing authentication, authorization, input validation, cryptography, session management, or any security-sensitive code. Covers OWASP Top 10 prevention patterns, agent permission classification, and immutable security constraints."
 -applyTo: "**"
-+applyTo: "**/{Dockerfile*,*.ts,*.tsx,*.js,*.jsx,*.mjs,*.cjs,*.vue,*.svelte,*.html,*.py,*.java,*.cs,*.go,*.rs,*.rb,*.php,*.swift,*.kt,*.sql,*.sh,*.ps1,*.tf,*.yml,*.yaml,*.toml,*.json}"
++applyTo: "**/{Dockerfile*,Containerfile*,Makefile,Jenkinsfile,Gemfile,go.mod,requirements*.txt,*.ts,*.tsx,*.mts,*.cts,*.js,*.jsx,*.mjs,*.cjs,*.vue,*.svelte,*.astro,*.html,*.py,*.java,*.cs,*.cshtml,*.razor,*.go,*.rs,*.rb,*.erb,*.php,*.jsp,*.swift,*.kt,*.kts,*.gradle,*.scala,*.dart,*.ex,*.exs,*.c,*.h,*.cc,*.cpp,*.hpp,*.sql,*.graphql,*.prisma,*.sh,*.bash,*.ps1,*.psm1,*.bat,*.cmd,*.tf,*.tfvars,*.hcl,*.bicep,*.yml,*.yaml,*.toml,*.json,*.xml,*.ini,*.cfg,*.conf,*.config,*.properties,*.tpl,*.j2}"
  maturity: stable
  ---
  
@@ -54,33 +56,36 @@ index f9f48dc8..57701f07 100644
  
  ## Rails
 -**Inputs**: Triggers on `**` — applies whenever any agent implements
-+**Inputs**: Loads when an agent opens a code or configuration file (frontmatter
-+`applyTo`), and applies whenever any agent implements or reviews
- authentication, authorization, input validation, cryptography, session
+-authentication, authorization, input validation, cryptography, session
 -management, or other security-sensitive code, per this instruction's own
 -frontmatter `description`.
-+management, or other security-sensitive code. The Immutable Security
++**Inputs**: Applies whenever any agent implements or reviews authentication,
++authorization, input validation, cryptography, session management, or other
++security-sensitive code, changes a permission or a tool list, grades a finding,
++or designs a security control. Read this file first: it loads by itself only
++when an agent opens a code or configuration file (frontmatter `applyTo`), and on
++Claude Code not for files in a sibling worktree. The Immutable Security
 +Constraints and the Agent Safety Guards are also in `AGENTS.md` § Security,
 +which is always loaded; both places must state the same six constraints.
  
  **Out of scope**: Does not replace a dedicated threat model or penetration
  test — see the Security Review Workflow for how OWASP findings feed into
 diff --git a/tests/_baselines/context-size.json b/tests/_baselines/context-size.json
-index ef48b109..1c209e3d 100644
+index 5850c884..2224adcd 100644
 --- a/tests/_baselines/context-size.json
 +++ b/tests/_baselines/context-size.json
 @@ -1,7 +1,7 @@
  {
    "note": "Ceilings in characters for the text that every session loads (scripts/context_size.py). Raise one only in the merge request that needs it, with the reason in its plan.",
    "max_chars": {
--    "claude-code": 21000,
+-    "claude-code": 21500,
 -    "opencode": 25500
-+    "claude-code": 13500,
-+    "opencode": 27000
++    "claude-code": 14500,
++    "opencode": 28500
    }
  }
 diff --git a/tests/functional/test_rule_scopes.py b/tests/functional/test_rule_scopes.py
-index 95e63f9b..44abdf21 100644
+index a36bca13..06ee4f3f 100644
 --- a/tests/functional/test_rule_scopes.py
 +++ b/tests/functional/test_rule_scopes.py
 @@ -2,6 +2,7 @@
@@ -91,7 +96,7 @@ index 95e63f9b..44abdf21 100644
  """
  from __future__ import annotations
  
-@@ -96,5 +97,51 @@ class PocRuleTests(unittest.TestCase):
+@@ -102,5 +103,51 @@ class PocRuleTests(unittest.TestCase):
                  self.assertIn("Read the `poc-guidelines` rule first", body(knowledge_root() / "commands" / f"{command}.md"))
  
  

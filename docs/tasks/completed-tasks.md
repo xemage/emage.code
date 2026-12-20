@@ -778,3 +778,14 @@ Append-only log. Entries move here after the orchestrator marks a task `done`.
 | T979 | Batch X last round: one silent fail-closed CA check, SEC-T934-01/-02, SEC-T904-03 (plan-235) | devops-engineer | 2026-12-12 | `2b2be4fe` |
 | T980 | Security review of batch X last round (plan-235): PASS; SEC-T980-01/-02 LOW | security-engineer | 2026-12-12 | `docs/artifacts/security-review-t980-batch-x-silent-check-v1.md` |
 | T981 | Tracked-debt register v47 (plan-236): 847 ids, 64 tracked-LOW + K-20; item 55 (GitLab 3.x migration) | tech-lead | 2026-12-12 | `docs/artifacts/tracked-debt-register-v47.md` |
+| T997 | Endless loop of the `rm` replacement in the installer test removed (plan-237) | backend-developer | 2026-12-20 | `76244d56` |
+| T982 | Script and test that cap the always-loaded text (plan-237) | backend-developer | 2026-12-20 | `b44afd46` |
+| T983 | Script that measures the use of each agent (plan-237) | backend-developer | 2026-12-20 | `b0795b48` |
+| T984 | `AGENTS.md`: MCP permission text replaced by a link (plan-237) | backend-developer | 2026-12-20 | `b655bd63` |
+| T985 | Short Git rule, corrected worktree skill and recovery (plan-237) | backend-developer | 2026-12-20 | `e4096731` |
+| T986 | PoC rule loads for PoC work only (plan-237) | backend-developer | 2026-12-20 | `8b82e67b` |
+| T987 | Security core always loaded, checklists with code (plan-237) | backend-developer | 2026-12-20 | `45e05ea2` |
+| T988 | Measured token use instead of default budgets (plan-237) | backend-developer | 2026-12-20 | `b6ef2807` |
+| T989 | Checkpoints kept in full, read selectively (plan-237) | backend-developer | 2026-12-20 | `b31e15fb` |
+| T990 | Copilot hook removed, root drift of 60 paths declared (plan-237) | backend-developer | 2026-12-20 | `4d50d3b6` |
+| T995 | Security review of the plan-237 patches: A PASS, B PASS, D CONDITIONAL_PASS after the second version | security-engineer | 2026-12-20 | `docs/artifacts/security-review-t995-plan-237-v1.md`, `docs/artifacts/security-review-t995-plan-237-v2.md` |

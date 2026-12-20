@@ -142,3 +142,49 @@ The user's answer, verbatim:
 
 - plan-237 is approved. The approval checkbox above is left for the user; this addendum records the words.
 - **ADR-018 was not answered and stays "Proposed".** T993, T994 and T996 wait for it. T995, T997, T982 to T992 and the merge requests A, B and C do not depend on it.
+
+## Addendum 2 — security review and second version of the patches (2026-12-20)
+
+**T995** (security-engineer, Opus 5.5): `docs/artifacts/security-review-t995-plan-237-v1.md`. No critical and no high finding, four medium, seven low.
+
+| Merge request | Verdict | What was needed |
+|---|---|---|
+| A | CONDITIONAL_PASS | SEC-T995-01: the always-loaded security core said less than the rule, and it claimed that the rule loads by itself where it does not |
+| B | CONDITIONAL_PASS | SEC-T995-02: on Opencode an old `filesystem` or `git` server changes from denied to open, and one document said the opposite |
+| D | FAIL | SEC-T995-03 and SEC-T995-04: a security-relevant text change could pass as "Small", and the path list of ADR-018 had gaps |
+
+- **All eleven findings are taken over** with the reviewer's replacement texts, word for word. The ceilings rise with them (SEC-T995-01, fix 3). Three test additions come on top: a forged line in the meter (T983), the recovery from another branch (T985), the new words of the review classes (T994).
+- **Order changed:** the review and the new patches are committed after T982, not after T990. The brief of T983 expects that commit. T997 and T982 were already done; both patches passed without a finding.
+- **New numbers:** Claude Code loads 13,879 characters at the end (about 3,500 tokens, 71% less than today), Opencode 28,056. The text before this addendum says 3,300 tokens; that was the first version.
+- **ADR-018:** the user wrote "ADR-018 accepted" before the review ended. The review found the two gaps above, so the record now has a stricter second wording and stays "Proposed" until the user accepts that one. D also needs a re-check by the Security Engineer.
+- **T992 and T993** get a security review of their own: T992 because it changes `scripts/`, T993 because it writes the accepted risks and the release checklist into `docs/tracked-debt.md` (ADR-018, point 2). The review of T993 is due before the merge of D.
+
+## Addendum 3 — merge request A (2026-12-20)
+
+- **Re-check** (`docs/artifacts/security-review-t995-plan-237-v2.md`): A PASS, B PASS, D CONDITIONAL_PASS. The eleven findings are resolved. Two new low ones concern D only: SEC-T995-12 (one sentence in ADR-018, taken over word for word) and SEC-T995-13 (a security review of T993, planned above). The optional test word is in `T994.patch`.
+- **T997 and T982 to T990** are done by Haiku 5.5. Every step gave the expected result, no task had to go one tier up, and each commit equals its reviewed patch (`git patch-id --stable`):
+
+| Task | Commit |
+|---|---|
+| T997 | `76244d56` |
+| T982 | `b44afd46` |
+| T983 | `b0795b48` |
+| T984 | `b655bd63` |
+| T985 | `e4096731` |
+| T986 | `8b82e67b` |
+| T987 | `45e05ea2` |
+| T988 | `b6ef2807` |
+| T989 | `b31e15fb` |
+| T990 | `4d50d3b6` |
+
+- **Deviation from the plan:** after T997 and T982, one agent run did four briefs in a row (T983 to T986, T987 to T990) and stopped for the check by the orchestrator. Each task still has its own commit.
+
+Measured use (`scripts/session_meter.py`, list prices):
+
+```text
+[meter] Backend Developer: T982 apply context size patch | turns 8 | context 37,342 tokens | in 286,055 (cached 255,380) out 1,144 | ~$0.01 | 0 min
+[meter] Backend Developer: T983 to T986 apply patches | turns 35 | context 50,868 tokens | in 1,517,726 (cached 1,466,790) out 6,229 | ~$0.02 | 2 min
+[meter] Security Engineer: T995 security review of patches | turns 20 | context 239,842 tokens | in 3,768,367 (cached 2,609,942) out 77,621 | ~$7.86 | 138 min
+[meter] Backend Developer: T997 apply installer test patch | turns 7 | context 36,970 tokens | in 247,209 (cached 210,227) out 1,578 | ~$0.01 | 3 min
+[meter] Backend Developer: T987 to T990 apply patches | turns 37 | context 53,498 tokens | in 1,674,071 (cached 1,627,182) out 7,988 | ~$0.03 | 2 min
+```

@@ -1,0 +1,7 @@
+{
+  "note": "Ceilings in characters for the text that every session loads (scripts/context_size.py). Raise one only in the merge request that needs it, with the reason in its plan.",
+  "max_chars": {
+    "claude-code": 14500,
+    "opencode": 28500
+  }
+}

@@ -11,6 +11,18 @@ index e2b7657f..65a0bb7c 100644
  | `security-guidelines` | `**` | OWASP Top 10 prevention patterns, agent permission classification (write-capable vs. read-only vs. conditional), and the Immutable Security Constraints that no agent or PoC time pressure may override. |
  
  `coding-standards` and `security-guidelines` are the two instructions
+diff --git a/implementation/AGENTS.md b/implementation/AGENTS.md
+index e5a58872..cb4a3b0b 100644
+--- a/implementation/AGENTS.md
++++ b/implementation/AGENTS.md
+@@ -4,6 +4,7 @@
+ - Two orchestration tracks: Production (`@orchestrator`) and PoC (`@poc-orchestrator`)
+ - Only orchestrators are user-invocable. All other agents are subagents.
+ - Orchestrators delegate via structured briefs. Agents do not self-activate.
++- PoC work: read the `poc-guidelines` rule in your platform's rules folder first. It does not load by itself.
+ 
+ ## Lifecycle States
+ ```
 diff --git a/implementation/knowledge/agents/poc-orchestrator.md b/implementation/knowledge/agents/poc-orchestrator.md
 index 4bd1e46b..031c1e8b 100644
 --- a/implementation/knowledge/agents/poc-orchestrator.md
@@ -122,16 +134,16 @@ index 819dad68..33868bb4 100644
      }
    }
 diff --git a/tests/_baselines/context-size.json b/tests/_baselines/context-size.json
-index d1c78d6e..ef48b109 100644
+index f6672ceb..5850c884 100644
 --- a/tests/_baselines/context-size.json
 +++ b/tests/_baselines/context-size.json
 @@ -1,7 +1,7 @@
  {
    "note": "Ceilings in characters for the text that every session loads (scripts/context_size.py). Raise one only in the merge request that needs it, with the reason in its plan.",
    "max_chars": {
--    "claude-code": 30500,
+-    "claude-code": 31000,
 -    "opencode": 35500
-+    "claude-code": 21000,
++    "claude-code": 21500,
 +    "opencode": 25500
    }
  }
@@ -158,7 +170,7 @@ index ae3e834e..2445aef4 100644
          )
  
 diff --git a/tests/functional/test_rule_scopes.py b/tests/functional/test_rule_scopes.py
-index 73988093..95e63f9b 100644
+index 9554075a..a36bca13 100644
 --- a/tests/functional/test_rule_scopes.py
 +++ b/tests/functional/test_rule_scopes.py
 @@ -1,9 +1,11 @@
@@ -182,7 +194,7 @@ index 73988093..95e63f9b 100644
  
  RULES = knowledge_root() / "instructions"
  SKILLS = knowledge_root() / "skills"
-@@ -67,5 +69,32 @@ class GitRuleTests(unittest.TestCase):
+@@ -73,5 +75,32 @@ class GitRuleTests(unittest.TestCase):
              self.assertEqual(sh("cat c"), "dirty")
  
  

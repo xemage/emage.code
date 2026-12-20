@@ -28,9 +28,9 @@ the two into one page would blur that distinction rather than clarify it.
 | Instruction | `applyTo` | Role |
 |-------------|-----------|------|
 | `coding-standards` | `**/*.{ts,js,py,java,cs,go,rs,rb,php,swift,kt}` | Naming conventions, function-design limits (max 50 lines, max 4 parameters, early returns), error-handling patterns, baseline security hygiene, code organization, and the `<type>-vN.md` artifact-versioning convention every other knowledge-base component's own filename follows. |
-| `git-workflow` | `**` | GitFlow branching strategy, the "no direct commits to `main`/`develop`, ever" protected-branch rule (including for docs-only or ledger-only changes), agent worktree lifecycle, and Conventional Commits format. |
-| `poc-guidelines` | `**` | Hypothesis-first validation for PoC workstreams, mandatory `POC-DEBT` shortcut tagging, and the Debt Scorecard a PoC cannot be marked complete without. |
-| `security-guidelines` | `**` | OWASP Top 10 prevention patterns, agent permission classification (write-capable vs. read-only vs. conditional), and the Immutable Security Constraints that no agent or PoC time pressure may override. |
+| `git-workflow` | `**` | Short always-on rule: no direct commits to `main`/`develop` (docs and ledger changes included), branch and worktree names, Conventional Commits format and merge request rules. The worktree and recovery commands are in skill `worktree-isolation`. |
+| `poc-guidelines` | `**/{POC-DEBT-SCORECARD,TECHNICAL-DEBT}.md` | Hypothesis-first validation for PoC workstreams, mandatory `POC-DEBT` shortcut tagging, and the Debt Scorecard a PoC cannot be marked complete without. |
+| `security-guidelines` | code and configuration files | OWASP Top 10 prevention patterns, agent permission classification (write-capable vs. read-only vs. conditional), and the Immutable Security Constraints that no agent or PoC time pressure may override. |
 
 `coding-standards` and `security-guidelines` are the two instructions
 `AGENTS.md` names explicitly, in its "Code Standards" and "Security"

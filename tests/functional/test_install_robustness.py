@@ -644,11 +644,14 @@ class TestPlaywrightNotice(_Scratch):
 
 
 def _shim_tool(tmp: Path, name: str, tool: str, body: str) -> Path:
-    """A directory whose `tool` runs `body` first, then the real tool."""
+    """A directory whose `tool` runs `body` first, then the real tool. The real tool gets a PATH without
+    this directory: Claude Code puts an `rm` guard first on PATH, which calls the next `rm` it finds
+    there. That was this shim again, in an endless loop."""
     shim = tmp / name
     shim.mkdir()
     script = shim / tool
-    script.write_text("#!/bin/bash\n" + body + f'\nexec {shutil.which(tool)} "$@"\n', encoding="utf-8")
+    script.write_text("#!/bin/bash\n" + body + f'\nPATH="${{PATH#{shim}:}}" exec {shutil.which(tool)} "$@"\n',
+                      encoding="utf-8")
     script.chmod(0o755)
     return shim
 

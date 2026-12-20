@@ -1,16 +1,20 @@
 ---
 description: "Use when implementing authentication, authorization, input validation, cryptography, session management, or any security-sensitive code. Covers OWASP Top 10 prevention patterns, agent permission classification, and immutable security constraints."
-applyTo: "**"
+applyTo: "**/{Dockerfile*,Containerfile*,Makefile,Jenkinsfile,Gemfile,go.mod,requirements*.txt,*.ts,*.tsx,*.mts,*.cts,*.js,*.jsx,*.mjs,*.cjs,*.vue,*.svelte,*.astro,*.html,*.py,*.java,*.cs,*.cshtml,*.razor,*.go,*.rs,*.rb,*.erb,*.php,*.jsp,*.swift,*.kt,*.kts,*.gradle,*.scala,*.dart,*.ex,*.exs,*.c,*.h,*.cc,*.cpp,*.hpp,*.sql,*.graphql,*.prisma,*.sh,*.bash,*.ps1,*.psm1,*.bat,*.cmd,*.tf,*.tfvars,*.hcl,*.bicep,*.yml,*.yaml,*.toml,*.json,*.xml,*.ini,*.cfg,*.conf,*.config,*.properties,*.tpl,*.j2}"
 maturity: stable
 ---
 
 # Security Guidelines
 
 ## Rails
-**Inputs**: Triggers on `**` — applies whenever any agent implements
-authentication, authorization, input validation, cryptography, session
-management, or other security-sensitive code, per this instruction's own
-frontmatter `description`.
+**Inputs**: Applies whenever any agent implements or reviews authentication,
+authorization, input validation, cryptography, session management, or other
+security-sensitive code, changes a permission or a tool list, grades a finding,
+or designs a security control. Read this file first: it loads by itself only
+when an agent opens a code or configuration file (frontmatter `applyTo`), and on
+Claude Code not for files in a sibling worktree. The Immutable Security
+Constraints and the Agent Safety Guards are also in `AGENTS.md` § Security,
+which is always loaded; both places must state the same six constraints.
 
 **Out of scope**: Does not replace a dedicated threat model or penetration
 test — see the Security Review Workflow for how OWASP findings feed into
