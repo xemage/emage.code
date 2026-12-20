@@ -188,3 +188,17 @@ Measured use (`scripts/session_meter.py`, list prices):
 [meter] Backend Developer: T997 apply installer test patch | turns 7 | context 36,970 tokens | in 247,209 (cached 210,227) out 1,578 | ~$0.01 | 3 min
 [meter] Backend Developer: T987 to T990 apply patches | turns 37 | context 53,498 tokens | in 1,674,071 (cached 1,627,182) out 7,988 | ~$0.03 | 2 min
 ```
+
+## Addendum 4 — merge request C (2026-12-20)
+
+- **T992** is done by Sonnet 5.5 in three rounds: the brief (`95497bea`), four corrections after the check by the orchestrator (`590986e5`), eight after the first security review (`bb54ed35`). The orchestrator then applied the two low findings of the second review (`15afca7b`).
+- **Security review:** round 1 FAIL (`docs/artifacts/security-review-t992-benchmark-v1.md`; no critical or high finding, two medium, six low). The main point: a container could write a cost of zero or below and so pass the money check. All eight fixes are taken over word for word. Round 2: PASS (`docs/artifacts/security-review-t992-benchmark-v2.md`), with two new low findings, SEC-T992-09 and SEC-T992-10. Both are fixed with the reviewer's texts, so nothing goes into the debt register. The changed link check was tried with a clean commit, a commit with a link and a failing `find`.
+- **Exception to the brief:** `.gitignore` is not in its list of allowed files. The line `/jobs/` (SEC-T992-08) was added on the orchestrator's instruction, because those folders hold full transcripts from containers that held the API key.
+- **For the decision about the pilot:** the money cap is checked between runs, on a projection. It does not limit a run that has started. A real limit is a spending limit at the provider, on a key used only for this run. In 209 of 340 earlier result files the cost is missing; if the probe has none, the script stops with exit code 1.
+
+Measured use (`scripts/session_meter.py`, list prices):
+
+```text
+[meter] Security Engineer: Security review of T992 | turns 12 | context 278,835 tokens | in 2,035,528 (cached 1,763,049) out 55,869 | ~$2.83 | 11 min
+[meter] DevOps Engineer: T992 repair benchmark setup | turns 51 | context 186,696 tokens | in 6,558,986 (cached 6,102,182) out 85,545 | ~$2.61 | 141 min
+```

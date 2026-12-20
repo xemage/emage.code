@@ -2,13 +2,13 @@
 
 **ID:** T992
 **Owner:** devops-engineer
-**Status:** pending
+**Status:** done
 **Priority:** P2
 **Tier:** standard
 **Depends on:** —
 **Affects:** —
 **Created:** 2026-12-20
-**Completed:** —
+**Completed:** 2026-12-20
 **Based on:**
 - `docs/plans/plan-237-lean-harness.md` (merge request C)
 - `docs/artifacts/harness-review-freehand-v1.md` § 5 (R1) and § 6 (points 4 and 5)
