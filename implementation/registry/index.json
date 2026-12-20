@@ -1,6 +1,6 @@
 {
   "schemaVersion": "3.0.0",
-  "generatedAt": "2026-12-20T15:53:39+01:00",
+  "generatedAt": "2026-12-20T15:55:16+01:00",
   "sourceRoot": "implementation/knowledge",
   "platforms": [
     "claude-code",
@@ -234,7 +234,7 @@
       "category": "agent",
       "name": "Orchestrator",
       "path": "agents/orchestrator.md",
-      "checksum": "8d253b88894fbb15a0291a93d1f09c683ae2792b4f2f9bd30395a0ee31df629b",
+      "checksum": "6944c4325d8f144576aee0625b791e19704e5bf94ad645c34d0d433262693539",
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
@@ -278,7 +278,7 @@
       "category": "agent",
       "name": "PoC Orchestrator",
       "path": "agents/poc-orchestrator.md",
-      "checksum": "765501676aeb8bec0c7fcd3cdf3f4855da597cc5880c321d6ae1b8b64b7fe35f",
+      "checksum": "1018fb714a54003752ad25069062f9cf479fca99ccc29ce3289e9be897871aae",
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
@@ -498,7 +498,7 @@
       "category": "agent",
       "name": "Solution Architect",
       "path": "agents/solution-architect.md",
-      "checksum": "2b9797582ae3455ee67d96b5e0f8ebb8259887dbf14728e118b98901c34bd93b",
+      "checksum": "bd7d40ab030ffb0c42d90a5b1cda66d4bc346cf54cbd348d071d58102f0f0e7d",
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [

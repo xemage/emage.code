@@ -790,3 +790,4 @@ Append-only log. Entries move here after the orchestrator marks a task `done`.
 | T990 | Copilot hook removed, root drift of 60 paths declared (plan-237) | backend-developer | 2026-12-20 | `4d50d3b6` |
 | T995 | Security review of the plan-237 patches: A PASS, B PASS, D CONDITIONAL_PASS after the second version | security-engineer | 2026-12-20 | `docs/artifacts/security-review-t995-plan-237-v1.md`, `docs/artifacts/security-review-t995-plan-237-v2.md` |
 | T992 | Benchmark setup repaired at no API cost; security review FAIL, then PASS after the fixes (plan-237) | devops-engineer | 2026-12-20 | `15afca7b`, `docs/artifacts/security-review-t992-benchmark-v1.md`, `docs/artifacts/security-review-t992-benchmark-v2.md` |
+| T991 | MCP servers `filesystem`, `git` and `sequential-thinking` removed, breaking (plan-237) | backend-developer | 2026-12-20 | `5dec678e`, `docs/wiki/mcp-servers.md` |

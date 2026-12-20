@@ -202,3 +202,15 @@ Measured use (`scripts/session_meter.py`, list prices):
 [meter] Security Engineer: Security review of T992 | turns 12 | context 278,835 tokens | in 2,035,528 (cached 1,763,049) out 55,869 | ~$2.83 | 11 min
 [meter] DevOps Engineer: T992 repair benchmark setup | turns 51 | context 186,696 tokens | in 6,558,986 (cached 6,102,182) out 85,545 | ~$2.61 | 141 min
 ```
+
+## Addendum 5 — merge request B (2026-12-20)
+
+- **T991** is done by Haiku 5.5 in one run. Every step gave the expected result, and the commit (`5dec678e`) equals its reviewed patch. The security review of this patch is part of T995 (PASS).
+- **This is a breaking change.** The generated MCP configuration has 13 servers instead of 16. `docs/wiki/mcp-servers.md` has the migration steps, and the next release is a MAJOR one.
+- **Always-loaded text now:** 13,879 characters on Claude Code, 28,056 on Opencode (`python3 scripts/context_size.py --json`).
+
+Measured use (`scripts/session_meter.py`, list prices):
+
+```text
+[meter] Backend Developer: T991 apply patch | turns 11 | context 40,892 tokens | in 419,389 (cached 385,158) out 2,886 | ~$0.01 | 2 min
+```

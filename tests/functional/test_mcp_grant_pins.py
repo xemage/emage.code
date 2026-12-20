@@ -3,7 +3,7 @@
 `test_mcp_package_pins.py` pins the Playwright grants (`PlaywrightGrantSetTests`) and the named GitLab sets
 (`GitLabGrantSetTests`). This file adds what was left open:
 
-- the grants of every other server (`memory`, `sequential-thinking`, `security-audit`, `poc-security-audit`,
+- the grants of every other server (`memory`, `security-audit`, `poc-security-audit`,
   `context-retriever`), exactly, per agent, and that each named tool exists on the server that registers it;
 - the roles that the security guidelines call read-only hold no MCP tool that writes, and the set of agents that
   can write through MCP at all is pinned, so a write tool added to one more agent fails here;
@@ -52,10 +52,9 @@ SECURITY_AUDIT = {f"mcp__security-audit__{t}" for t in
                   ("run_npm_audit", "run_pip_audit", "run_dotnet_list_vulnerable", "grep_content")}
 POC_SECURITY_AUDIT = {f"mcp__poc-security-audit__{t}" for t in ("scan_secrets", "ref_containment")}
 EXPECTED_OTHER_MCP_GRANTS = {
-    # team memory and decomposition: the two orchestrators hold the whole `memory` and `sequential-thinking` servers
-    "orchestrator": {"mcp__memory", "mcp__sequential-thinking"},
-    "poc-orchestrator": {"mcp__memory", "mcp__sequential-thinking"},
-    "solution-architect": {"mcp__sequential-thinking"},
+    # team memory: the two orchestrators hold the whole `memory` server
+    "orchestrator": {"mcp__memory"},
+    "poc-orchestrator": {"mcp__memory"},
     "security-engineer": set(SECURITY_AUDIT),
     "poc-security-engineer": {"mcp__security-audit__grep_content"} | POC_SECURITY_AUDIT,
     "context-retriever": {"mcp__context-retriever__retrieve"},
@@ -78,7 +77,7 @@ WRITE_CAPABLE_AGENTS = {
     "frontend-developer", "poc-qa-engineer", "demo-agent",                                  # page interaction
 }
 # Whole servers with no persistent side effect; every other whole-server grant is treated as a write grant.
-NO_EFFECT_SERVERS = {"sequential-thinking"}
+NO_EFFECT_SERVERS: set[str] = set()
 PLAYWRIGHT_INTERACTIVE = {"browser_click", "browser_type", "browser_fill_form", "browser_press_key",
                           "browser_select_option", "browser_handle_dialog"}
 
@@ -227,7 +226,7 @@ class ReadOnlyRoleTests(unittest.TestCase):
         self.assertEqual(write_mcp_tokens(["mcp__playwright__browser_click"]), ["mcp__playwright__browser_click"])
         self.assertEqual(write_mcp_tokens(["mcp__playwright__browser_snapshot"]), [])
         self.assertEqual(write_mcp_tokens(["mcp__unknown__thing"]), ["mcp__unknown__thing"])
-        self.assertEqual(write_mcp_tokens(["mcp__sequential-thinking", "read", "edit"]), [])
+        self.assertEqual(write_mcp_tokens(["read", "edit"]), [])
 
 
 class GrantMutationTests(unittest.TestCase):
@@ -540,7 +539,7 @@ class DocumentedPlaywrightAndOpencodeCountTests(unittest.TestCase):
             self.assertIn(old, self.wiki)
             self.assertTrue(playwright_count_findings(self.wiki.replace(old, new, 1)), new)
         carried, holders = len(self.servers), len(actual_gitlab_counts(self.tokens))
-        for old, new in (("the 16 servers the Opencode manifest carries", "the 17 servers the Opencode manifest carries"),
+        for old, new in (("the 13 servers the Opencode manifest carries", "the 14 servers the Opencode manifest carries"),
                          ("For `gitlab` that is 21 of the 28 agents", "For `gitlab` that is 22 of the 28 agents")):
             self.assertIn(old, self.wiki)
             self.assertTrue(server_and_agent_count_findings(self.wiki.replace(old, new, 1), carried, len(self.tokens), holders), new)

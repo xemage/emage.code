@@ -2,7 +2,6 @@
 
 | ID | Title | Owner | Status | Priority | Depends on | Last update |
 |----|-------|-------|--------|----------|-----------|-------------|
-| T991 | Remove the filesystem, git and sequential-thinking servers (plan-237) | backend-developer | in_progress | P1 | T990 | 2026-12-20 |
 | T993 | The debt register becomes one living file (plan-237) | tech-lead | pending | P2 | T991 | 2026-12-20 |
 | T994 | Review classes by risk in the shipped text (plan-237) | backend-developer | pending | P1 | T991, T993 | 2026-12-20 |
 | T996 | Root refresh and closeout of plan-237 | orchestrator | pending | P1 | T994 | 2026-12-20 |

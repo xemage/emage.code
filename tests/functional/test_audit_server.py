@@ -334,14 +334,7 @@ class ServersYamlEntryTests(unittest.TestCase):
 
     def test_other_entries_untouched_sample(self):
         # Spot-check a couple of pre-existing entries to catch an accidental drive-by
-        # edit. The filesystem/git entries carry the T638 corrected, pinned launchers
-        # (docs/artifacts/mcp-server-packages-v1.md, audit SEC-002).
-        fs = self.data["servers"]["filesystem"]
-        self.assertEqual(fs["command"], "npx")
-        self.assertEqual(fs["args"], ["-y", "@modelcontextprotocol/server-filesystem@2.4.0", "."])
-        git = self.data["servers"]["git"]
-        self.assertEqual(git["command"], "uvx")
-        self.assertEqual(git["args"], ["mcp-server-git@2026.10.10", "--repository", "."])
+        # edit.
         ctx = self.data["servers"]["context-retriever"]
         self.assertEqual(ctx["command"], "python3")
 

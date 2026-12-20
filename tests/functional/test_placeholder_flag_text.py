@@ -44,8 +44,7 @@ OR_GITLAB_TOOLS = [
     "mcp__gitlab__get_merge_request_approval_state", "mcp__gitlab__list_merge_request_pipelines",
     "mcp__gitlab__get_pipeline", "mcp__gitlab__list_pipeline_jobs", "mcp__gitlab__discover_tools",
 ]
-OR_TOOLS = ["read", "search", "edit", "execute", "agent", "web", "todo", *OR_GITLAB_TOOLS, "mcp__memory",
-            "mcp__sequential-thinking"]
+OR_TOOLS = ["read", "search", "edit", "execute", "agent", "web", "todo", *OR_GITLAB_TOOLS, "mcp__memory"]
 FROZEN = (
     "using the secret-scan tool whose output omits matched text, never a tool that prints matched lines.",
     "(reported as pushed only when a fetched remote-tracking ref contains the commit, otherwise as unknown and unconfirmed against the remote, with the time of the last fetch; an unpushed result is reported as unknown, and the secret is treated as exposed either way)",

@@ -610,7 +610,7 @@ class DocumentationTests(unittest.TestCase):
         migration = re.search(r"^2\. (.+)$", _section(self.prereq_token, "#### Migration from v8.0.0"), re.M).group(1)
         self.assertIn("must live **outside every project directory and is never committed**", step3)
         self.assertIn("Immutable Security Constraint 1", step3)
-        self.assertIn("`filesystem` server", step3)
+        self.assertIn("every agent and server that can read the project", step3)
         self.assertIn("drop the `.env` and use file mode", step3)
         self.assertIn("only outside every project directory and never committed", migration)
 

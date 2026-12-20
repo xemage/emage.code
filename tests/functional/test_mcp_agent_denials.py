@@ -81,7 +81,6 @@ EXPECTED_HOLDERS = {
     "gitlab": (set(), GITLAB_NAMED_SUBSET),
     "playwright": (set(), PLAYWRIGHT_HOLDERS),
     "memory": ({"orchestrator", "poc-orchestrator"}, set()),
-    "sequential-thinking": ({"orchestrator", "poc-orchestrator", "solution-architect"}, set()),
     "security-audit": (set(), {"security-engineer", "poc-security-engineer"}),
     "poc-security-audit": (set(), {"poc-security-engineer"}),
     "context-retriever": (set(), {"context-retriever"}),
@@ -89,9 +88,8 @@ EXPECTED_HOLDERS = {
 # Servers the Opencode manifest carries (tags core and extended), pinned: adding a server to
 # servers.yaml must add it here, so its denial is a deliberate decision.
 OPENCODE_SERVERS = [
-    "gitlab", "playwright", "memory", "sequential-thinking", "brave", "context7", "hindsight", "cwso",
-    "hf-mcp-server", "context-retriever", "security-audit", "poc-security-audit", "filesystem",
-    "git", "supabase", "toolradar",
+    "gitlab", "playwright", "memory", "brave", "context7", "hindsight", "cwso",
+    "hf-mcp-server", "context-retriever", "security-audit", "poc-security-audit", "supabase", "toolradar",
 ]
 # User decision of 2026-10-16 (AskUserQuestion, option label "Exempt the read/search servers
 # (Recommended)"): these six declare `denyUnlessGranted: false` and are NOT denied per agent, so a generated
@@ -306,7 +304,7 @@ class EmittedPerAgentClassTests(unittest.TestCase):
                                  ["playwright_*"] + SIX_FALSE)
 
     def test_a_whole_server_holder_of_another_server_gets_no_deny_of_that_server(self):
-        """The whole-server class still exists for memory and sequential-thinking (orchestrators)."""
+        """The whole-server class still exists for memory (orchestrators)."""
         for slug in ("orchestrator", "poc-orchestrator"):
             with self.subTest(agent=slug):
                 self.assertEqual(self.tools(slug)["memory_*"], "allow")
@@ -380,12 +378,9 @@ class EmittedPerAgentClassTests(unittest.TestCase):
             "  playwright_browser_drop: deny\n"
             "  playwright_browser_network_request: deny\n"
             "  memory_*: deny\n"
-            "  sequential-thinking_*: deny\n"
             "  context-retriever_*: deny\n"
             "  security-audit_*: deny\n"
             "  poc-security-audit_*: deny\n"
-            "  filesystem_*: deny\n"
-            "  git_*: deny\n"
             "  supabase_*: deny\n"
             "  task: deny"), head)
 
@@ -625,7 +620,6 @@ class OpencodeEvaluationTests(unittest.TestCase):
 
     def test_a_non_holder_cannot_call_any_tool_of_any_server(self):
         samples = {"gitlab": GITLAB_WRITE_SAMPLE + GITLAB_READ_SAMPLE, "memory": ["create_entities"],
-                   "git": ["git_commit"], "filesystem": ["write_file"],
                    "supabase": ["execute_sql"], "security-audit": ["run_npm_audit"],
                    "playwright": ["browser_click"]}
         for server, tools in samples.items():
@@ -655,7 +649,7 @@ class OpencodeEvaluationTests(unittest.TestCase):
     def test_a_whole_server_holder_keeps_every_tool_of_that_server(self):
         for server in OPENCODE_SERVERS:
             for slug in sorted(source_holders(server)[0]):
-                # no whole-server GitLab holder exists (T667): this loop runs for memory and sequential-thinking
+                # no whole-server GitLab holder exists (T667): this loop runs for memory
                 tools = ["any_tool"]
                 for tool in tools:
                     with self.subTest(server=server, agent=slug, tool=tool):
@@ -735,9 +729,8 @@ class OpencodeEvaluationTests(unittest.TestCase):
         for server in ("playwright-local", "gitlab-ee", "mygitlab", "gitx"):
             with self.subTest(server=server):
                 self.assertNotIn("deny", self.effects("tech-lead", f"{server}_get_issue"))
-        # Documented caveat: a server whose cleaned name starts with `gitlab_` / `git_` IS caught (fail closed).
+        # Documented caveat: a server whose cleaned name starts with `gitlab_` IS caught (fail closed).
         self.assertEqual(self.effect("tech-lead", "gitlab_ee_get_issue"), "deny")
-        self.assertEqual(self.effect("tech-lead", "git_hub_x"), "deny")
 
     def test_wildcard_model_matches_the_vendor_examples(self):
         self.assertTrue(opencode_wildcard("gitlab_merge_merge_request", "gitlab_*"))
@@ -1062,6 +1055,12 @@ class InstallReplacesAgentFilesWholesaleTests(unittest.TestCase):
             before = cfg_path.read_bytes()
             self.assertEqual(self.install(target, update=True).returncode, 0)
             self.assertEqual(cfg_path.read_bytes(), before)
+
+
+def without_removed_servers(rules: list[tuple]) -> list[tuple]:
+    """Stored evidence is immutable and still lists the three servers that T991 removed; the generated files do not."""
+    removed = {"filesystem_*", "git_*", "sequential-thinking_*"}
+    return [rule for rule in rules if rule[0] not in removed]
 
 
 EVIDENCE = REPO / "docs" / "artifacts" / "mcp-agent-denials-evidence-v1.md"
@@ -1587,7 +1586,7 @@ class T855EvidenceV3Tests(unittest.TestCase):
                 generated = pattern_rules(parse_file(OPENCODE_AGENTS / f"{slug}.md")[0]["permission"])
                 # v3 records the T855 state; the T861 external_directory map came later (evidence v4).
                 generated = [r for r in generated if r[0] != "external_directory"]
-                self.assertEqual(rules[23:-1], generated)
+                self.assertEqual(without_removed_servers(rules[23:-1]), generated)
                 self.assertEqual(rules[-1][:2], ("external_directory", "allow"))
 
 
@@ -1616,7 +1615,7 @@ class T861EvidenceV4Tests(unittest.TestCase):
             rules = self.rules(raw)
             with self.subTest(file=raw.name):
                 generated = pattern_rules(parse_file(OPENCODE_AGENTS / f"{slug}.md")[0]["permission"])
-                self.assertEqual(rules[18 if plain else 23:-1], generated)
+                self.assertEqual(without_removed_servers(rules[18 if plain else 23:-1]), generated)
                 self.assertEqual(rules[-1], ("external_directory", "allow", "/tmp/evidence-run/xdg/data/opencode/tool-output/*"))
                 if "execute" not in source_tokens(slug):
                     self.assertEqual(rules[-2], ("external_directory", "deny", "*/gitlab-mcp/*"))

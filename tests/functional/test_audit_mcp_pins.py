@@ -1,7 +1,7 @@
 """T676 (SEC-T646-03, -05, -06, K-17) -- scripts/audit-mcp-pins.py.
 
 The script turns the exact pins of servers.yaml into a throwaway package.json so that `npm audit` can run, asks
-the npm registry about provenance and prints a manual-read notice for the three reference servers. These tests
+the npm registry about provenance and prints a manual-read notice for the reference server. These tests
 never reach the network and never run npm: the npm runner and the registry fetcher are injected fakes. Every main
 guard has a mutation proof: the guard is removed from a copy of the source, the copy is loaded, and the matching
 test condition must then FAIL.
@@ -110,15 +110,19 @@ class TestPins(unittest.TestCase):
 
     def test_the_other_kinds_are_listed_not_audited_by_npm(self):
         kinds = {p.server: p.kind for p in M.load_pins(SERVERS)}
-        self.assertEqual(kinds["git"], "pypi")
         self.assertNotIn("docker", kinds.values())  # the github container was removed in v9.0.0 (T676)
-        with tempfile.TemporaryDirectory() as tmp:  # the script still understands a digest-pinned container
+        self.assertNotIn("pypi", kinds.values())  # the git server was removed by T991
+        with tempfile.TemporaryDirectory() as tmp:  # the script still understands a uvx pin
+            pins = M.load_pins(servers_file(tmp, {"g": {"command": "uvx", "args": ["mcp-server-git@2026.10.10"]}, "n": npx("pkg@1.0.0")}))
+        self.assertEqual({p.server: p.kind for p in pins}, {"g": "pypi", "n": "npm"})
+        manifest = M.build_package_json(pins)
+        self.assertNotIn("mcp-server-git", manifest["dependencies"])
+        with tempfile.TemporaryDirectory() as tmp:  # ... and a digest-pinned container
             digest = "sha256:" + "ab" * 32
             entry = {"command": "docker", "args": ["run", "-i", f"ghcr.io/x/y@{digest}"]}
             pin = M.load_pins(servers_file(tmp, {"c": entry}))[0]
         self.assertEqual((pin.kind, pin.name, pin.version), ("docker", "ghcr.io/x/y", digest))
         manifest = M.build_package_json(M.load_pins(SERVERS))
-        self.assertNotIn("mcp-server-git", manifest["dependencies"])
         self.assertTrue(all(v[0].isdigit() for v in manifest["dependencies"].values()))
 
     def test_manifest_is_private_exact_and_sorted(self):
@@ -157,8 +161,10 @@ class TestPins(unittest.TestCase):
 
     def test_generate_writes_the_manifest_and_the_pypi_pins(self):
         with tempfile.TemporaryDirectory() as tmp:
+            servers = servers_file(tmp, {"gitlab": npx("@zereight/mcp-gitlab@3.1.2"),
+                                         "g": {"command": "uvx", "args": ["mcp-server-git@2026.10.10"]}})
             with contextlib.redirect_stdout(io.StringIO()):
-                self.assertEqual(M.main(["--servers", str(SERVERS), "generate", str(Path(tmp) / "out")]), 0)
+                self.assertEqual(M.main(["--servers", str(servers), "generate", str(Path(tmp) / "out")]), 0)
             manifest = json.loads((Path(tmp) / "out" / "package.json").read_text(encoding="utf-8"))
             requirements = (Path(tmp) / "out" / "requirements-uvx.txt").read_text(encoding="utf-8")
         self.assertIn("@zereight/mcp-gitlab", manifest["dependencies"])
@@ -221,7 +227,7 @@ class TestAudit(unittest.TestCase):
             with self.subTest(runner=runner.__dict__), self.assertRaises(M.AuditError):
                 run_audit(SERVERS, runner)
 
-    def test_the_manual_read_notice_names_the_three_reference_servers(self):
+    def test_the_manual_read_notice_names_the_reference_server(self):
         _, out = run_audit(SERVERS, FakeNpm())
         self.assertIn("MANUAL ADVISORY READ (SEC-T646-06)", out)
         for name in M.CALENDAR_VERSION_PACKAGES:
@@ -332,7 +338,7 @@ class TestProvenance(unittest.TestCase):
     def test_every_npm_pin_and_its_latest_are_asked_for(self):
         fetch = self.fetcher(set())
         self.report(fetch)
-        self.assertEqual(len(fetch.urls), 16)
+        self.assertEqual(len(fetch.urls), 12)
         self.assertIn("https://registry.npmjs.org/@zereight%2Fmcp-gitlab/3.1.2", fetch.urls)
         self.assertIn("https://registry.npmjs.org/@zereight%2Fmcp-gitlab/latest", fetch.urls)
         self.assertTrue(all(u.startswith("https://registry.npmjs.org/") for u in fetch.urls))

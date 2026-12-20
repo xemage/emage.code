@@ -6,8 +6,8 @@ Before T690 the `github` platform (`mcp.tags: ["core"]`) emitted only the core s
 `cwd: workspace` key (rendered `"cwd": "${workspaceFolder}"` for the vscode format only). This file pins:
 
 - the generated `.vscode/mcp.json` and its provenance sidecar carry exactly the core servers plus those two,
-  and no other `extended` server (`cwso`, `hf-mcp-server`, `context-retriever`, `filesystem`, `git`,
-  `supabase`, `toolradar`);
+  and no other `extended` server (`cwso`, `hf-mcp-server`, `context-retriever`, `supabase`,
+  `toolradar`);
 - the two entries are the same local Python launchers as on the other platforms, with a workspace `cwd`,
   no `env` block and no secret;
 - the Copilot agent files hold the tools in Copilot's `<server>/<tool>` form, and only the two agents that
@@ -39,11 +39,11 @@ IMPL = implementation_root()
 SYNC = IMPL / "scripts" / "sync.mjs"
 SERVERS_YAML = knowledge_root() / "mcp" / "servers.yaml"
 
-CORE_ON_COPILOT = {"gitlab", "playwright", "memory", "sequential-thinking", "brave", "context7", "hindsight"}
+CORE_ON_COPILOT = {"gitlab", "playwright", "memory", "brave", "context7", "hindsight"}
 SECURITY_SERVERS = {"security-audit", "poc-security-audit"}
 # Pinned as literals, independently of the generator: every other `extended` server stays off Copilot.
 EXTENDED_NOT_ON_COPILOT = {
-    "cwso", "hf-mcp-server", "context-retriever", "filesystem", "git", "supabase", "toolradar",
+    "cwso", "hf-mcp-server", "context-retriever", "supabase", "toolradar",
 }
 SECURITY_ENGINEER_TOOLS = {
     "security-audit/run_npm_audit", "security-audit/run_pip_audit",
@@ -140,9 +140,9 @@ class GeneratedVscodeConfigTests(unittest.TestCase):
                     self.assertNotIn("cwd", json.dumps(data[name]))
 
     def test_the_other_platforms_are_unchanged_in_which_extended_servers_they_carry(self):
-        # T722 (SEV-T690-05): exact sets, not a superset; the 16 names are pinned as literals above.
+        # T722 (SEV-T690-05): exact sets, not a superset; the 13 names are pinned as literals above.
         every = CORE_ON_COPILOT | SECURITY_SERVERS | EXTENDED_NOT_ON_COPILOT
-        self.assertEqual(len(every), 16)
+        self.assertEqual(len(every), 13)
         self.assertEqual(set(_servers_yaml()), every)
         for rel, wrapper in OTHER_PLATFORM_FILES:
             data = json.loads((IMPL / rel).read_text(encoding="utf-8"))[wrapper]

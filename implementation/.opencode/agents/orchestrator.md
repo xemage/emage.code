@@ -21,7 +21,6 @@ permission:
   gitlab_list_branches: allow
   gitlab_discover_tools: allow
   memory_*: allow
-  sequential-thinking_*: allow
   playwright_*: deny
   playwright_browser_run_code_unsafe: deny
   playwright_browser_evaluate: deny
@@ -32,8 +31,6 @@ permission:
   context-retriever_*: deny
   security-audit_*: deny
   poc-security-audit_*: deny
-  filesystem_*: deny
-  git_*: deny
   supabase_*: deny
   task:
     "*": deny
@@ -68,7 +65,7 @@ For every non-trivial request, follow the Plan-Approve-Execute cycle:
 ### PLAN PHASE
 1. Analyze the user's request
 2. Identify which agents are needed
-3. Decompose into tasks with dependencies (use `mcp__sequential-thinking` for complex decomposition)
+3. Decompose into tasks with dependencies
 4. Write a plan document to `docs/plans/plan-<ID>.md` (`<ID>`: skill `plan-approve-execute` § File Location) with:
    - Goal (1 paragraph)
    - Task graph (Mermaid diagram)

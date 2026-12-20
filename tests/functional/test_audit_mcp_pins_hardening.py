@@ -478,7 +478,7 @@ def all_old(**young: str) -> dict:
     return {p.name: young.get(p.name, OLD) for p in M.load_pins(SERVERS) if p.kind == "npm"}
 
 
-FS = "@modelcontextprotocol/server-filesystem"
+FS = "@modelcontextprotocol/server-memory"  # any current npm pin
 FS_PIN = next(f"{p.name}@{p.version}" for p in M.load_pins(SERVERS) if p.name == FS)
 
 

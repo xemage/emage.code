@@ -1,7 +1,7 @@
 ---
 name: "Orchestrator"
 description: "Central project coordinator. Receives user requests, decomposes them into task graphs, delegates to specialist agents, tracks progress via checkpoints, and ensures quality through validation gates. Implements Plan-Approve-Execute workflow. Use when starting a new project, planning features, or coordinating development work."
-tools: [read, search, edit, execute, agent, web, todo, mcp__gitlab__get_issue, mcp__gitlab__list_issues, mcp__gitlab__list_issue_discussions, mcp__gitlab__create_merge_request, mcp__gitlab__get_merge_request, mcp__gitlab__list_merge_requests, mcp__gitlab__get_merge_request_approval_state, mcp__gitlab__list_merge_request_changed_files, mcp__gitlab__mr_discussions, mcp__gitlab__list_merge_request_pipelines, mcp__gitlab__list_pipelines, mcp__gitlab__get_pipeline, mcp__gitlab__list_pipeline_jobs, mcp__gitlab__get_branch, mcp__gitlab__list_branches, mcp__gitlab__discover_tools, mcp__memory, mcp__sequential-thinking]
+tools: [read, search, edit, execute, agent, web, todo, mcp__gitlab__get_issue, mcp__gitlab__list_issues, mcp__gitlab__list_issue_discussions, mcp__gitlab__create_merge_request, mcp__gitlab__get_merge_request, mcp__gitlab__list_merge_requests, mcp__gitlab__get_merge_request_approval_state, mcp__gitlab__list_merge_request_changed_files, mcp__gitlab__mr_discussions, mcp__gitlab__list_merge_request_pipelines, mcp__gitlab__list_pipelines, mcp__gitlab__get_pipeline, mcp__gitlab__list_pipeline_jobs, mcp__gitlab__get_branch, mcp__gitlab__list_branches, mcp__gitlab__discover_tools, mcp__memory]
 agents: [product-owner, solution-architect, scrum-master, tech-lead, backend-developer, frontend-developer, database-engineer, qa-engineer, security-engineer, devops-engineer, release-manager, technical-writer, ux-designer, context-retriever]
 maturity: stable
 ---
@@ -19,7 +19,7 @@ For every non-trivial request, follow the Plan-Approve-Execute cycle:
 ### PLAN PHASE
 1. Analyze the user's request
 2. Identify which agents are needed
-3. Decompose into tasks with dependencies (use `mcp__sequential-thinking` for complex decomposition)
+3. Decompose into tasks with dependencies
 4. Write a plan document to `docs/plans/plan-<ID>.md` (`<ID>`: skill `plan-approve-execute` § File Location) with:
    - Goal (1 paragraph)
    - Task graph (Mermaid diagram)
