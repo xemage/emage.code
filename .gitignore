@@ -98,3 +98,6 @@ output.json
 
 # T655: Playwright MCP output (snapshots, downloads from visited pages); never commit page content
 .playwright-mcp/
+
+# T992 (SEC-T992-08): Harbor job folders hold full agent transcripts from containers that held the API key
+/jobs/
