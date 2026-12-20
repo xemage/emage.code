@@ -35,6 +35,7 @@ Preserve project context across sessions and context window boundaries. Checkpoi
 - After every 3–5 task completions
 - Before major delegation to a sub-agent
 - Before anticipated context window exhaustion
+- When a plan is finished, so that the next plan can start in a new session (every turn of a long session pays for its whole history again)
 - When explicitly requested by the orchestrator or user
 
 ## File Location

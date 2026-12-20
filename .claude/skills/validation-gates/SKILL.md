@@ -27,6 +27,19 @@ Enforce quality checkpoints at critical project milestones. Each gate produces a
 | **Security** | Security Agent | Before any release | Vulnerabilities, auth flaws, data exposure, OWASP Top 10 |
 | **Release** | Release Manager | Before deployment | All gates passed, docs complete, migration guides ready |
 
+### Review Depth Follows Risk
+
+Before the Implementation gate, choose the review class from the list of changed files:
+
+| Class | The change touches | Review before the merge |
+|-------|--------------------|-------------------------|
+| **Security-relevant** | authentication, authorization, sessions, input validation, output encoding, database queries, file uploads, outbound requests, cryptography, secrets, personal data, security headers, security logging; agent permissions or tool lists, MCP servers; CI/CD, containers, infrastructure, installers, release scripts; dependencies or lockfiles; a security rule, or any instruction to an agent about permissions, reviews, gates, approvals, branches, merges, releases or secrets; a document that is the main place of a security statement; a test or baseline that guards any of these | Implementation gate (Tech Lead) and a Security Engineer review with the OWASP Top 10 checklist (`security-guidelines` § Security Review Workflow) |
+| **Normal** | anything else that changes behaviour; the text of agents, skills, commands and rules is behaviour | Implementation gate (Tech Lead) |
+| **Small** | only documentation for people, comments, formatting or tests, nothing from the first row, and one revert undoes it | One recorded check by someone who did not write the change (the orchestrator, or another agent if the orchestrator wrote it): read the whole diff, run the tests, confirm that no file belongs to the first row, note the class, the commit and the result in the plan |
+
+- One file from the first row makes the whole change security-relevant. If the class is unclear, take the higher one.
+- The class changes only the review of one merge request. It does not shorten the Security or Release gate, and it does not change who may accept a finding.
+
 ## Verdict Format
 
 Every gate MUST produce a verdict in this format:

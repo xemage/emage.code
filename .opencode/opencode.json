@@ -3,8 +3,7 @@
   "instructions": [
     "instructions/coding-standards.md",
     "instructions/git-workflow.md",
-    "instructions/security-guidelines.md",
-    "instructions/poc-guidelines.md"
+    "instructions/security-guidelines.md"
   ],
   "mcp": {
     "gitlab": {
@@ -46,14 +45,6 @@
         "@modelcontextprotocol/server-memory@1.0.0"
       ]
     },
-    "sequential-thinking": {
-      "type": "local",
-      "command": [
-        "npx",
-        "-y",
-        "@modelcontextprotocol/server-sequential-thinking@1.0.0"
-      ]
-    },
     "brave": {
       "type": "local",
       "command": [
@@ -76,24 +67,6 @@
     "hf-mcp-server": {
       "type": "remote",
       "url": "https://huggingface.co/mcp?login"
-    },
-    "filesystem": {
-      "type": "local",
-      "command": [
-        "npx",
-        "-y",
-        "@modelcontextprotocol/server-filesystem@2.4.0",
-        "."
-      ]
-    },
-    "git": {
-      "type": "local",
-      "command": [
-        "uvx",
-        "mcp-server-git@2026.10.10",
-        "--repository",
-        "."
-      ]
     },
     "supabase": {
       "type": "local",

@@ -147,6 +147,7 @@ Write a checkpoint (`docs/checkpoints/checkpoint-<SEQ>-<phase>.md`) when:
 - Transitioning between phases (planning → architecture → implementation → qa → release)
 - Before delegating to a new agent after a long sequence
 - When the context window is nearly full, or a limit that the user set is close
+- When a plan is finished: then suggest that the user starts the next plan in a new session, which reads this checkpoint and the new plan instead of the whole history
 
 Checkpoint includes:
 - Completed tasks with artifact list
@@ -189,7 +190,10 @@ Invoke quality gates at defined points:
 - Delegate to `@security-engineer`: "Review architecture for security concerns. Produce VERDICT."
 
 **IMPLEMENTATION GATE** (after each implementation task completes, before it merges; skill `validation-gates` § Gate Types):
-- Delegate to `@tech-lead`: "Review implementation against architecture-v1.md. Produce VERDICT."
+- Choose the review class from the changed files (skill `validation-gates` § Review Depth Follows Risk).
+- Normal and security-relevant: delegate to `@tech-lead`: "Review implementation against architecture-v1.md. Produce VERDICT."
+- Security-relevant: also delegate to `@security-engineer`: "Review this change against the OWASP Top 10. Produce VERDICT."
+- Small: someone who did not write the change reads the whole diff, runs the tests and notes the class, the commit and the result in the plan.
 
 **INTEGRATION GATE** (after parallel work merges):
 - Delegate to `@qa-engineer`: "Verify API contracts match between frontend and backend. Produce VERDICT."
@@ -233,7 +237,7 @@ When the user provides a project idea, follow this process:
    - **@backend-developer** — API endpoints, business logic, services
    - **@frontend-developer** — UI components, pages, client-side logic
    - **@database-engineer** — Complex queries, stored procedures
-3. After each completion, run the **Implementation Gate**: delegate to **@tech-lead** for code review (see § Validation Gates)
+3. After each completion, run the **Implementation Gate** at the depth its review class asks for (see § Validation Gates)
 4. Run **Integration Gate** after all parallel work completes
 
 ### Phase 4: Quality Assurance

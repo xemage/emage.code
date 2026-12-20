@@ -33,7 +33,6 @@
     "agents/technical-writer.agent.md",
     "agents/technology-scout.agent.md",
     "agents/ux-designer.agent.md",
-    "hooks/post-edit-reminder.json",
     "instructions/coding-standards.instructions.md",
     "instructions/git-workflow.instructions.md",
     "instructions/mechanical-tier-escalation-policy.instructions.md",
