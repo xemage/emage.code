@@ -71,7 +71,7 @@ Expected: `generated`.
 python3 scripts/context_size.py --json
 ```
 
-Expected: exactly `{"claude-code": 13141, "opencode": 26830}`.
+Expected: exactly `{"claude-code": 13879, "opencode": 28056}`.
 
 **Step 5. Declare the difference to the installed copy in the repository root.**
 

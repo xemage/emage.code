@@ -2,13 +2,13 @@
 
 **ID:** T983
 **Owner:** backend-developer
-**Status:** pending
+**Status:** done
 **Priority:** P1
 **Tier:** mechanical
 **Depends on:** T982
 **Affects:** —
 **Created:** 2026-12-20
-**Completed:** —
+**Completed:** 2026-12-20
 **Based on:**
 - `docs/plans/plan-237-lean-harness.md` (merge request A)
 - The user's answer of 2026-12-20, verbatim: "Measured meter (Recommended)"
@@ -26,7 +26,7 @@ You apply a finished, tested patch and compare every result with this brief. You
 | File | Change |
 |---|---|
 | `scripts/session_meter.py` | new: the meter, with Anthropic list prices read on 2026-12-20 |
-| `tests/functional/test_session_meter.py` | new: five tests on synthetic logs |
+| `tests/functional/test_session_meter.py` | new: six tests on synthetic logs |
 | `CONTRIBUTING.md` | new section "Measured use, not estimates" |
 
 ## 3. Steps
@@ -40,7 +40,7 @@ git status --short
 git log -1 --format=%s
 ```
 
-Expected: one line, `test: cap the text that every session loads (T982)`. Any other line means that the worktree is not clean or the task before is missing.
+Expected: one line, `docs(plan-237): take over the findings of the security review (T995)`. Any other line means that the worktree is not clean or the task before is missing.
 
 **Step 2. Test the patch, then apply it.**
 

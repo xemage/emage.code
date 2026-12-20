@@ -36,10 +36,10 @@ index 02ad0ec1..c41fa4e2 100644
  ## Approval
  
 diff --git a/implementation/AGENTS.md b/implementation/AGENTS.md
-index a9a07202..b5c02941 100644
+index 3fc8a282..bee8cfb7 100644
 --- a/implementation/AGENTS.md
 +++ b/implementation/AGENTS.md
-@@ -38,7 +38,7 @@ pending → in_progress → blocked → in_review → done | cancelled
+@@ -39,7 +39,7 @@ pending → in_progress → blocked → in_review → done | cancelled
  1. **Objective** — clear, one-paragraph description
  2. **Context** — current phase + latest checkpoint reference
  3. **Inputs** — specific artifact versions to reference
@@ -48,7 +48,7 @@ index a9a07202..b5c02941 100644
  5. **Expected Outputs** — artifact names and format
  6. **Acceptance Criteria** — specific, testable conditions
  7. **Blocker Protocol** — reminder to report blockers with type and severity
-@@ -138,11 +138,6 @@ Declared in [`knowledge/mcp/servers.yaml`](knowledge/mcp/servers.yaml). Each ser
+@@ -141,11 +141,6 @@ Declared in [`knowledge/mcp/servers.yaml`](knowledge/mcp/servers.yaml). Each ser
  `cwso`, `hf-mcp-server`, `context-retriever`, `security-audit`, `poc-security-audit`, `filesystem`, `git`, `supabase`, `toolradar`. Most require additional credentials — see `servers.yaml` for the env-var contract.
  
  ## Token Governance
@@ -383,7 +383,7 @@ index f60aef34..44a4eac8 100644
 +## Model Class
 +Choose it by task tier, in the `model-routing-policy` rule.
 diff --git a/tests/functional/test_rule_scopes.py b/tests/functional/test_rule_scopes.py
-index 44abdf21..bade4f8f 100644
+index 06ee4f3f..cba97c25 100644
 --- a/tests/functional/test_rule_scopes.py
 +++ b/tests/functional/test_rule_scopes.py
 @@ -14,7 +14,7 @@ import unittest
@@ -395,7 +395,7 @@ index 44abdf21..bade4f8f 100644
  
  RULES = knowledge_root() / "instructions"
  SKILLS = knowledge_root() / "skills"
-@@ -143,5 +143,18 @@ class SecurityCoreTests(unittest.TestCase):
+@@ -149,5 +149,18 @@ class SecurityCoreTests(unittest.TestCase):
          self.assertEqual(always, ["git-workflow"])
  
  

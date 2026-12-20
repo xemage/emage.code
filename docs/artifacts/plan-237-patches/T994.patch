@@ -1,5 +1,5 @@
 diff --git a/implementation/knowledge/agents/orchestrator.md b/implementation/knowledge/agents/orchestrator.md
-index cbc6891d..1eb62a8b 100644
+index cbc6891d..fc5287e5 100644
 --- a/implementation/knowledge/agents/orchestrator.md
 +++ b/implementation/knowledge/agents/orchestrator.md
 @@ -148,6 +148,7 @@ Write a checkpoint (`docs/checkpoints/checkpoint-<SEQ>-<phase>.md`) when:
@@ -17,8 +17,8 @@ index cbc6891d..1eb62a8b 100644
 -- Delegate to `@tech-lead`: "Review implementation against architecture-v1.md. Produce VERDICT."
 +- Choose the review class from the changed files (skill `validation-gates` § Review Depth Follows Risk).
 +- Normal and security-relevant: delegate to `@tech-lead`: "Review implementation against architecture-v1.md. Produce VERDICT."
-+- Security-relevant: also delegate to `@security-engineer`: "Review this change for security concerns. Produce VERDICT."
-+- Small: read the whole diff, run the tests and note the commit and the result in the plan.
++- Security-relevant: also delegate to `@security-engineer`: "Review this change against the OWASP Top 10. Produce VERDICT."
++- Small: someone who did not write the change reads the whole diff, runs the tests and notes the class, the commit and the result in the plan.
  
  **INTEGRATION GATE** (after parallel work merges):
  - Delegate to `@qa-engineer`: "Verify API contracts match between frontend and backend. Produce VERDICT."
@@ -32,10 +32,10 @@ index cbc6891d..1eb62a8b 100644
  
  ### Phase 4: Quality Assurance
 diff --git a/implementation/knowledge/skills/checkpoint-protocol/SKILL.md b/implementation/knowledge/skills/checkpoint-protocol/SKILL.md
-index 0d397b9a..bd7a0192 100644
+index e02fc9dd..0a0039d6 100644
 --- a/implementation/knowledge/skills/checkpoint-protocol/SKILL.md
 +++ b/implementation/knowledge/skills/checkpoint-protocol/SKILL.md
-@@ -35,6 +35,7 @@ Preserve project context across sessions and context window boundaries. Checkpoi
+@@ -36,6 +36,7 @@ Preserve project context across sessions and context window boundaries. Checkpoi
  - After every 3–5 task completions
  - Before major delegation to a sub-agent
  - Before anticipated context window exhaustion
@@ -44,7 +44,7 @@ index 0d397b9a..bd7a0192 100644
  
  ## File Location
 diff --git a/implementation/knowledge/skills/validation-gates/SKILL.md b/implementation/knowledge/skills/validation-gates/SKILL.md
-index 6cef9e93..e1f9e4d3 100644
+index 6cef9e93..3cdf8755 100644
 --- a/implementation/knowledge/skills/validation-gates/SKILL.md
 +++ b/implementation/knowledge/skills/validation-gates/SKILL.md
 @@ -28,6 +28,19 @@ Enforce quality checkpoints at critical project milestones. Each gate produces a
@@ -57,9 +57,9 @@ index 6cef9e93..e1f9e4d3 100644
 +
 +| Class | The change touches | Review before the merge |
 +|-------|--------------------|-------------------------|
-+| **Security-relevant** | authentication, authorization, sessions, input validation, cryptography, secrets; agent permissions or tool lists, MCP servers; CI/CD, containers, infrastructure, installers, release scripts; dependencies or lockfiles; a security rule, or a test that guards any of these | Implementation gate (Tech Lead) and a Security Engineer review |
-+| **Normal** | anything else that changes behaviour | Implementation gate (Tech Lead) |
-+| **Small** | only text, comments, formatting or tests, nothing from the first row, and one revert undoes it | One recorded check by the orchestrator, or by another agent if the orchestrator wrote the change: read the whole diff, run the tests, note the commit and the result in the plan |
++| **Security-relevant** | authentication, authorization, sessions, input validation, output encoding, database queries, file uploads, outbound requests, cryptography, secrets, personal data, security headers, security logging; agent permissions or tool lists, MCP servers; CI/CD, containers, infrastructure, installers, release scripts; dependencies or lockfiles; a security rule, or any instruction to an agent about permissions, reviews, gates, approvals, branches, merges, releases or secrets; a document that is the main place of a security statement; a test or baseline that guards any of these | Implementation gate (Tech Lead) and a Security Engineer review with the OWASP Top 10 checklist (`security-guidelines` § Security Review Workflow) |
++| **Normal** | anything else that changes behaviour; the text of agents, skills, commands and rules is behaviour | Implementation gate (Tech Lead) |
++| **Small** | only documentation for people, comments, formatting or tests, nothing from the first row, and one revert undoes it | One recorded check by someone who did not write the change (the orchestrator, or another agent if the orchestrator wrote it): read the whole diff, run the tests, confirm that no file belongs to the first row, note the class, the commit and the result in the plan |
 +
 +- One file from the first row makes the whole change security-relevant. If the class is unclear, take the higher one.
 +- The class changes only the review of one merge request. It does not shorten the Security or Release gate, and it does not change who may accept a finding.
@@ -68,10 +68,10 @@ index 6cef9e93..e1f9e4d3 100644
  
  Every gate MUST produce a verdict in this format:
 diff --git a/tests/functional/test_validation_gates_skill_contract.py b/tests/functional/test_validation_gates_skill_contract.py
-index 3ccf6d75..510474f6 100644
+index 3ccf6d75..40e9a4ea 100644
 --- a/tests/functional/test_validation_gates_skill_contract.py
 +++ b/tests/functional/test_validation_gates_skill_contract.py
-@@ -54,6 +54,16 @@ class TestValidationGatesSkillContract(unittest.TestCase):
+@@ -54,6 +54,18 @@ class TestValidationGatesSkillContract(unittest.TestCase):
                  resolved, agent_ids, f"executor {resolved} is not a real registered agent id"
              )
  
@@ -80,8 +80,10 @@ index 3ccf6d75..510474f6 100644
 +        rows = {line.split("|")[1].strip(" *"): line for line in section.splitlines() if line.startswith("| **")}
 +        self.assertEqual(list(rows), ["Security-relevant", "Normal", "Small"])
 +        self.assertIn("Security Engineer review", rows["Security-relevant"])
-+        for term in ("authentication", "secrets", "tool lists", "CI/CD", "dependencies", "security rule"):
++        for term in ("authentication", "secrets", "tool lists", "CI/CD", "dependencies", "security rule", "any instruction to an agent about"):
 +            self.assertIn(term, rows["Security-relevant"])
++        self.assertIn("the text of agents, skills, commands and rules is behaviour", rows["Normal"])
++        self.assertIn("someone who did not write the change", rows["Small"])
 +        self.assertIn("take the higher one", section)
 +        self.assertIn("does not shorten the Security or Release gate", section)
 +

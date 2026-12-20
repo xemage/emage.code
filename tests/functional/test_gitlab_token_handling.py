@@ -651,8 +651,6 @@ class DocumentationTests(unittest.TestCase):
             "PREREQUISITES.md": self.prereq,
             "mcp-servers.md": self.wiki,
             "quick-start.md": (REPO / "docs" / "wiki" / "quick-start.md").read_text(encoding="utf-8"),
-            "AGENTS.md": (REPO / "AGENTS.md").read_text(encoding="utf-8"),
-            "implementation/AGENTS.md": (IMPL / "AGENTS.md").read_text(encoding="utf-8"),
             "SECURITY.md": (IMPL / "SECURITY.md").read_text(encoding="utf-8"),
         }
         for name, text in docs.items():

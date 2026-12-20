@@ -53,11 +53,10 @@ graph TD
 
 ## Token Spend Summary
 
-10. **Aggregate spend telemetry for the sprint**:
-    - Total tokens used this sprint
-    - Projected remaining budget
-    - Variance from plan (over/under by %)
-    - Per-phase breakdown if available
+10. **Report the measured token use of the sprint**, from the checkpoints:
+    - Total, and per phase if available
+    - Distance to a limit, if the user set one
+    - "not measured" where a checkpoint has no measurement
 
 Provide actionable recommendations for any issues found.
 

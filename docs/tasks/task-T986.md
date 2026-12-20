@@ -2,13 +2,13 @@
 
 **ID:** T986
 **Owner:** backend-developer
-**Status:** pending
+**Status:** done
 **Priority:** P1
 **Tier:** mechanical
 **Depends on:** T985
 **Affects:** —
 **Created:** 2026-12-20
-**Completed:** —
+**Completed:** 2026-12-20
 **Based on:**
 - `docs/plans/plan-237-lean-harness.md` (merge request A)
 - The user's answer of 2026-12-20, verbatim: "Trim for everyone (Recommended)"
@@ -25,6 +25,7 @@ You apply a finished, tested patch and compare every result with this brief. You
 
 | File | Change |
 |---|---|
+| `implementation/AGENTS.md` | one line that points to the rule |
 | `implementation/knowledge/instructions/poc-guidelines.md` | path scope; the rules themselves are unchanged |
 | `implementation/knowledge/agents/poc-orchestrator.md` | new section `## Rule File`, and the path goes into every delegation |
 | implementation/knowledge/commands/new-poc.md, evaluate-poc.md, poc-demo.md | read the rule first |
@@ -69,7 +70,7 @@ Expected: `generated`.
 python3 scripts/context_size.py --json
 ```
 
-Expected: exactly `{"claude-code": 20786, "opencode": 25186}`.
+Expected: exactly `{"claude-code": 21009, "opencode": 25409}`.
 
 **Step 5. Run the tests of this change.**
 
@@ -104,7 +105,7 @@ Expected: `sync 0`, `registry 0`, `maturity 0`.
 git add -A && git diff --cached --name-only | wc -l
 ```
 
-Expected: `28`.
+Expected: `29`.
 
 **Step 8. Commit.**
 

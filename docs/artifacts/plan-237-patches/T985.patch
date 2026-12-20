@@ -266,7 +266,7 @@ index cb2e45d2..b5b911db 100644
 +- Conventional Commits: `type(scope): description`, imperative, lowercase, no final period. Types: `feat`, `fix`, `docs`, `style`, `refactor`, `test`, `ci`, `chore`, `perf`, `revert`. A breaking change has a `BREAKING CHANGE:` footer.
 +- A merge request needs at least 1 approval, green checks and an up-to-date branch. Squash feature branches and delete the source branch after the merge.
 diff --git a/implementation/knowledge/skills/worktree-isolation/SKILL.md b/implementation/knowledge/skills/worktree-isolation/SKILL.md
-index 19ea4de0..d98c8eb7 100644
+index 19ea4de0..fcc9bea3 100644
 --- a/implementation/knowledge/skills/worktree-isolation/SKILL.md
 +++ b/implementation/knowledge/skills/worktree-isolation/SKILL.md
 @@ -8,25 +8,22 @@ maturity: experimental
@@ -440,12 +440,12 @@ index 19ea4de0..d98c8eb7 100644
 -- `frontend-dev` works in `../worktrees/frontend-dev-T030/`
 -- `qa-agent` works in `../worktrees/qa-agent-T025/`
 +# 1. Keep the commit on a new branch. Uncommitted changes come along.
-+git switch -c <new-branch-name>
++git switch -c <new-branch-name> develop
  
 -### Merge Phase
-+# 2. Set the local protected branch back to the remote one.
++# 2. Set the local protected branch back to the remote one, only if the new branch holds the commit.
 +git fetch origin
-+git branch -f develop origin/develop
++git merge-base --is-ancestor develop <new-branch-name> && git branch -f develop origin/develop
  
 -```bash
 -# After all agents report task completion:
@@ -470,7 +470,7 @@ index 19ea4de0..d98c8eb7 100644
 -git branch -d agent/frontend-dev/T030
 -git branch -d agent/qa-agent/T025
 -```
-+Run step 2 only after step 1 succeeded: from then on the commit is on the new branch.
++For a commit on `main`, write `main` instead of `develop` in steps 1 and 2. If step 1 fails, stop and do not run step 2.
  
  ## Guidelines
  
@@ -483,25 +483,25 @@ index 19ea4de0..d98c8eb7 100644
 +- One worktree, one agent, one task.
 +- Remove a worktree promptly after its merge.
 diff --git a/tests/_baselines/context-size.json b/tests/_baselines/context-size.json
-index 124425f9..d1c78d6e 100644
+index e85df37a..f6672ceb 100644
 --- a/tests/_baselines/context-size.json
 +++ b/tests/_baselines/context-size.json
 @@ -1,7 +1,7 @@
  {
    "note": "Ceilings in characters for the text that every session loads (scripts/context_size.py). Raise one only in the merge request that needs it, with the reason in its plan.",
    "max_chars": {
--    "claude-code": 36000,
+-    "claude-code": 36500,
 -    "opencode": 41000
-+    "claude-code": 30500,
++    "claude-code": 31000,
 +    "opencode": 35500
    }
  }
 diff --git a/tests/functional/test_rule_scopes.py b/tests/functional/test_rule_scopes.py
 new file mode 100644
-index 00000000..73988093
+index 00000000..9554075a
 --- /dev/null
 +++ b/tests/functional/test_rule_scopes.py
-@@ -0,0 +1,71 @@
+@@ -0,0 +1,77 @@
 +"""plan-237: what every session loads stays short, and what is no longer always loaded stays findable.
 +
 +- `git-workflow` is the only rule with `applyTo: "**"`, and it is short; its commands are in skill `worktree-isolation`.
@@ -549,7 +549,12 @@ index 00000000..73988093
 +            self.assertIn("../worktrees/agent-<agent-slug>-<task-id>", text)
 +
 +    def test_the_recovery_commands_keep_the_commit_and_the_working_tree(self):
-+        """Runs the commands of the skill in a throwaway repository."""
++        """Runs the commands of the skill in a throwaway repository, from the protected branch and from another one."""
++        for start in ("develop", "other"):
++            with self.subTest(start=start):
++                self.run_recovery(start)
++
++    def run_recovery(self, start: str) -> None:
 +        section = body(SKILLS / "worktree-isolation" / "SKILL.md").split("## Recover a Commit", 1)[1]
 +        block = re.search(r"```bash\n(.*?)```", section, re.S).group(1).replace("<new-branch-name>", "rescue")
 +        with tempfile.TemporaryDirectory() as tmp:
@@ -564,6 +569,7 @@ index 00000000..73988093
 +               "git config user.name t; git config user.email t@example.invalid; echo a > a; git add a; git commit -qm one; "
 +               "git push -qu origin develop; echo b > b; git add b; git commit -qm mistake; echo dirty > c")
 +            mistake = sh("git rev-parse HEAD")
++            sh(f"git switch -q {start} 2>/dev/null || git switch -qc {start} origin/develop")
 +            sh(block)
 +            self.assertEqual(sh("git rev-parse develop"), sh("git rev-parse origin/develop"))
 +            self.assertEqual(sh("git rev-parse rescue"), mistake)

@@ -34,7 +34,7 @@ index ba7f086b..0a39d60a 100644
 +## Handoff note
  This checkpoint is the canonical handoff for the next phase. Subsequent agents receive **only**: this checkpoint + their task brief + referenced artifact versions.
 diff --git a/implementation/knowledge/skills/checkpoint-protocol/SKILL.md b/implementation/knowledge/skills/checkpoint-protocol/SKILL.md
-index 32e3307d..0d397b9a 100644
+index 32e3307d..e02fc9dd 100644
 --- a/implementation/knowledge/skills/checkpoint-protocol/SKILL.md
 +++ b/implementation/knowledge/skills/checkpoint-protocol/SKILL.md
 @@ -1,6 +1,6 @@
@@ -45,7 +45,7 @@ index 32e3307d..0d397b9a 100644
  maturity: stable
  ---
  
-@@ -22,9 +22,8 @@ independent record.
+@@ -22,9 +22,9 @@ independent record.
  **Failure mode**: Skipping a checkpoint at a mandatory trigger (phase
  boundary, imminent context exhaustion) risks unrecoverable context loss on
  the next session — per the Guidelines, "if unsure whether to checkpoint,
@@ -53,11 +53,12 @@ index 32e3307d..0d397b9a 100644
 -full checkpoints are safely preserved is a protocol violation, not a
 -recoverable mistake.
 +checkpoint." Rewriting or shortening a checkpoint that is already written
-+destroys the record and is a protocol violation.
++destroys the record and is a protocol violation (one exception: § Keep and
++Read Old Checkpoints, item 1).
  
  ## Purpose
  
-@@ -88,8 +87,7 @@ section for the canonical filename convention this skill implements.
+@@ -88,8 +88,7 @@ section for the canonical filename convention this skill implements.
  3. <subsequent action>
  
  ## Token Spend
@@ -67,7 +68,7 @@ index 32e3307d..0d397b9a 100644
  ```
  
  ## Procedures
-@@ -103,41 +101,26 @@ section for the canonical filename convention this skill implements.
+@@ -103,41 +102,26 @@ section for the canonical filename convention this skill implements.
  5. For "Key Decisions," review conversation history for architectural or design decisions made.
  6. Write the file to the path in § File Location, `docs/checkpoints/checkpoint-<SEQ>-<phase>.md`, per `AGENTS.md` § Checkpoint Protocol.
  
@@ -82,7 +83,7 @@ index 32e3307d..0d397b9a 100644
 -   - Extract only: Progress Summary, Key Decisions, and a one-line list of completed task IDs.
 -   - Rewrite the file as a compressed checkpoint.
 -3. Compressed format:
-+1. **Keep every checkpoint in full.** Do not edit, shorten or delete one.
++1. **Keep every checkpoint in full.** Do not edit, shorten or delete one. One exception: if a secret or personal data got into a checkpoint, tell the user at once (a secret must be revoked) and replace only that value with `[value omitted]`, through the normal merge request.
 +2. Read the newest checkpoint in full.
 +3. Read an older one only to answer a question that the newest leaves open. Search first, then read the section that has the answer:
  
@@ -120,7 +121,7 @@ index 32e3307d..0d397b9a 100644
  5. Synthesize a resume brief:
  
  ```markdown
-@@ -183,8 +166,7 @@ After completing T005, T006, T007 during Phase 1:
+@@ -183,8 +167,7 @@ After completing T005, T006, T007 during Phase 1:
  ## Guidelines
  
  - Never skip a checkpoint at a phase boundary — this is mandatory.
@@ -224,10 +225,10 @@ index 8a32df62..683a694c 100644
  ## Examples
  
 diff --git a/tests/functional/test_rule_scopes.py b/tests/functional/test_rule_scopes.py
-index bade4f8f..f3e0b8d4 100644
+index cba97c25..59ace5c4 100644
 --- a/tests/functional/test_rule_scopes.py
 +++ b/tests/functional/test_rule_scopes.py
-@@ -156,5 +156,14 @@ class TokenUseTests(unittest.TestCase):
+@@ -162,5 +162,14 @@ class TokenUseTests(unittest.TestCase):
                  self.assertNotRegex(text, r"(?i)phase budget|budget variance|token envelope")
  
  

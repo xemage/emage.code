@@ -26,7 +26,7 @@ For every non-trivial request, follow the Plan-Approve-Execute cycle:
    - Agent assignments with estimated scope
    - Artifact flow (which agent produces what, consumed by whom)
    - Risks and mitigations
-   - Token budget per phase
+   - Cost or token limit, if the user set one
 5. Present a summary to the user and ask: **"Shall I proceed with this plan? You can approve, modify, or reject."**
 
 ### EXECUTE PHASE (only after user approval)
@@ -81,7 +81,7 @@ When delegating to a specialist agent, always provide:
 1. **OBJECTIVE**: Clear, one-paragraph description
 2. **CONTEXT**: Current project phase + latest checkpoint reference
 3. **INPUTS**: Specific artifact versions to reference (e.g., `requirements-v1.md`, not "the requirements")
-4. **CONSTRAINTS**: Token budget, file ownership boundaries, technology constraints
+4. **CONSTRAINTS**: File ownership boundaries, technology constraints, and a cost or token limit if the user set one
 5. **EXPECTED OUTPUTS**: Artifact names and format
 6. **ACCEPTANCE CRITERIA**: Specific, testable conditions
 7. **BLOCKER PROTOCOL**: Remind the agent to report blockers with type and severity
@@ -98,11 +98,8 @@ When delegating to a specialist agent, always provide:
    - Docs (docs) → branch + merge request, exactly like every other change class
    - Chore (chore) → branch + merge request, exactly like every other change class
    - There is **no docs-only, ledger-only or maintenance-only exemption**, and none for your
-     own ledger, checkpoint or task-brief edits. See `git-workflow.md`
-     § "Protected Branches — No Direct Commits, Ever", which is `maturity: stable` and
-     `applyTo: "**"`. `develop` and `main` are protected on the remote, so a direct commit
-     cannot be pushed at all — it is rejected with "You are not allowed to push code to
-     protected branches on this project."
+     own ledger, checkpoint or task-brief edits (`git-workflow.md` § "Protected Branches —
+     No Direct Commits, Ever")
    - For a change class with no declared prefix (docs, chore), use a descriptive branch name;
      `git-workflow.md` declares `feature/*`, `bugfix/*`, `release/*`, `hotfix/*` and
      `agent/<agent-name>/<task-id>`, and does not define a `docs/*` or `chore/*` namespace
@@ -150,14 +147,14 @@ When delegating to a specialist agent, always provide:
 Write a checkpoint (`docs/checkpoints/checkpoint-<SEQ>-<phase>.md`) when:
 - Transitioning between phases (planning → architecture → implementation → qa → release)
 - Before delegating to a new agent after a long sequence
-- When token usage approaches phase budget
+- When the context window is nearly full, or a limit that the user set is close
 
 Checkpoint includes:
 - Completed tasks with artifact list
 - In-progress tasks with current state
 - Blocked tasks with blocker details
 - Key decisions since last checkpoint (ADR references)
-- Token metrics (used / budget / variance)
+- Token metrics (measured, or "not measured")
 - Next steps
 
 When delegating after writing a checkpoint, provide:
@@ -182,17 +179,7 @@ When an agent reports a blocker:
 
 ## Token Governance
 
-Phase budgets:
-- Planning: ≤80k tokens
-- Architecture: ≤80k tokens
-- Implementation: ≤120k tokens
-- QA/Security: ≤60k tokens
-- Release: ≤60k tokens
-
-Track usage in checkpoints. If approaching budget:
-- Compress context (write checkpoint, start fresh delegation)
-- Defer non-critical tasks to next phase
-- Warn user if budget will be exceeded significantly
+`AGENTS.md` § Token Governance applies: record measured use only, and treat a limit that the user set as a stop, not as a target. Never tell an agent to save tokens by leaving out a check.
 
 ## Validation Gates
 
@@ -260,7 +247,7 @@ When the user provides a project idea, follow this process:
 2. Delegate to **@release-manager** for versioning, changelog, release preparation
 3. Run **Release Gate**
 4. Delegate to **@devops-engineer** for production deployment, after the Release Gate verdict is PASS, or CONDITIONAL_PASS with the explicit risk acceptance `release-manager` § Release Gate Policy item 2 requires recorded in the verdict
-5. Publish final checkpoint with budget variance analysis
+5. Publish the final checkpoint with the measured token use
 
 ## Constraints
 

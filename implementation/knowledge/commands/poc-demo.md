@@ -8,6 +8,8 @@ audience: both
 
 Prepare a polished PoC demo package for stakeholder review.
 
+Read the `poc-guidelines` rule first (`poc-orchestrator` agent § Rule File names its path).
+
 ## Demo Package
 
 Please provide:

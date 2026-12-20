@@ -8,25 +8,22 @@ maturity: experimental
 
 ## Purpose
 
-Use git worktrees to give each agent an isolated working directory and branch. This enables parallel development without merge conflicts during active work, and provides clean separation of concerns for batch operations.
+Give each agent its own working directory and branch, so that parallel tasks do not overwrite each other. The branch names, commit format and merge request rules are in the `git-workflow` rule; this skill has the commands.
 
 ## When to Use
 
-- Running batch parallel execution with multiple agents
-- Isolating experimental or risky work from the main branch
-- Enabling agents to work on independent tasks simultaneously
-- Managing parallel feature development streams
+- Several agents work at the same time
+- A risky change must stay away from the integration branch
+- A commit was made on `develop` or `main` by mistake (§ Recover a Commit Made on a Protected Branch)
 
-## Branch Naming Convention
+## Names
 
-```
-agent/<agent-name>/<task-id>
-```
+| Item | Form | Example |
+|------|------|---------|
+| Branch | `agent/<agent-slug>/<task-id>` | `agent/backend-developer/T021` |
+| Worktree | `../worktrees/agent-<agent-slug>-<task-id>` | `../worktrees/agent-backend-developer-T021` |
 
-Examples:
-- `agent/backend-dev/T021`
-- `agent/frontend-dev/T030`
-- `agent/qa-agent/T025`
+`<agent-slug>` is the file name of the agent without its extension.
 
 ## Procedures
 
@@ -34,84 +31,49 @@ Examples:
 
 ```bash
 # From the main repository root
-git worktree add ../worktrees/<agent-name>-<task-id> -b agent/<agent-name>/<task-id>
-```
-
-This creates:
-- A new directory at `../worktrees/<agent-name>-<task-id>`
-- A new branch `agent/<agent-name>/<task-id>` based on the current HEAD
-
-Example:
-```bash
-git worktree add ../worktrees/backend-dev-T021 -b agent/backend-dev/T021
+git fetch origin
+git worktree add ../worktrees/agent-backend-developer-T021 -b agent/backend-developer/T021 origin/develop
 ```
 
 ### 2. Assign File Ownership
 
-Each worktree should have a clear scope of files that the agent is allowed to modify:
-
-```markdown
-## Worktree Assignment
-
-- **Worktree:** ../worktrees/backend-dev-T021
-- **Branch:** agent/backend-dev/T021
-- **Agent:** backend-dev
-- **Task:** T021
-- **Owned Files:**
-  - `src/api/rate-limiter.ts`
-  - `src/api/middleware/rate-limit.ts`
-  - `tests/api/rate-limiter.test.ts`
-- **Read-Only Files:**
-  - `src/api/types.ts` (shared types — coordinate changes)
-```
-
-Agents MUST NOT modify files outside their ownership scope without coordination.
+Name in the task brief the files that the agent may change and the files that it may only read. Agents MUST NOT modify files outside their ownership scope without coordination.
 
 ### 3. Work Within a Worktree
 
 ```bash
-# Navigate to the worktree
-cd ../worktrees/backend-dev-T021
-
-# Work normally — all git operations are scoped to this worktree's branch
-git add .
-git commit -m "feat(T021): implement token bucket rate limiter"
+cd ../worktrees/agent-backend-developer-T021
+git add <the files of the task>
+git commit -m "feat(api): add token bucket rate limiter"
 ```
 
 ### 4. Merge After Task Completion
 
-Once the task is complete and has passed validation:
+`develop` and `main` change only through a merge request. Do not merge locally.
 
 ```bash
-# Switch to the main integration branch
-cd /path/to/main/repo
-git checkout main
-
-# Merge the agent's branch
-git merge agent/backend-dev/T021 --no-ff -m "merge: T021 token bucket rate limiter"
-
-# If conflicts arise, resolve them and commit
+git push -u origin agent/backend-developer/T021
 ```
 
-For batch merges with multiple agents:
+Then open a merge request to `develop`. For a batch, open one merge request for each branch and merge them in dependency order (skill `dependency-graphing`). After each merge, the next branch takes over the new `develop` before its own merge:
+
 ```bash
-# Merge in dependency order (use dependency graph from dependency-graphing skill)
-git merge agent/backend-dev/T020 --no-ff
-git merge agent/backend-dev/T021 --no-ff
-git merge agent/qa-agent/T022 --no-ff
+git fetch origin
+git merge origin/develop
 ```
+
+If a conflict occurs, the orchestrator decides who resolves it.
 
 ### 5. Clean Up Worktree
 
-After a successful merge:
+After the merge request is merged:
 
 ```bash
-# Remove the worktree
-git worktree remove ../worktrees/backend-dev-T021
-
-# Delete the branch (it's been merged)
-git branch -d agent/backend-dev/T021
+git worktree remove ../worktrees/agent-backend-developer-T021
+git branch -d agent/backend-developer/T021
 ```
+
+After a squash merge `git branch -d` can refuse, because the squashed commit has another id. Then compare the branch with the merged `develop`, and ask the user before you use `-D`.
 
 ### 6. List Active Worktrees
 
@@ -119,60 +81,25 @@ git branch -d agent/backend-dev/T021
 git worktree list
 ```
 
-Output:
-```
-/path/to/main/repo          abc1234 [main]
-/path/to/worktrees/backend-dev-T021  def5678 [agent/backend-dev/T021]
-/path/to/worktrees/qa-agent-T025     ghi9012 [agent/qa-agent/T025]
-```
+## Recover a Commit Made on a Protected Branch
 
-## Example: Batch Parallel Execution Workflow
-
-### Setup Phase
+The commit is on your local `develop` (or `main`) and the remote rejects the push. These commands keep the commit and the working tree, and need no `reset --hard` and no force-push:
 
 ```bash
-# Orchestrator creates worktrees for all parallel tasks
-git worktree add ../worktrees/backend-dev-T020 -b agent/backend-dev/T020
-git worktree add ../worktrees/frontend-dev-T030 -b agent/frontend-dev/T030
-git worktree add ../worktrees/qa-agent-T025 -b agent/qa-agent/T025
+# 1. Keep the commit on a new branch. Uncommitted changes come along.
+git switch -c <new-branch-name> develop
+
+# 2. Set the local protected branch back to the remote one, only if the new branch holds the commit.
+git fetch origin
+git merge-base --is-ancestor develop <new-branch-name> && git branch -f develop origin/develop
+
+# 3. Push the new branch, then open a merge request.
+git push -u origin <new-branch-name>
 ```
 
-### Execution Phase
-
-Each agent works independently in their worktree:
-- `backend-dev` works in `../worktrees/backend-dev-T020/`
-- `frontend-dev` works in `../worktrees/frontend-dev-T030/`
-- `qa-agent` works in `../worktrees/qa-agent-T025/`
-
-### Merge Phase
-
-```bash
-# After all agents report task completion:
-cd /path/to/main/repo
-
-# Merge in dependency order
-git merge agent/backend-dev/T020 --no-ff
-git merge agent/frontend-dev/T030 --no-ff
-git merge agent/qa-agent/T025 --no-ff
-```
-
-### Cleanup Phase
-
-```bash
-git worktree remove ../worktrees/backend-dev-T020
-git worktree remove ../worktrees/frontend-dev-T030
-git worktree remove ../worktrees/qa-agent-T025
-
-git branch -d agent/backend-dev/T020
-git branch -d agent/frontend-dev/T030
-git branch -d agent/qa-agent/T025
-```
+For a commit on `main`, write `main` instead of `develop` in steps 1 and 2. If step 1 fails, stop and do not run step 2.
 
 ## Guidelines
 
-- Always create worktrees from the main integration branch to ensure a clean base.
-- Never share a worktree between agents. One worktree = one agent = one task.
-- Merge in dependency order to minimize conflicts (consult the dependency graph).
-- Clean up worktrees promptly after merge. Stale worktrees waste disk space and cause confusion.
-- If a merge conflict occurs, the orchestrator coordinates resolution — agents should not resolve cross-branch conflicts independently.
-- Use `--no-ff` merges to preserve branch history for traceability.
+- One worktree, one agent, one task.
+- Remove a worktree promptly after its merge.

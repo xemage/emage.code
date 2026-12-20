@@ -6,16 +6,16 @@ One tested patch per task, for develop `3fa4b941`. Each patch needs the ones bef
 |---|---|---:|---:|---|
 | `T997.patch` | [T997](../../tasks/task-T997.md) | 1 | +5 / -2 | `82af553e2ea4e6a02b694dfd781b2de71636f6ba` |
 | `T982.patch` | [T982](../../tasks/task-T982.md) | 3 | +148 / -0 | `609d2f275f64ea2ca89a33dd74f617631c8fdbba` |
-| `T983.patch` | [T983](../../tasks/task-T983.md) | 3 | +234 / -0 | `e75d8fe171f5f262ec09e95fc859fc0d93c72506` |
-| `T984.patch` | [T984](../../tasks/task-T984.md) | 8 | +22 / -27 | `ffdd8ce45684654bd1d202821c28d0906b7ca6d1` |
-| `T985.patch` | [T985](../../tasks/task-T985.md) | 7 | +131 / -312 | `5f157c0fcb9541714e4501e3688b66e0973bf994` |
-| `T986.patch` | [T986](../../tasks/task-T986.md) | 10 | +58 / -15 | `a1301d1a5989c7221d91a1ef315744512ae78bcc` |
-| `T987.patch` | [T987](../../tasks/task-T987.md) | 5 | +72 / -7 | `9092b5f9cbeab1abd984d70a75f48ef88edc027c` |
+| `T983.patch` | [T983](../../tasks/task-T983.md) | 3 | +244 / -0 | `04a9d7a19055228158aab32be4c839dc72a23ef9` |
+| `T984.patch` | [T984](../../tasks/task-T984.md) | 8 | +23 / -28 | `547dfd249974ac129d37e7ce81f68b366c5ff37f` |
+| `T985.patch` | [T985](../../tasks/task-T985.md) | 7 | +137 / -312 | `3723b2d5d22b054d9b1ceeb47214f1a90f1eaae9` |
+| `T986.patch` | [T986](../../tasks/task-T986.md) | 11 | +59 / -15 | `ce6c92f4a4648ec9e006b458482bf86c9c1f4464` |
+| `T987.patch` | [T987](../../tasks/task-T987.md) | 5 | +77 / -8 | `df19af243083f0306570186dc85914b330eac560` |
 | `T988.patch` | [T988](../../tasks/task-T988.md) | 13 | +70 / -130 | `35f7b855b25ced85527340668da990278844f3f7` |
-| `T989.patch` | [T989](../../tasks/task-T989.md) | 7 | +37 / -78 | `d257c99e569b276547a62d53f3c822c478db3d97` |
+| `T989.patch` | [T989](../../tasks/task-T989.md) | 7 | +38 / -78 | `9c0513dd8ada5fbe376c1afee98b497429546844` |
 | `T990.patch` | [T990](../../tasks/task-T990.md) | 3 | +4 / -12 | `d5912b810d762633b8aef8ed6db03ff6c8d5d8bb` |
-| `T991.patch` | [T991](../../tasks/task-T991.md) | 23 | +97 / -146 | `3c819255fa4d524b85d9a693e37ebe51a4a707c8` |
-| `T994.patch` | [T994](../../tasks/task-T994.md) | 4 | +30 / -2 | `7be2137883d1634fb797098fee8c08452c97317b` |
+| `T991.patch` | [T991](../../tasks/task-T991.md) | 23 | +101 / -150 | `168fe165f75dd9562a58bda28709fa8687fa4a1d` |
+| `T994.patch` | [T994](../../tasks/task-T994.md) | 4 | +32 / -2 | `879361999c133737977839d900db23b852e4ce3b` |
 
 - The patches contain sources, tests and baselines only. The platform folders and the registry are generated afterwards, as the briefs say.
 - T992 and T993 have no patch. They are written by their assignees.
@@ -26,3 +26,4 @@ git show <commit> -- $(git apply --numstat docs/artifacts/plan-237-patches/T985.
 ```
 
 - The files are a record of what was reviewed. Do not edit them. If `develop` changes first, the orchestrator builds new ones.
+- **Second version, 2026-12-20:** the security review T995 (`docs/artifacts/security-review-t995-plan-237-v1.md`) asked for changes. T983 to T987, T989, T991 and T994 contain its replacement texts word for word, new ceilings, and three test additions (T983, T985, T994). T997, T982, T988 and T990 are unchanged. The first version is in commit `ec7b20ea`.

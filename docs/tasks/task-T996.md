@@ -37,7 +37,7 @@ After merge requests A and B and task T994, the installed copy in the repository
 ## 4. Acceptance criteria
 
 - Drift `[]`, or declared with the user's decision.
-- `python3 scripts/context_size.py --json` prints `{"claude-code": 13141, "opencode": 26830}`.
+- `python3 scripts/context_size.py --json` prints `{"claude-code": 13879, "opencode": 28056}`.
 - The ledger has no active row of plan-237.
 
 ## 5. Blocker protocol

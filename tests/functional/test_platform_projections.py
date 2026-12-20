@@ -404,8 +404,7 @@ class TestPlatformProjections(unittest.TestCase):
         # maturity-evidence: instruction/coding-standards
         # maturity-evidence: instruction/git-workflow
         # maturity-evidence: instruction/security-guidelines
-        # maturity-evidence: instruction/poc-guidelines
-        # This assertion genuinely exercises all four instructions: it fails if any
+        # This assertion genuinely exercises all three instructions: it fails if any
         # one of them is dropped from, reordered in, or renamed within the opencode
         # projection's `instructions` list.
         self.assertEqual(
@@ -414,7 +413,6 @@ class TestPlatformProjections(unittest.TestCase):
                 "instructions/coding-standards.md",
                 "instructions/git-workflow.md",
                 "instructions/security-guidelines.md",
-                "instructions/poc-guidelines.md",
             ],
         )
 

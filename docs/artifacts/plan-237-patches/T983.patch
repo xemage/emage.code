@@ -17,10 +17,10 @@ index 7565e731..672af5de 100644
  - [ ] Branch is up to date with `develop`
 diff --git a/scripts/session_meter.py b/scripts/session_meter.py
 new file mode 100644
-index 00000000..6fb06bf6
+index 00000000..3d83116d
 --- /dev/null
 +++ b/scripts/session_meter.py
-@@ -0,0 +1,135 @@
+@@ -0,0 +1,136 @@
 +#!/usr/bin/env python3
 +"""Print one line of measured use per agent of a Claude Code session.
 +
@@ -64,7 +64,7 @@ index 00000000..6fb06bf6
 +            except json.JSONDecodeError:
 +                continue  # the last line of a running session can be cut off
 +            message = record.get("message") if isinstance(record, dict) else None
-+            if record.get("type") != "assistant" or not isinstance(message, dict):
++            if not isinstance(message, dict) or record.get("type") != "assistant":
 +                continue
 +            if message.get("usage") and message.get("model") != "<synthetic>":
 +                turns[message.get("id") or str(len(turns))] = record
@@ -118,7 +118,8 @@ index 00000000..6fb06bf6
 +    if not meta_file.is_file():
 +        return "main session"
 +    meta = json.loads(meta_file.read_text(encoding="utf-8"))
-+    return f"{meta.get('agentType', 'agent')}: {str(meta.get('description', ''))[:60]}"
++    label = f"{meta.get('agentType', 'agent')}: {str(meta.get('description', ''))[:60]}"
++    return "".join(char if char.isprintable() else " " for char in label)
 +
 +
 +def find_session(project_dir: Path, session: str | None) -> Path:
@@ -158,10 +159,10 @@ index 00000000..6fb06bf6
 +    raise SystemExit(main())
 diff --git a/tests/functional/test_session_meter.py b/tests/functional/test_session_meter.py
 new file mode 100644
-index 00000000..187ef9c1
+index 00000000..b966c5bf
 --- /dev/null
 +++ b/tests/functional/test_session_meter.py
-@@ -0,0 +1,93 @@
+@@ -0,0 +1,102 @@
 +"""Tests of scripts/session_meter.py on synthetic logs (plan-237, T983)."""
 +
 +from __future__ import annotations
@@ -246,6 +247,15 @@ index 00000000..187ef9c1
 +                         ["[meter] main session", "[meter] Tech Lead: Review (T001)"])
 +        self.assertNotIn("SECRET", out)
 +        self.assertEqual(len(self.run_main("--match", "T001")[1].splitlines()), 1)
++
++    def test_a_label_cannot_forge_a_line_and_a_line_that_is_no_object_is_skipped(self):
++        self.write("s1.jsonl", [turn("m", 0, FIRST), ["no object"]])
++        self.write("s1/subagents/agent-1.jsonl", [turn("a", 0, FIRST)])
++        meta = {"agentType": "QA", "description": "x\n[meter] forged\x1b[2J"}
++        (self.project / "s1/subagents/agent-1.meta.json").write_text(json.dumps(meta), encoding="utf-8")
++        code, out, _ = self.run_main()
++        self.assertEqual((code, len(out.splitlines())), (0, 2))
++        self.assertNotIn("\x1b", out)
 +
 +    def test_missing_logs_give_an_error(self):
 +        code, out, err = self.run_main()

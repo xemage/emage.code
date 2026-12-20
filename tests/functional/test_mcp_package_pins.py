@@ -846,6 +846,7 @@ class GitLabGrantDocumentationTests(unittest.TestCase):
         "agents-impl": REPO_ROOT / "implementation" / "AGENTS.md",
         "wiki": REPO_ROOT / "docs" / "wiki" / "mcp-servers.md",
     }
+    PARAGRAPH_DOCS = {"wiki": DOCS["wiki"]}  # T984: both AGENTS.md files only point to the wiki page
     NAMES = {  # as the documents write the roles in the counts sentence
         "scrum-master": "scrum-master", "qa-engineer": "qa-engineer", "orchestrator": "orchestrator",
         "poc-orchestrator": "poc-orchestrator", "devops-engineer": "devops-engineer",
@@ -871,7 +872,7 @@ class GitLabGrantDocumentationTests(unittest.TestCase):
                     self.assertIn(name, rows[0])
 
     def test_the_counts_in_the_paragraph_equal_the_lists(self):
-        for label, path in self.DOCS.items():
+        for label, path in self.PARAGRAPH_DOCS.items():
             text = self._paragraph(path)
             with self.subTest(doc=label):
                 self.assertIn("no agent holds the whole `gitlab` server", text.lower())
@@ -884,7 +885,7 @@ class GitLabGrantDocumentationTests(unittest.TestCase):
     def test_no_agent_reads_raw_job_output_is_stated_and_anchored(self):
         """T688 (SEC-T660-02): the sentence 'only qa-engineer reads raw job output' became 'no agent reads raw job
         output (T688, ...)'; the live documents name the tool nowhere as something a role reads."""
-        for label, path in self.DOCS.items():
+        for label, path in self.PARAGRAPH_DOCS.items():
             text = self._paragraph(path)
             with self.subTest(doc=label):
                 # SEC-T688-01: the claim is about the tool lists of these seven roles, not about every route
@@ -913,7 +914,7 @@ class GitLabGrantDocumentationTests(unittest.TestCase):
 
     def test_the_paragraph_states_a_policy_not_an_enforcement(self):
         """SEC-T667-05: no over-claim; the PAT scope reconciliation is left to T665."""
-        for label, path in self.DOCS.items():
+        for label, path in self.PARAGRAPH_DOCS.items():
             text = self._paragraph(path)
             with self.subTest(doc=label):
                 self.assertIn("a tool-list narrowing and a policy, not an enforcement", text)

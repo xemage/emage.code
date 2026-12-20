@@ -90,6 +90,12 @@ node implementation/scripts/verify.mjs --root implementation
 If you change docs, update the wiki sources in `docs/wiki/` as well and ensure
 the release docs gate still passes.
 
+## Measured use, not estimates
+
+- `python3 scripts/session_meter.py --match T982` prints one line per agent of the newest Claude Code
+  session: turns, context, tokens, estimated cost and time. Copy that line into the plan's Outcome; do not
+  ask an agent to estimate its own use.
+
 ## Merge request checklist
 
 - [ ] Branch is up to date with `develop`
