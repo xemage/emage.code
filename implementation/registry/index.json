@@ -1,6 +1,6 @@
 {
   "schemaVersion": "3.0.0",
-  "generatedAt": "2026-12-20T15:55:16+01:00",
+  "generatedAt": "2026-12-20T18:14:40+01:00",
   "sourceRoot": "implementation/knowledge",
   "platforms": [
     "claude-code",
@@ -234,7 +234,7 @@
       "category": "agent",
       "name": "Orchestrator",
       "path": "agents/orchestrator.md",
-      "checksum": "6944c4325d8f144576aee0625b791e19704e5bf94ad645c34d0d433262693539",
+      "checksum": "f523a495a64dcdddb7f6a5b09f94b4228f6124e8c81e83a59b9f5e97c9dade7f",
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
@@ -1224,7 +1224,7 @@
       "category": "skill",
       "name": "checkpoint-protocol",
       "path": "skills/checkpoint-protocol/SKILL.md",
-      "checksum": "c24fc9a26a111476ab0fc8a1169c8669d122f261786b829826602c88e4da425e",
+      "checksum": "ef4c2b72054e36347d879dd7d8e877aed94a3d269f725c46adfe4eaa0952dd2f",
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
@@ -1708,7 +1708,7 @@
       "category": "skill",
       "name": "validation-gates",
       "path": "skills/validation-gates/SKILL.md",
-      "checksum": "3c5d283a17931a0f5cff44145af6e24fd6538ec12962420a777f290a9505ca95",
+      "checksum": "8e1c4218aa21f708e9fe7e656c59f3fa4fac1030eeec2492423064c674995459",
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [

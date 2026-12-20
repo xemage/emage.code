@@ -3,7 +3,7 @@
 **Created:** 2026-12-20
 **Based on:**
 - `docs/artifacts/harness-review-freehand-v1.md` (the review of emage.code in the light of the paper "Freehand", arXiv 2612.02442v1, and of the audit of 2026-12-09 that the user attached);
-- `docs/decisions/ADR-018-review-depth-by-risk.md` (proposed);
+- `docs/decisions/ADR-018-review-depth-by-risk.md` (accepted on 2026-12-20, addendum 6);
 - `docs/artifacts/task-tier-schema-v1.md`, `docs/decisions/ADR-004-tb-inconclusive-guardrail-demotion.md`.
 
 **Scopes:** `T982`, `T983`, `T984`, `T985`, `T986`, `T987`, `T988`, `T989`, `T990`, `T991`, `T992`, `T993`, `T994`, `T995`, `T996`, `T997`.
@@ -213,4 +213,58 @@ Measured use (`scripts/session_meter.py`, list prices):
 
 ```text
 [meter] Backend Developer: T991 apply patch | turns 11 | context 40,892 tokens | in 419,389 (cached 385,158) out 2,886 | ~$0.01 | 2 min
+```
+
+## Addendum 6 — merge request D (2026-12-20)
+
+**ADR-018.** Question to the user, after merge requests A, B and C were in `develop`: "Do you accept this final wording of ADR-018, so that I can start merge request D?" Answer, verbatim: "Yes". The record is now "Accepted". T993 starts, then its security review (SEC-T995-13), then T994 and T996.
+
+## Addendum 7 — T993, T994 and the root refresh (2026-12-20)
+
+- **T993** is done by Sonnet 5.5 in one run (`8ece6146`). The orchestrator compared every id with its own list from the registers: the 65 open ids and their batches equal v47 § 5, the 47 accepted ids equal the registers, the checklist has the 39 expected numbers.
+- **Corrections by the orchestrator** (`38a9eaa5`): SEC-T702-01 to -06 move to "Closed": Brave 2.1.5 (T851, !698, 2026-11-19) and the pinned 2.2.0 carry the fixed `@modelcontextprotocol/sdk` 1.32.2 and `zod` 4.6.7, and their acceptance ended with "the first Brave release above 2.1.4"; register v22 closed SEC-T702-09 for this reason and carried the six on by mistake. `python3 scripts/audit-mcp-pins.py audit --audit-level low`: 6 pins, no known vulnerabilities. T991 edited `implementation/PREREQUISITES.md` and the Opencode docs without the fixes that these edits should have triggered, so SEC-T978-01, SEC-T978-03 and batch AB are now "Due now". Checklist item 51 (K-43) ended with the removal of the `filesystem` server. Item 7 names the `--help` text of the document gate as the current rules.
+- **Security review of T993** (Opus 5.5, `docs/artifacts/security-review-t993-tracked-debt-v1.md`): CONDITIONAL_PASS, one medium and six low findings. The run stopped once at the usage limit and was resumed with its saved work.
+  - **SEC-T993-01 (MEDIUM):** ADR-018 lists only the accepted risks of the debt file as security-relevant, so an open security item or a release condition could be removed in a "Small" merge request. Fixed by the reviewer's rules at the top of `docs/tracked-debt.md`; they add to ADR-018 and do not change it.
+  - **SEC-T993-02 to -07 (LOW):** fuller rows for the accepted risks, item 43 and TL-T821-01, the release-condition labels, six understated open items, the trigger check in `CONTRIBUTING.md`, and user actions that no register closed (A-10, A-12, A-13, A-14, A-16, UA-T699-1 to -3, the optional read-deny rules). The observations O-1, O-2 and O-4 are applied too.
+  - **The orchestrator's comparison:** 31 of the 34 lines of the reviewer's texts are in the files word for word. The other three carry disclosed additions: the date of the user's "C" (2026-10-31, registers v4 and v5), that T978 did not read the handler of `update_protected_branch`, and the Node 24 note of O-3 in item 56. Nothing is left open from this review; the reviewer stated that no further review is needed when the texts are taken over.
+- **T994** is done by Haiku 5.5 in one run (`1355b880`). Every step gave the expected result; the commit equals its reviewed patch (`git patch-id --stable` `879361999c133737977839d900db23b852e4ce3b`). Steps 2 and 3 went out in one batch instead of one after the other; the output order and `sync.mjs --check` show that the files were generated from the patched sources.
+- **T996, root refresh.** Question: "Do you approve the root refresh of these 98 files in merge request D?" Answer, verbatim: "Yes". A trial in a scratch worktree came first: exactly the 98 declared paths, 928 tests that depend on the installed copy OK. The refresh (`a403299d`) changed the same 98 paths; the drift list is empty, and `test_root_install_parity` passes.
+
+Measured use (`scripts/session_meter.py`, list prices):
+
+```text
+[meter] Security Engineer: Security review of T993 | turns 17 | context 237,246 tokens | in 3,001,548 (cached 2,179,602) out 58,134 | ~$5.71 | 170 min
+[meter] Tech Lead: T993 living debt file | turns 57 | context 211,812 tokens | in 6,921,966 (cached 6,710,042) out 57,516 | ~$1.78 | 6 min
+[meter] Backend Developer: T994 apply review classes patch | turns 10 | context 39,748 tokens | in 375,477 (cached 335,711) out 2,824 | ~$0.01 | 1 min
+```
+
+## Outcome (2026-12-20)
+
+Merge requests: !768 (plan documents), A !770, C !769, B !771, D !772. All tasks T982 to T997 are done.
+
+| Result to reach | Reached |
+|---|---|
+| About 3,300 tokens of always-loaded instructions instead of 11,900, kept by a test | 13,879 characters on Claude Code (about 3,500 tokens, 71 % less) and 28,056 on Opencode; `tests/functional/test_context_size.py` fails above the cap. Effective in this repository with the root refresh of D |
+| Use and cost measured, not estimated | `scripts/session_meter.py`; the token budgets are gone from the shipped text (T988) |
+| A small change needs no security review and no register task | ADR-018, accepted by the user; the three review classes in `validation-gates` and `orchestrator` (T994); one living debt file instead of register versions (T993) |
+| The benchmark runs on what emage.code installs | T992 repaired the setup at no API cost; the paid pilot waits for the user (run, cap, host) |
+
+- **Breaking:** T991 removed the MCP servers `filesystem`, `git` and `sequential-thinking`. The next release is a MAJOR one (`docs/tracked-debt.md`, checklist item 56).
+- **Security reviews:** T995 (all patches; A PASS, B PASS, D CONDITIONAL_PASS, its conditions met), T992 (FAIL, then PASS) and T993 (Addendum 7). Nothing above LOW is open.
+- **Due now from this plan:** SEC-T978-01, SEC-T978-03 and batch AB (`docs/tracked-debt.md`).
+- **Not measured:** the use of the top-level session for this plan alone; the meter reports one line for the whole session, which began long before this plan.
+- **Measured use of all agent runs of this plan: about $20.88** at list prices:
+
+```text
+[meter] Backend Developer: T997 apply installer test patch | turns 7 | context 36,970 tokens | in 247,209 (cached 210,227) out 1,578 | ~$0.01 | 3 min
+[meter] Backend Developer: T982 apply context size patch | turns 8 | context 37,342 tokens | in 286,055 (cached 255,380) out 1,144 | ~$0.01 | 0 min
+[meter] Backend Developer: T983 to T986 apply patches | turns 35 | context 50,868 tokens | in 1,517,726 (cached 1,466,790) out 6,229 | ~$0.02 | 2 min
+[meter] Backend Developer: T987 to T990 apply patches | turns 37 | context 53,498 tokens | in 1,674,071 (cached 1,627,182) out 7,988 | ~$0.03 | 2 min
+[meter] Backend Developer: T991 apply patch | turns 11 | context 40,892 tokens | in 419,389 (cached 385,158) out 2,886 | ~$0.01 | 2 min
+[meter] Security Engineer: Security review of T992 | turns 12 | context 278,835 tokens | in 2,035,528 (cached 1,763,049) out 55,869 | ~$2.83 | 11 min
+[meter] DevOps Engineer: T992 repair benchmark setup | turns 51 | context 186,696 tokens | in 6,558,986 (cached 6,102,182) out 85,545 | ~$2.61 | 141 min
+[meter] Security Engineer: Security review of T993 | turns 17 | context 237,246 tokens | in 3,001,548 (cached 2,179,602) out 58,134 | ~$5.71 | 170 min
+[meter] Tech Lead: T993 living debt file | turns 57 | context 211,812 tokens | in 6,921,966 (cached 6,710,042) out 57,516 | ~$1.78 | 6 min
+[meter] Backend Developer: T994 apply review classes patch | turns 10 | context 39,748 tokens | in 375,477 (cached 335,711) out 2,824 | ~$0.01 | 1 min
+[meter] Security Engineer: T995 security review of patches | turns 20 | context 239,842 tokens | in 3,768,367 (cached 2,609,942) out 77,621 | ~$7.86 | 138 min
 ```

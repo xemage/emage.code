@@ -2,13 +2,13 @@
 
 **ID:** T993
 **Owner:** tech-lead
-**Status:** pending
+**Status:** done
 **Priority:** P2
 **Tier:** standard
 **Depends on:** T991
 **Affects:** —
 **Created:** 2026-12-20
-**Completed:** —
+**Completed:** 2026-12-20
 **Based on:**
 - `docs/plans/plan-237-lean-harness.md` (merge request D)
 - `docs/decisions/ADR-018-review-depth-by-risk.md` point 4. **Do not start before the user has accepted it** (its header then says "Accepted").

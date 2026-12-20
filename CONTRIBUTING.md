@@ -106,6 +106,8 @@ the release docs gate still passes.
 - [ ] No secrets / tokens / PII anywhere in the diff
 - [ ] If you added or changed an agent / skill / instruction, the change is
       reflected in `implementation/knowledge/` and projections are regenerated
+- [ ] Review class chosen from the changed files (docs/decisions/ADR-018-review-depth-by-risk.md)
+- [ ] docs/tracked-debt.md updated if this change opens or closes an item, or fires the trigger of one ("On trigger" rows: search the file for the paths you changed)
 
 We use **squash-and-merge** for feature branches and delete the source branch
 on merge.

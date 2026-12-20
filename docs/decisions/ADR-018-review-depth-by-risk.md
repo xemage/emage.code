@@ -2,11 +2,11 @@
 
 > Filename: `ADR-018-review-depth-by-risk.md` (zero-padded sequential, kebab-case slug).
 
-- **Status**: Proposed, second wording. Only the user accepts it. Until then no task may cite it as authority.
-  - The user accepted the first wording on 2026-12-20, verbatim: "ADR-018 accepted". The security review T995 ended after that and found two gaps in points 1 and 2 (SEC-T995-03, SEC-T995-04). Points 1 and 2 now contain its replacement texts. The stricter wording needs the user's own word.
+- **Status**: Accepted by the user on 2026-12-20 (second wording, the text below). The question was "Do you accept this final wording of ADR-018, so that I can start merge request D?", the answer, verbatim: "Yes".
+  - The user had accepted a first wording earlier that day, verbatim: "ADR-018 accepted". The security review T995 then found two gaps in points 1 and 2 (SEC-T995-03, SEC-T995-04) and the re-check one more sentence (SEC-T995-12). The second wording contains its replacement texts.
 - **Date**: 2026-12-20
 - **Decider(s)**: the user. Drafted by the orchestrator.
-- **Tasks**: T993, T994 (both wait for the acceptance)
+- **Tasks**: T993, T994
 - **Requirements**: `docs/plans/plan-237-lean-harness.md` § User decisions, question "Process"; `docs/artifacts/harness-review-freehand-v1.md` § 4
 
 ## Context

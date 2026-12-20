@@ -2,13 +2,13 @@
 
 **ID:** T994
 **Owner:** backend-developer
-**Status:** pending
+**Status:** done
 **Priority:** P1
 **Tier:** mechanical
 **Depends on:** T991, T993
 **Affects:** —
 **Created:** 2026-12-20
-**Completed:** —
+**Completed:** 2026-12-20
 **Based on:**
 - `docs/plans/plan-237-lean-harness.md` (merge request D)
 - The user's answer of 2026-12-20, verbatim: "Risk-based steps (Recommended)"

@@ -29,12 +29,9 @@ permission:
   playwright_browser_drop: deny
   playwright_browser_network_request: deny
   memory_*: deny
-  sequential-thinking_*: deny
   context-retriever_*: deny
   security-audit_*: deny
   poc-security-audit_*: deny
-  filesystem_*: deny
-  git_*: deny
   supabase_*: deny
   task: deny
 ---
@@ -140,8 +137,8 @@ When generating changelogs:
 
 This is the release-branch specialization of the GitFlow rules `git-workflow.md`
 defines project-wide — `main`/`develop` protection, branch naming, and the MR-only
-merge path apply identically here; nothing about a release branch exempts it from
-that instruction's Recovery Procedure if a protected push is ever rejected.
+merge path apply identically here. If a protected push is rejected, follow skill
+`worktree-isolation` § Recover a Commit Made on a Protected Branch.
 
 ```
 main ─────●────────────────●──── (production releases)
