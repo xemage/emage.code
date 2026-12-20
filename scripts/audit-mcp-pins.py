@@ -89,8 +89,6 @@ LEVELS = ("info", "low", "moderate", "high", "critical")
 # SEC-T646-06: moved from calendar versions to 1.0.0 (and 2.0.0 on 2026-10-19); read their advisories by hand.
 CALENDAR_VERSION_PACKAGES = (
     "@modelcontextprotocol/server-memory",
-    "@modelcontextprotocol/server-sequential-thinking",
-    "@modelcontextprotocol/server-filesystem",
 )
 NPM_PIN = re.compile(r"^(?P<name>(?:@[a-z0-9][a-z0-9._~-]*/)?[a-z0-9][a-z0-9._~-]*)"
                      r"@(?P<version>\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$")

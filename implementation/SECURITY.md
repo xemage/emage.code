@@ -49,9 +49,9 @@ A shell rc file, a `setx` value and a `.env` file hold the secret in plaintext a
 
 ## 3. MCP server reachability
 
-`extended` servers reach external infrastructure (Hugging Face, Supabase, the local file system and git repositories). Enabling them in your platform manifest grants the AI access to those systems via MCP. Audit each server before use.
+`extended` servers reach external infrastructure (for example Hugging Face and Supabase). Enabling them in your platform manifest grants the AI access to those systems via MCP. Audit each server before use.
 
-The `filesystem` MCP reads every file under the directory it is launched in (`.`), including `.env*` files and `.git`; start the assistant from the project root and keep secrets out of that directory. The `git` MCP exposes write tools. Restrict their configuration at the host level.
+An agent can read every file under the project root, including `.env*` files and `.git`: start the assistant from the project root and keep secrets out of it. If you add an MCP server of your own that reads files or writes to git, restrict it at the host level.
 
 Every `npx` and `uvx` server is pinned to an exact version, and the pins are reviewed at every release and at least monthly. See "Pin-bump policy" in `PREREQUISITES.md`; do not replace a pin with `@latest`.
 

@@ -42,9 +42,7 @@ APPROVED_NPX_PINS = {
     "gitlab": "@zereight/mcp-gitlab@3.1.2",
     "playwright": "@playwright/mcp@0.0.83",
     "memory": "@modelcontextprotocol/server-memory@1.0.0",
-    "sequential-thinking": "@modelcontextprotocol/server-sequential-thinking@1.0.0",
     "brave": "@brave/brave-search-mcp-server@2.2.0",
-    "filesystem": "@modelcontextprotocol/server-filesystem@2.4.0",
     "supabase": "@supabase/mcp-server-supabase@0.13.0",
     "toolradar": "toolradar-mcp@2.1.0",
 }
@@ -111,10 +109,11 @@ class McpPackagePinTests(unittest.TestCase):
             self.assertEqual(entry["args"][0], "-y", key)
         self.assertEqual(seen, set(APPROVED_NPX_PINS))
 
-    def test_git_is_a_pinned_uvx_launch(self):
-        git = self.servers["git"]
-        self.assertEqual(git["command"], "uvx")
-        self.assertRegex(git["args"][0], r"^mcp-server-git@\d+\.\d+\.\d+$")
+    def test_the_three_redundant_servers_are_removed(self):
+        # T991 (user decision 2026-12-20): every assistant has its own file, git and planning tools
+        for name in ("filesystem", "git", "sequential-thinking"):
+            self.assertNotIn(name, self.servers)
+        self.assertEqual([k for k, v in self.servers.items() if v.get("command") == "uvx"], [])
 
     def test_github_server_is_removed_from_the_shipped_registry(self):
         # v9.0.0 (user decision 2026-10-22, T676): the harness ships no GitHub MCP container. The entry, its
@@ -208,12 +207,6 @@ class McpPackagePinTests(unittest.TestCase):
             mutate(entry)
             self.assertFalse(self._brave_launch_ok(entry), i)
 
-    def test_filesystem_and_git_take_the_launch_directory_as_dot(self):
-        self.assertEqual(self.servers["filesystem"]["args"][-1], ".")
-        self.assertEqual(self.servers["filesystem"]["args"].count("."), 1)
-        git_args = self.servers["git"]["args"]
-        self.assertEqual(git_args[1:], ["--repository", "."])
-
     def test_supabase_is_read_only_with_token_from_env_not_argv(self):
         sb = self.servers["supabase"]
         self.assertIn("--read-only", sb["args"])
@@ -242,9 +235,8 @@ class McpPackagePinTests(unittest.TestCase):
             self.assertIn("@playwright/mcp@0.0.83", text, rel)
             if path.parts[-2:] == (".vscode", "mcp.json"):
                 continue  # core servers (+ the two Python security servers, T690) only on the github platform
-            self.assertIn("@modelcontextprotocol/server-filesystem@2.4.0", text, rel)
-            self.assertIn("mcp-server-git@2026.10.10", text, rel)
-            self.assertIn("--repository", text, rel)
+            for gone in ("server-filesystem", "server-sequential-thinking", "mcp-server-git"):
+                self.assertNotIn(gone, text, rel)
             self.assertIn("--read-only", text, rel)
             self.assertNotIn("github-mcp-server", text, rel)
             self.assertNotIn("GITHUB_PERSONAL_ACCESS_TOKEN", text, rel)

@@ -95,15 +95,11 @@ def historical_problems(text: str) -> list[str]:
 
 
 def young_problems(text: str) -> list[str]:
-    """SEC-T860-01: every `--allow-young` of the checklist names a current npm pin and a reason, and the filesystem pin
-    of T859 is recorded as the first exception while it is pinned."""
+    """SEC-T860-01: every `--allow-young` of the checklist names a current npm pin and a reason."""
     found = re.findall(r"--allow-young (?!<)(\S+?@\d+\.\d+\.\d+[^:\s`]*):([^`\n]*)", text)
     pins = current_npm_pins()
     out = [f"--allow-young names {spec}, which is not a current npm pin" for spec, _ in found if spec not in pins]
     out += [f"--allow-young {spec} has no reason" for spec, reason in found if not reason.strip()]
-    first = "@modelcontextprotocol/server-filesystem@2.4.0"
-    if first in pins and (first not in {spec for spec, _ in found} or "the first exception" not in text):
-        out.append(f"{first} is not recorded as the first minimum-age exception")
     return out
 
 
@@ -296,21 +292,15 @@ class TestChecklist(unittest.TestCase):
         self.assertIn("missing id SEC-T655-07", problems(self.text.replace("SEC-T655-07", "SEC-T655-0x")))
 
     def test_the_minimum_age_exceptions_name_current_pins(self):
-        """T924: the bump to 2.2.0 (10 days old when pinned) voided the brave exception of 2.1.5; the filesystem one stays."""
+        """T924 ended the brave exception of 2.1.5 and T991 removed the filesystem server: no exception is left."""
         self.assertEqual(young_problems(self.text), [])
-        self.assertEqual(len(re.findall(r"--allow-young (?!<)", self.text)), 1)
-        self.assertEqual(re.findall(r"--allow-young (?!<)(\S+?):", self.text), ["@modelcontextprotocol/server-filesystem@2.4.0"])
-        self.assertNotIn("--allow-young @brave/", self.text)
+        self.assertEqual(re.findall(r"--allow-young (?!<)(\S+?):", self.text), [])
 
-    def test_mutation_a_stale_or_dropped_young_exception_is_detected(self):
-        stale = self.text.replace("--allow-young @modelcontextprotocol/server-filesystem@2.4.0:",
-                                  "--allow-young @modelcontextprotocol/server-filesystem@2.3.0:")
-        self.assertNotEqual(stale, self.text)
-        self.assertTrue(any("not a current npm pin" in p for p in problems(stale)))
+    def test_mutation_a_stale_or_unexplained_young_exception_is_detected(self):
+        unexplained = self.text + f"\nCheck: `--allow-young {brave_pin()}:`.\n"
+        self.assertTrue(any("has no reason" in p for p in problems(unexplained)))
         voided = self.text + "\nCheck: `--allow-young @brave/brave-search-mcp-server@2.1.5:T851 provenance, clean audit, diff read`.\n"
         self.assertIn("--allow-young names @brave/brave-search-mcp-server@2.1.5, which is not a current npm pin", problems(voided))
-        dropped = self.text.replace("--allow-young @modelcontextprotocol/server-filesystem@2.4.0:", "--allow-young-x ")
-        self.assertTrue(any("first minimum-age exception" in p for p in problems(dropped)))
 
     def test_mutation_dropping_the_age_rule_is_detected(self):
         for phrase in ("**7 days**", "audit-mcp-pins.py age", "the option may only raise it"):

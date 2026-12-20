@@ -127,7 +127,6 @@ Declared in [`knowledge/mcp/servers.yaml`](knowledge/mcp/servers.yaml). Each ser
 | `gitlab` | Repository, issues, MRs, pipelines | Named tools only (no agent holds the whole server): Orchestrator, PoC Orchestrator, Scrum Master, QA Engineer, DevOps, Release Manager, PoC DevOps |
 | `playwright` | Browser automation (hardened; blocks local-app URLs, see below) | Named tools only: QA, Frontend, Demo Agent, PoC QA |
 | `memory` | Persistent knowledge graph | Orchestrator, PoC Orchestrator (team memory) |
-| `sequential-thinking` | Complex problem decomposition | Solution Architect, Orchestrator, PoC Orchestrator |
 | `brave` | Technology discovery | No agent lists its tools (Technology Scout and Feasibility hold no token); available to the session |
 | `context7` | Framework/API documentation | No agent lists its tools (Technology Scout and Integration hold no token); available to the session |
 | `hindsight` | Remote memory-layer endpoint (`HINDSIGHT_MCP_URL`) | No agent lists its tools; available to the session |
@@ -138,7 +137,7 @@ Declared in [`knowledge/mcp/servers.yaml`](knowledge/mcp/servers.yaml). Each ser
 - The `playwright` server blocks local addresses, so opening a local dev server fails with `ERR_BLOCKED_BY_CLIENT`. For local apps add your own second entry named `playwright-local`. It has no address restriction: use it only for your own pages on a development machine and remove it afterwards (see the link).
 
 ### Extended servers (opt-in)
-`cwso`, `hf-mcp-server`, `context-retriever`, `security-audit`, `poc-security-audit`, `filesystem`, `git`, `supabase`, `toolradar`. Most require additional credentials — see `servers.yaml` for the env-var contract.
+`cwso`, `hf-mcp-server`, `context-retriever`, `security-audit`, `poc-security-audit`, `supabase`, `toolradar`. Most require additional credentials — see `servers.yaml` for the env-var contract.
 
 ## Token Governance
 - Record token use only from a measurement, for example the usage figures of your platform. Without one, write "not measured". Do not estimate.

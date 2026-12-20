@@ -21,7 +21,7 @@ emage.code v2 is built on **six layers**, each with a clear responsibility.
 │                           MCP `memory` server (knowledge graph)│
 ├──────────────────────────────────────────────────────────────┤
 │  6. MCP servers           gitlab, playwright, memory, brave,  │
-│                           sequential-thinking, context7, ...  │
+│                           context7, hindsight, ...            │
 └──────────────────────────────────────────────────────────────┘
 ```
 

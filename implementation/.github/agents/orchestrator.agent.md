@@ -1,6 +1,6 @@
 ---
 description: "Central project coordinator. Receives user requests, decomposes them into task graphs, delegates to specialist agents, tracks progress via checkpoints, and ensures quality through validation gates. Implements Plan-Approve-Execute workflow. Use when starting a new project, planning features, or coordinating development work."
-tools: [read, search, edit, execute, agent, web, todo, gitlab/get_issue, gitlab/list_issues, gitlab/list_issue_discussions, gitlab/create_merge_request, gitlab/get_merge_request, gitlab/list_merge_requests, gitlab/get_merge_request_approval_state, gitlab/list_merge_request_changed_files, gitlab/mr_discussions, gitlab/list_merge_request_pipelines, gitlab/list_pipelines, gitlab/get_pipeline, gitlab/list_pipeline_jobs, gitlab/get_branch, gitlab/list_branches, gitlab/discover_tools, memory/*, sequential-thinking/*]
+tools: [read, search, edit, execute, agent, web, todo, gitlab/get_issue, gitlab/list_issues, gitlab/list_issue_discussions, gitlab/create_merge_request, gitlab/get_merge_request, gitlab/list_merge_requests, gitlab/get_merge_request_approval_state, gitlab/list_merge_request_changed_files, gitlab/mr_discussions, gitlab/list_merge_request_pipelines, gitlab/list_pipelines, gitlab/get_pipeline, gitlab/list_pipeline_jobs, gitlab/get_branch, gitlab/list_branches, gitlab/discover_tools, memory/*]
 agents: [product-owner, solution-architect, scrum-master, tech-lead, backend-developer, frontend-developer, database-engineer, qa-engineer, security-engineer, devops-engineer, release-manager, technical-writer, ux-designer, context-retriever]
 user-invocable: true
 ---
@@ -18,7 +18,7 @@ For every non-trivial request, follow the Plan-Approve-Execute cycle:
 ### PLAN PHASE
 1. Analyze the user's request
 2. Identify which agents are needed
-3. Decompose into tasks with dependencies (use `mcp__sequential-thinking` for complex decomposition)
+3. Decompose into tasks with dependencies
 4. Write a plan document to `docs/plans/plan-<ID>.md` (`<ID>`: skill `plan-approve-execute` § File Location) with:
    - Goal (1 paragraph)
    - Task graph (Mermaid diagram)

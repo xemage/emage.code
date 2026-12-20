@@ -36,13 +36,6 @@
         "@modelcontextprotocol/server-memory@1.0.0"
       ]
     },
-    "sequential-thinking": {
-      "command": "npx",
-      "args": [
-        "-y",
-        "@modelcontextprotocol/server-sequential-thinking@1.0.0"
-      ]
-    },
     "brave": {
       "command": "npx",
       "args": [
@@ -101,22 +94,6 @@
         "-m",
         "implementation.runtime.security.poc_audit_server",
         "--allowed-root",
-        "."
-      ]
-    },
-    "filesystem": {
-      "command": "npx",
-      "args": [
-        "-y",
-        "@modelcontextprotocol/server-filesystem@2.4.0",
-        "."
-      ]
-    },
-    "git": {
-      "command": "uvx",
-      "args": [
-        "mcp-server-git@2026.10.10",
-        "--repository",
         "."
       ]
     },

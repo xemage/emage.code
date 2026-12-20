@@ -13,7 +13,6 @@ permission:
   gitlab_list_pipeline_jobs: allow
   gitlab_discover_tools: allow
   memory_*: allow
-  sequential-thinking_*: allow
   playwright_*: deny
   playwright_browser_run_code_unsafe: deny
   playwright_browser_evaluate: deny
@@ -24,8 +23,6 @@ permission:
   context-retriever_*: deny
   security-audit_*: deny
   poc-security-audit_*: deny
-  filesystem_*: deny
-  git_*: deny
   supabase_*: deny
   task:
     "*": deny
