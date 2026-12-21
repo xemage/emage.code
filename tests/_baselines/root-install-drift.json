@@ -101,7 +101,9 @@
     "Declared by T984 to T990 (plan-237, merge request A): shorter AGENTS.md and rules, scoped PoC and security rules, no default token budgets, the checkpoint wording and the removed Copilot hook: 60 paths over the 4 platforms; root not refreshed (T996, with the user's approval at that moment).",
     "Declared by T991 (plan-237, merge request B, the user's choice of 2026-12-20 \"Remove all three (Recommended)\"): the MCP servers filesystem, git and sequential-thinking removed, on top of merge request A: 94 paths over the 4 platforms; root not refreshed (T996, with the user's approval at that moment).",
     "Declared by T994 (plan-237, ADR-018): review classes by risk and the checkpoint at the end of a plan, on top of merge requests A and B: 98 paths over the 4 platforms; root not refreshed (T996, with the user's approval at that moment).",
-    "Emptied by T996 (plan-237): root refreshed with scripts/install.sh --platform all --projections-only, 98 paths. The user's approval of 2026-12-20, verbatim: \"Yes\", to the question \"Do you approve the root refresh of these 98 files in merge request D?\""
+    "Emptied by T996 (plan-237): root refreshed with scripts/install.sh --platform all --projections-only, 98 paths. The user's approval of 2026-12-20, verbatim: \"Yes\", to the question \"Do you approve the root refresh of these 98 files in merge request D?\"",
+    "Declared by T1004 (plan-239, the user's decision of 2026-12-21 \"A but first remove supabase\"): the MCP server supabase removed from servers.yaml and from every generated file, so the installed root differs from a fresh install by 35 paths over the 4 platforms; root refresh pending the user's approval.",
+    "Emptied by T1004 (plan-239): root refreshed with scripts/install.sh --platform all --projections-only, 35 paths. The user's approval of 2026-12-21, verbatim: \"Yes, refresh in E (Recommended)\", to the question \"Do you approve refreshing these 35 root files in merge request E?\""
   ],
   "drift": []
 }

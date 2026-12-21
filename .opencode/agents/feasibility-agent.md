@@ -14,7 +14,6 @@ permission:
   context-retriever_*: deny
   security-audit_*: deny
   poc-security-audit_*: deny
-  supabase_*: deny
   edit: deny
   task: deny
 ---

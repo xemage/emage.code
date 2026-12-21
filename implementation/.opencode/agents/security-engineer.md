@@ -18,7 +18,6 @@ permission:
   memory_*: deny
   context-retriever_*: deny
   poc-security-audit_*: deny
-  supabase_*: deny
   bash: deny
   edit: deny
   task: deny

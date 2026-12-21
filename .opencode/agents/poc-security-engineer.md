@@ -17,7 +17,6 @@ permission:
   playwright_browser_network_request: deny
   memory_*: deny
   context-retriever_*: deny
-  supabase_*: deny
   bash: deny
   edit: deny
   task: deny

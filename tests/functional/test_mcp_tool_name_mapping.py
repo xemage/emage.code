@@ -293,7 +293,7 @@ class ProjectedAgentTests(unittest.TestCase):
     # out of that platform's agent files. Pinned as literals: Copilot carries the core servers plus the two
     # security servers (test_github_security_servers.py), Opencode carries every server an agent lists.
     SERVERS_LEFT_OUT = {
-        "github": {"cwso", "hf-mcp-server", "context-retriever", "supabase", "toolradar"},
+        "github": {"cwso", "hf-mcp-server", "context-retriever", "toolradar"},
         "opencode": set(),
     }
 

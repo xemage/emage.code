@@ -68,18 +68,6 @@
       "type": "remote",
       "url": "https://huggingface.co/mcp?login"
     },
-    "supabase": {
-      "type": "local",
-      "command": [
-        "npx",
-        "-y",
-        "@supabase/mcp-server-supabase@0.13.0",
-        "--read-only"
-      ],
-      "environment": {
-        "SUPABASE_ACCESS_TOKEN": "{env:SUPABASE_ACCESS_TOKEN}"
-      }
-    },
     "toolradar": {
       "type": "local",
       "command": [

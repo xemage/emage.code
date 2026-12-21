@@ -388,7 +388,7 @@ The reused folder must be comparable. Before anything runs, `scripts/tb_delta_sc
 missing model field counts as a problem), that the set of task names equals the selected tasks
 (without the `terminal-bench/` prefix) and that each task has `k` trials, and that the agent of every trial (`agent_info.name`) is `claude-code`, so an arm B folder is refused; otherwise exit code 1.
 
-Full flag reference: `scripts/tb-delta.sh --help`.
+Full flag reference: `scripts/tb-delta.sh --help`. The first paid pilot (plan-239) is run from `docs/benchmarks/tb-delta-pilot-runbook-v1.md`.
 
 ## Scorecard JSON schema (v2, T992)
 

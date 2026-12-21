@@ -794,3 +794,9 @@ Append-only log. Entries move here after the orchestrator marks a task `done`.
 | T993 | The debt register becomes one living file, `docs/tracked-debt.md` (plan-237) | tech-lead | 2026-12-20 | `8ece6146`, `38a9eaa5`, `docs/tracked-debt.md`, `docs/artifacts/security-review-t993-tracked-debt-v1.md` |
 | T994 | Review classes by risk in the shipped text (plan-237) | backend-developer | 2026-12-20 | `1355b880` |
 | T996 | Root refresh (98 paths) and closeout of plan-237 | orchestrator | 2026-12-20 | `a403299d`, `docs/checkpoints/checkpoint-046-plan-237-lean-harness.md` |
+| T998 | What `modify` does not block, and the Python floor 3.11 (plan-238) | devops-engineer | 2026-12-21 | !773; `implementation/PREREQUISITES.md`, `docs/wiki/mcp-servers.md` |
+| T999 | Batch AB: user-name check, `taskMap` parameters, SEC-T856-02 recheck (plan-238) | devops-engineer | 2026-12-21 | !773; `tests/functional/test_mcp_agent_denials.py`, `implementation/scripts/sync.mjs` |
+| T1002 | Runbook for the first paid benchmark pilot (plan-239) | devops-engineer | 2026-12-21 | !773; `docs/benchmarks/tb-delta-pilot-runbook-v1.md`, `docs/benchmarks/tb-delta-prereg-v2.md` |
+| T1004 | Remove the MCP server `supabase` (plan-239, Addendum 1) | devops-engineer | 2026-12-21 | !773; root refresh of 35 paths |
+| T1000 | Security review of merge request E (plan-238, plan-239 runbook) | security-engineer | 2026-12-21 | `docs/artifacts/security-review-t1000-merge-request-e-v1.md`, `-v2.md` |
+| T1001 | Review response and closeout of plan-238 | orchestrator | 2026-12-21 | !773; `docs/checkpoints/checkpoint-047-plan-238-due-now-debt.md` |
