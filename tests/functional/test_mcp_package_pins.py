@@ -43,7 +43,6 @@ APPROVED_NPX_PINS = {
     "playwright": "@playwright/mcp@0.0.83",
     "memory": "@modelcontextprotocol/server-memory@1.0.0",
     "brave": "@brave/brave-search-mcp-server@2.2.0",
-    "supabase": "@supabase/mcp-server-supabase@0.13.0",
     "toolradar": "toolradar-mcp@2.1.0",
 }
 
@@ -80,6 +79,8 @@ REMOVED_OR_NONEXISTENT = (
     "@github/mcp-github",
     "@modelcontextprotocol/mcp-git",
     "@supabase/mcp\"",
+    "@supabase/mcp-server-supabase",
+    "SUPABASE_ACCESS_TOKEN",
     "@latest",
     "mcp-fetch-server",
     "docker-mcp",
@@ -207,11 +208,11 @@ class McpPackagePinTests(unittest.TestCase):
             mutate(entry)
             self.assertFalse(self._brave_launch_ok(entry), i)
 
-    def test_supabase_is_read_only_with_token_from_env_not_argv(self):
-        sb = self.servers["supabase"]
-        self.assertIn("--read-only", sb["args"])
-        self.assertFalse([a for a in sb["args"] if "access-token" in a])
-        self.assertTrue(sb["env"]["SUPABASE_ACCESS_TOKEN"]["secret"])
+    def test_the_supabase_server_is_removed(self):
+        # T1004 (user decision 2026-12-21, plan-239): the harness ships no Supabase MCP server.
+        self.assertNotIn("supabase", self.servers)
+        for server in self.servers.values():
+            self.assertNotIn("SUPABASE_ACCESS_TOKEN", server.get("env", {}))
 
     def test_docker_and_postgresql_entries_are_removed(self):
         self.assertNotIn("docker", self.servers)
@@ -237,7 +238,6 @@ class McpPackagePinTests(unittest.TestCase):
                 continue  # core servers (+ the two Python security servers, T690) only on the github platform
             for gone in ("server-filesystem", "server-sequential-thinking", "mcp-server-git"):
                 self.assertNotIn(gone, text, rel)
-            self.assertIn("--read-only", text, rel)
             self.assertNotIn("github-mcp-server", text, rel)
             self.assertNotIn("GITHUB_PERSONAL_ACCESS_TOKEN", text, rel)
 

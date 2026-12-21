@@ -48,8 +48,9 @@
 # (user decision 2026-10-16): the read/search and memory-layer servers brave, context7, hindsight, cwso,
 # hf-mcp-server and toolradar are NOT denied per agent, so generated agents keep them. Every entry
 # declares the flag; a server that is not exempt and that no agent lists
-# (supabase) is denied in every generated agent file; use a built-in agent or an agent file of your own
-# to reach it. It is a wildcard on purpose: an exact list would miss tools added by a pin bump and
+# would be denied in every generated agent file (none ships since T1004, plan-239, the user's decision
+# of 2026-12-21: `supabase` was the last); use a built-in agent or an agent file of your own
+# to reach such a server. It is a wildcard on purpose: an exact list would miss tools added by a pin bump and
 # mixed-access tools (`execute_graphql`, `gitlab_api_request`). Other platforms ignore it
 # (docs/artifacts/mcp-agent-denials-v1.md). A misspelled key stops sync.mjs.
 
@@ -83,8 +84,9 @@ servers:
     # a set but empty variable was not reported. Keep the file in memory, not on disk (T689).
     # `optional: true` (T680): either variable may be unset (token-file mode or environment mode).
     # `GITLAB_PERMISSION_MODE: modify` is a literal, non-secret value (DEC-T664-3): the server refuses
-    # every delete and teardown tool for every client. It is a server-side control, not a defence
-    # against a shell that holds the token. An operator who needs more may override it in the client.
+    # every delete and teardown tool for every client, but not `update_protected_branch`,
+    # `rebase_merge_request` or `update_file_patch` (SEC-T978-01). It is a server-side control, not a
+    # defence against a shell that holds the token. An operator who needs more may override it in the client.
     env:
       GITLAB_PERSONAL_ACCESS_TOKEN: { fromEnv: GITLAB_PERSONAL_ACCESS_TOKEN, secret: true, default: "", optional: true }
       GITLAB_PERSONAL_ACCESS_TOKEN_FILE: { fromEnv: GITLAB_PERSONAL_ACCESS_TOKEN_FILE, default: "", optional: true }
@@ -198,7 +200,7 @@ servers:
     # T497 -- fixed-command audit-command server for @security-engineer, per
     # docs/artifacts/security-engineer-audit-server-design-v1.md (T496) §3. `extended`,
     # not `core`: opt-in, role-specific infrastructure (only @security-engineer is ever
-    # granted its tools), same reasoning class as `supabase`. No `env:`
+    # granted its tools). No `env:`
     # block: every one of its four tools (run_npm_audit, run_pip_audit,
     # run_dotnet_list_vulnerable, grep_content) is a local CLI subprocess call against the
     # calling agent's own workspace -- no network call, no API key.
@@ -228,17 +230,6 @@ servers:
     transport: stdio
     command: python3
     args: ["-m", "implementation.runtime.security.poc_audit_server", "--allowed-root", "."]
-
-  supabase:
-    # Token comes from the environment (the CLI also accepts --access-token; do not use it).
-    # --read-only disables writes; drop the flag to allow them.
-    tags: [extended]
-    denyUnlessGranted: true
-    transport: stdio
-    command: npx
-    args: ["-y", "@supabase/mcp-server-supabase@0.13.0", "--read-only"]
-    env:
-      SUPABASE_ACCESS_TOKEN: { fromEnv: SUPABASE_ACCESS_TOKEN, secret: true }
 
   toolradar:
     tags: [extended]

@@ -338,7 +338,7 @@ class TestProvenance(unittest.TestCase):
     def test_every_npm_pin_and_its_latest_are_asked_for(self):
         fetch = self.fetcher(set())
         self.report(fetch)
-        self.assertEqual(len(fetch.urls), 12)
+        self.assertEqual(len(fetch.urls), 10)
         self.assertIn("https://registry.npmjs.org/@zereight%2Fmcp-gitlab/3.1.2", fetch.urls)
         self.assertIn("https://registry.npmjs.org/@zereight%2Fmcp-gitlab/latest", fetch.urls)
         self.assertTrue(all(u.startswith("https://registry.npmjs.org/") for u in fetch.urls))

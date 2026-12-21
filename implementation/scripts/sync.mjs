@@ -708,7 +708,8 @@ function validateTaskAllowFromAgents(agents, platform) {
   if (!ok) throw new Error(`permissionTaskAllowFromAgents needs tools "permission" and a generic name that permissionDenyUnlessGranted maps to ["task"] (platform ${platform})`);
 }
 
-function taskMap(slug, data, sourceTools, cfg, agentNames) {
+function taskMap(slug, data, cfg, agentNames) {
+  const sourceTools = sourceToolList(data);
   const generic = cfg.permissionTaskAllowFromAgents;
   if (generic === undefined || !(Array.isArray(sourceTools) && sourceTools.includes(generic))) return null;
   // Fail closed: a holder without a source `agents:` list gets `"*": deny` alone (it can launch no agent).
@@ -1363,7 +1364,7 @@ async function syncAgents(manifest, outRoot, servers, filesWritten) {
 function patternMaps(slug, data, cfg, agentNames) {
   const source = sourceToolList(data);
   const maps = [];
-  const task = taskMap(slug, data, source, cfg, agentNames);
+  const task = taskMap(slug, data, cfg, agentNames);
   if (task) maps.push(['task', task]);
   const keys = [['read', 'permissionReadDenyUnlessGranted'], ['external_directory', 'permissionExternalDirectoryDenyUnlessGranted']];
   for (const [key, manifestKey] of keys) {

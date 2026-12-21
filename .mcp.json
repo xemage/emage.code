@@ -70,17 +70,6 @@
       "type": "http",
       "url": "https://huggingface.co/mcp?login"
     },
-    "supabase": {
-      "command": "npx",
-      "args": [
-        "-y",
-        "@supabase/mcp-server-supabase@0.13.0",
-        "--read-only"
-      ],
-      "env": {
-        "SUPABASE_ACCESS_TOKEN": "${SUPABASE_ACCESS_TOKEN}"
-      }
-    },
     "toolradar": {
       "command": "npx",
       "args": [

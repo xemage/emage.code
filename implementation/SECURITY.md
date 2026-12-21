@@ -32,7 +32,6 @@ Servers in `knowledge/mcp/servers.yaml` reference credentials via a per-platform
 **Required env vars (extended; only if you enable those servers):**
 - `CWSO_MCP_URL`, `CWSO_BEARER_TOKEN`, `CWSO_ORIGIN` (the bearer token is sent as `Authorization: Bearer <value>`)
 - `TOOLRADAR_API_KEY` — see warning below.
-- `SUPABASE_ACCESS_TOKEN` (`supabase`, started with `--read-only`, read from the environment, never from argv). The Supabase token is account-wide: `--read-only` limits the server's tools, not the token. Scoping to one project and the hosted OAuth alternative: `PREREQUISITES.md`, "MCP server credentials".
 
 The extended Python servers `security-audit` and `poc-security-audit` need no environment variable and no API key; they make local calls only.
 
@@ -49,7 +48,7 @@ A shell rc file, a `setx` value and a `.env` file hold the secret in plaintext a
 
 ## 3. MCP server reachability
 
-`extended` servers reach external infrastructure (for example Hugging Face and Supabase). Enabling them in your platform manifest grants the AI access to those systems via MCP. Audit each server before use.
+`extended` servers reach external infrastructure (for example Hugging Face and Toolradar). Enabling them in your platform manifest grants the AI access to those systems via MCP. Audit each server before use.
 
 An agent can read every file under the project root, including `.env*` files and `.git`: start the assistant from the project root and keep secrets out of it. If you add an MCP server of your own that reads files or writes to git, restrict it at the host level.
 

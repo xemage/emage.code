@@ -15,7 +15,6 @@ permission:
   memory_*: deny
   security-audit_*: deny
   poc-security-audit_*: deny
-  supabase_*: deny
   bash: deny
   edit: deny
   webfetch: deny

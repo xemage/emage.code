@@ -137,7 +137,7 @@ Declared in [`knowledge/mcp/servers.yaml`](knowledge/mcp/servers.yaml). Each ser
 - The `playwright` server blocks local addresses, so opening a local dev server fails with `ERR_BLOCKED_BY_CLIENT`. For local apps add your own second entry named `playwright-local`. It has no address restriction: use it only for your own pages on a development machine and remove it afterwards (see the link).
 
 ### Extended servers (opt-in)
-`cwso`, `hf-mcp-server`, `context-retriever`, `security-audit`, `poc-security-audit`, `supabase`, `toolradar`. Most require additional credentials — see `servers.yaml` for the env-var contract.
+`cwso`, `hf-mcp-server`, `context-retriever`, `security-audit`, `poc-security-audit`, `toolradar`. Most require additional credentials — see `servers.yaml` for the env-var contract.
 
 ## Token Governance
 - Record token use only from a measurement, for example the usage figures of your platform. Without one, write "not measured". Do not estimate.
