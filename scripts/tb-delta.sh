@@ -17,7 +17,8 @@
 #      scripts/tb_delta_agent.py import path) differs. This is the proof for
 #      T419 acceptance criterion 2 -- it runs on every invocation, not just
 #      once by hand.
-#   3. Budget guard (T408): runs Arm A's first task as a real probe, measures
+#   3. Budget guard (T408): runs Arm A's first task (or --probe-task NAME,
+#      T1011) as a real probe, measures
 #      wall-clock elapsed time, extrapolates the full remaining plan (Arm A's
 #      remaining k*n_tasks-1 trials + all of Arm B's k*n_tasks trials), and
 #      aborts BEFORE running anything further if the projection exceeds
@@ -79,11 +80,13 @@ N_CONCURRENT=1
 # applied identically to both arms via COMMON_FLAGS below.
 AGENT_SETUP_TIMEOUT_MULTIPLIER="${TB_DELTA_AGENT_SETUP_TIMEOUT_MULTIPLIER:-3.0}"
 JOBS_DIR="${TB_DELTA_JOBS_DIR:-$REPO_ROOT/jobs}"
-SCORECARD_DIR="$REPO_ROOT/docs/benchmarks/scorecards"
+SCORECARD_DIR="${TB_DELTA_SCORECARD_DIR:-$REPO_ROOT/docs/benchmarks/scorecards}"
 SKIP_GUARD=false
 CONFIG_ONLY=false
 PROJECTION_REF="HEAD"
 REUSE_ARM_A=""
+PROBE_TASK=""
+PROBE_TASK_GIVEN=false
 MAX_BUDGET_USD="${TB_DELTA_MAX_BUDGET_USD:-60}"
 
 usage() {
@@ -125,6 +128,18 @@ Options:
                               .claude/settings.json is removed). Default: HEAD.
                               The full hash is written to the scorecard as
                               projection_commit.
+  --probe-task NAME             Run this task as the budget probe instead of the
+                              first one (T1011). NAME must be one of the tasks
+                              of the run, else exit 1 before anything is spent.
+                              The set and the order of the tasks do not change.
+                              Refused (exit 1) together with --reuse-arm-a or
+                              --skip-guard: there is no probe then. Default:
+                              the first task. The probe cost x planned trials
+                              is the first money check, so a cheap probe makes
+                              that check weak (it can pass a run that costs
+                              far more); only the check after arm A and a limit
+                              at the provider remain. An expensive first task
+                              is the reason to name another one.
   --reuse-arm-a JOBDIR          Skip the probe and the run of arm A; use this
                               finished job folder as arm A. Three variants
                               need two calls: A with v13.0.0, then develop
@@ -177,6 +192,7 @@ while [[ $# -gt 0 ]]; do
     --max-budget-usd) MAX_BUDGET_USD="$2"; shift 2 ;;
     --projection-ref) PROJECTION_REF="$2"; shift 2 ;;
     --reuse-arm-a) REUSE_ARM_A="$2"; shift 2 ;;
+    --probe-task) PROBE_TASK="$2"; PROBE_TASK_GIVEN=true; shift 2 ;;
     --n-concurrent) N_CONCURRENT="$2"; shift 2 ;;
     --jobs-dir) JOBS_DIR="$2"; shift 2 ;;
     --config-only) CONFIG_ONLY=true; shift ;;
@@ -198,6 +214,12 @@ require_pattern() {  # $1 = option name, $2 = value, $3 = what is allowed
     echo "ERROR: $name must be a number greater than 0 (like 60 or 12.5), got '$value'." >&2
     exit 1
   fi
+  if [[ "$what" == "name" ]]; then
+    re='^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$'
+    if [[ "$value" =~ $re ]]; then return 0; fi
+    echo "ERROR: $name must be a task name (letters, digits, . _ -), got '$value'." >&2
+    exit 1
+  fi
   re='^[1-9][0-9]*$'
   if [[ "$value" =~ $re ]]; then return 0; fi
   echo "ERROR: $name must be a whole number of at least 1, got '$value'." >&2
@@ -209,6 +231,17 @@ require_pattern "--max-budget-seconds (TB_DELTA_MAX_BUDGET_SECONDS)" "$MAX_BUDGE
 require_pattern "-k/--n-attempts" "$K" int
 require_pattern "-l/--n-tasks" "$N_TASKS" int
 require_pattern "--n-concurrent" "$N_CONCURRENT" int
+
+# T1011: --probe-task only has a meaning when a probe runs. Its value is a
+# plain task name, never a glob or a path: it ends up in "-i *NAME". Whether it
+# is a task of this run is checked once the tasks are resolved.
+if [[ "$PROBE_TASK_GIVEN" == "true" ]]; then
+  require_pattern "--probe-task" "$PROBE_TASK" name
+  if [[ -n "$REUSE_ARM_A" || "$SKIP_GUARD" == "true" ]]; then
+    echo "ERROR: --probe-task needs a probe, and --reuse-arm-a and --skip-guard run none." >&2
+    exit 1
+  fi
+fi
 
 if [[ "$MODEL_TIER" != "economy" && "$MODEL_TIER" != "frontier" ]]; then
   echo "ERROR: --model-tier must be 'economy' or 'frontier', got '$MODEL_TIER'" >&2
@@ -329,7 +362,22 @@ if [[ ${#TASK_NAMES[@]} -eq 0 ]]; then
   echo "ERROR: no tasks resolved (check --n-tasks / --task / $SUBSET_JSON)." >&2
   exit 1
 fi
+# T1011: the probe task is one of the tasks of the run, or the run stops here.
+# Default: the first task. The set and the order of TASK_NAMES do not change.
+if [[ "$PROBE_TASK_GIVEN" != "true" ]]; then
+  PROBE_TASK="${TASK_NAMES[0]}"
+else
+  probe_found=false
+  for t in "${TASK_NAMES[@]}"; do
+    if [[ "$t" == "$PROBE_TASK" ]]; then probe_found=true; fi
+  done
+  if [[ "$probe_found" != "true" ]]; then
+    echo "ERROR: --probe-task '$PROBE_TASK' is not one of the tasks of this run (${TASK_NAMES[*]})." >&2
+    exit 1
+  fi
+fi
 log "Task(s) selected: ${TASK_NAMES[*]}"
+log "Budget probe task: $PROBE_TASK"
 log "Model: $MODEL (tier: $MODEL_TIER)  k=$K  n_tasks=${#TASK_NAMES[@]}  max_budget_seconds=$MAX_BUDGET_SECONDS  max_budget_usd=$MAX_BUDGET_USD"
 
 # T992: a reused arm A must be comparable: same model, same tasks, K trials per
@@ -528,11 +576,11 @@ if [[ "$SKIP_GUARD" == "true" ]]; then
 elif [[ -n "$REUSE_ARM_A" ]]; then
   log "--reuse-arm-a set: no probe and no run of arm A (arm A = $REUSE_ARM_A)."
 else
-  log "Budget guard: running Arm A's first task as a real probe (1 task, k=1)..."
+  log "Budget guard: running Arm A's task $PROBE_TASK as a real probe (1 task, k=1)..."
   # Probe scope is exactly 1 task, k=1, regardless of the full plan's size --
   # "a small number of completed task-runs" per task-T408.md.
   PROBE_COMMON_FLAGS=(
-    -d "$DATASET" -i "*${TASK_NAMES[0]}" -l 1 -k 1 -m "$MODEL" -n 1
+    -d "$DATASET" -i "*${PROBE_TASK}" -l 1 -k 1 -m "$MODEL" -n 1
     --agent-setup-timeout-multiplier "$AGENT_SETUP_TIMEOUT_MULTIPLIER" -y
   )
   probe_before="$(date +%s)"
@@ -566,7 +614,7 @@ else
   cat > "$RUN_OUT_DIR/budget-guard.json" <<EOJSON
 {
   "probe_elapsed_seconds": $probe_elapsed,
-  "probe_task": "${TASK_NAMES[0]}",
+  "probe_task": "$PROBE_TASK",
   "total_trials_planned": $total_trials,
   "remaining_trials_after_probe": $remaining_trials,
   "projected_total_seconds": $projected_total,

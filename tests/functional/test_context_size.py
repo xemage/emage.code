@@ -50,6 +50,25 @@ class TestContextSize(unittest.TestCase):
                 {"always.md": 5, "no-paths.md": 3, "plain.md": 2},
             )
 
+    def test_descriptions_count_unless_only_the_user_starts_the_command(self):
+        with tempfile.TemporaryDirectory() as folder:
+            commands = Path(folder) / "commands"
+            commands.mkdir()
+            (commands / "a.md").write_text('---\ndescription: "abcde"\n---\nx', encoding="utf-8")
+            (commands / "b.md").write_text('---\ndescription: "abc"\ndisable-model-invocation: true\n---\nx', encoding="utf-8")
+            self.assertEqual(self.script.listed_descriptions(Path(folder)),
+                             {"agents (descriptions)": 0, "skills (descriptions)": 0, "commands (descriptions)": 5})
+
+    def test_commands_that_agents_must_run_stay_visible(self):
+        commands = ROOT / "implementation/.claude/commands"
+        for name in ("validate-tasks", "discover-skills", "security-audit", "evaluate-poc", "consolidate-memory"):
+            with self.subTest(command=name):
+                self.assertNotIn("disable-model-invocation", (commands / f"{name}.md").read_text(encoding="utf-8"))
+
+    def test_no_server_loads_its_tools_in_every_session(self):
+        servers = json.loads((ROOT / "implementation/.mcp.json").read_text(encoding="utf-8"))["mcpServers"]
+        self.assertEqual({name for name, server in servers.items() if server.get("alwaysLoad") is not False}, set())
+
     def test_a_longer_rule_is_measured(self):
         before = self.script.always_loaded_rules(ROOT / "implementation/.claude/rules")
         self.assertIn("git-workflow.md", before)

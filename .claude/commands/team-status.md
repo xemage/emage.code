@@ -1,6 +1,7 @@
 ---
 description: "Report team-wide status across active streams with blockers, workload, and next actions."
 argument-hint: "Optional scope: project-id, stream, or portfolio"
+disable-model-invocation: true
 ---
 
 Generate a `team-status` report.

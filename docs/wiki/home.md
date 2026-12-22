@@ -6,7 +6,7 @@ Latest release: v13.0.0
 
 ## What is emage.code?
 
-emage.code projects a single canonical knowledge base into the major AI coding assistants (GitHub Copilot, Opencode, Claude Code, Cline) so that every assistant runs the *same* dev team with the *same* protocols.
+emage.code projects a single canonical knowledge base into the major AI coding assistants (GitHub Copilot, Opencode, Claude Code, Cline, Codex, Antigravity) so that every assistant runs the *same* dev team with the *same* protocols.
 
 ## Wiki contents
 

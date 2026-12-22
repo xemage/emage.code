@@ -37,7 +37,9 @@ def _scratch_root(servers_text: str) -> Path:
     tmp = Path(tempfile.mkdtemp(prefix="t680-sync-"))
     (tmp / "platforms").mkdir()
     for path in (IMPL / "platforms").glob("*.json"):
-        shutil.copy(path, tmp / "platforms" / path.name)
+        # Codex refuses the fixtures' renamed variables (A from AAA); test_codex_antigravity_projection.py pins that.
+        if path.stem != "codex":
+            shutil.copy(path, tmp / "platforms" / path.name)
     shutil.copytree(IMPL / "_extras", tmp / "_extras")
     for kind in ("mcp", "agents", "commands", "instructions", "skills"):
         (tmp / "knowledge" / kind).mkdir(parents=True)

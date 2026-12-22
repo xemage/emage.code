@@ -1,7 +1,7 @@
 {
-  "note": "Ceilings in characters for the text that every session loads (scripts/context_size.py). Raise one only in the merge request that needs it, with the reason in its plan.",
+  "note": "Ceilings in characters for the text that every session loads (scripts/context_size.py). Raise one only in the merge request that needs it, with the reason in its plan. Since T1013 (plan-240) the Claude Code number also counts the descriptions of agents, skills and commands (10,378 characters then): the check now sees them, the text did not grow.",
   "max_chars": {
-    "claude-code": 14500,
+    "claude-code": 24900,
     "opencode": 28500
   }
 }

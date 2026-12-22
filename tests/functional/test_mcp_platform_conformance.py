@@ -6,13 +6,13 @@ and `test_remote_mcp_transport_shape_for_previously_uncovered_platforms`,
 `test_mcp_schema_validation.py`, `test_sync_determinism.py`'s idempotency check). None
 of them ever mutate `servers.yaml` and re-run the generator — they can prove the
 *current* committed state matches its own generated output, but they cannot prove the
-generator itself actually propagates a registry change to all 4 platforms, or that a
+generator itself actually propagates a registry change to every platform, or that a
 platform silently dropping a server would be caught. That is the specific gap plan-035
 Phase 2's acceptance criteria describe and this file closes, via two live round trips
 against a temporary copy of `implementation/` (never the real `servers.yaml`):
 
 1. Add a `core` server to a *copied* `servers.yaml`, run `node scripts/sync.mjs` for
-   real, and assert the new server is present in all 4 generated platform outputs.
+   real, and assert the new server is present in every generated platform output.
 2. Delete a `core` server's entry from one platform's *generated* output file (simulating
    a regression) and assert the very same presence-checking helper used in (1) now
    raises — proving the assertion is load-bearing, not vacuous.
@@ -28,7 +28,7 @@ the whole `implementation/` tree into a `tempfile.TemporaryDirectory()` and invo
 `node scripts/sync.mjs` with `cwd` set to the copy. `sync.mjs`'s `ROOT` defaults to
 `path.resolve(__dirname, '..')` (the script's own directory's parent), so running the
 copied `scripts/sync.mjs` in place automatically confines every read and write —
-`knowledge/`, `platforms/`, `_extras/`, and all 4 generated output paths — to the
+`knowledge/`, `platforms/`, `_extras/`, and every generated output path — to the
 temporary copy, with no `--root`/`--knowledge`/`--platforms` flags required. The task
 brief anticipated explicit use of those flags, but `test_sync_determinism.py` (checked
 first, per the brief's own instruction) establishes copy+cwd as the actual pattern
@@ -43,6 +43,7 @@ import os
 import shutil
 import subprocess
 import tempfile
+import tomllib
 import unittest
 from pathlib import Path
 
@@ -72,7 +73,16 @@ _SERVER_MAP_BY_FORMAT = {
     "cline": lambda doc: doc.get("mcpServers", {}),
     "vscode": lambda doc: doc.get("servers", {}),
     "opencode": lambda doc: doc.get("mcp", {}),
+    "codex": lambda doc: doc.get("mcp_servers", {}),
+    "antigravity": lambda doc: doc.get("mcpServers", {}),
 }
+PLATFORM_COUNT = 6  # T1007: Codex and Antigravity joined the four
+
+
+def _load_config(path: Path) -> dict:
+    """A generated MCP configuration: TOML for Codex, JSON for every other platform."""
+    text = path.read_text(encoding="utf-8")
+    return tomllib.loads(text) if path.suffix == ".toml" else json.loads(text)
 
 
 def _require_node() -> None:
@@ -131,23 +141,23 @@ def _assert_core_server_present_everywhere(impl_root: Path, server_name: str) ->
     """Re-run the same presence check test 1 relies on; used by test 2 to prove the
     check is load-bearing (raises AssertionError on a real, injected regression)."""
     manifests = _platform_manifests(impl_root)
-    if len(manifests) != 4:
-        raise AssertionError(f"expected 4 platform manifests, found {len(manifests)}")
+    if len(manifests) != PLATFORM_COUNT:
+        raise AssertionError(f"expected {PLATFORM_COUNT} platform manifests, found {len(manifests)}")
 
     missing_from: list[str] = []
     for manifest in manifests:
         mcp = manifest.get("mcp")
         if not mcp or "core" not in mcp.get("tags", []):
-            # Per docs/artifacts/mcp-platform-contract-v1.md §3, all manifests (7 when it was written; 4 since ADR-010, ADR-013 and ADR-014 removed three)
+            # Per docs/artifacts/mcp-platform-contract-v1.md §3, all manifests (7 when it was written; ADR-010, ADR-013 and ADR-014 removed three, ADR-019 added two)
             # mcp.tags include "core" — this branch should never trigger for the
-            # real 4 manifests, but guards the helper against a future manifest
+            # real manifests, but guards the helper against a future manifest
             # that legitimately excludes core servers.
             continue
         doc_path = _mcp_output_path(impl_root, manifest)
         if not doc_path.is_file():
             missing_from.append(f"{manifest['platform']} (no generated file at {doc_path})")
             continue
-        doc = json.loads(doc_path.read_text(encoding="utf-8"))
+        doc = _load_config(doc_path)
         extractor = _SERVER_MAP_BY_FORMAT[manifest["mcp"]["format"]]
         servers = extractor(doc)
         if server_name not in servers:
@@ -165,7 +175,7 @@ class TestMcpPlatformConformance(unittest.TestCase):
     def setUp(self):
         _require_node()
 
-    def test_adding_core_server_and_syncing_propagates_to_all_four_platforms(self):
+    def test_adding_core_server_and_syncing_propagates_to_every_platform(self):
         """Acceptance criterion 1: add-and-sync-and-assert round trip, not a static read."""
         with tempfile.TemporaryDirectory() as tmp:
             impl_root = _copy_implementation_tree(Path(tmp))
@@ -173,11 +183,11 @@ class TestMcpPlatformConformance(unittest.TestCase):
             # Sanity: the new server name must not already exist anywhere, so a false
             # positive can't hide a broken sync step.
             manifests_before = _platform_manifests(impl_root)
-            self.assertEqual(len(manifests_before), 4)
+            self.assertEqual(len(manifests_before), PLATFORM_COUNT)
             for manifest in manifests_before:
                 doc_path = _mcp_output_path(impl_root, manifest)
                 if doc_path.is_file():
-                    doc = json.loads(doc_path.read_text(encoding="utf-8"))
+                    doc = _load_config(doc_path)
                     extractor = _SERVER_MAP_BY_FORMAT[manifest["mcp"]["format"]]
                     self.assertNotIn(NEW_SERVER_NAME, extractor(doc))
 
@@ -185,7 +195,7 @@ class TestMcpPlatformConformance(unittest.TestCase):
             _run_sync(impl_root)
 
             manifests = _platform_manifests(impl_root)
-            self.assertEqual(len(manifests), 4, "expected exactly 4 platform manifests")
+            self.assertEqual(len(manifests), PLATFORM_COUNT)
 
             missing: list[str] = []
             for manifest in manifests:
@@ -194,7 +204,7 @@ class TestMcpPlatformConformance(unittest.TestCase):
                     doc_path.is_file(),
                     f"{manifest['platform']}: no generated MCP file at {doc_path} after sync",
                 )
-                doc = json.loads(doc_path.read_text(encoding="utf-8"))
+                doc = _load_config(doc_path)
                 extractor = _SERVER_MAP_BY_FORMAT[manifest["mcp"]["format"]]
                 servers = extractor(doc)
                 with self.subTest(platform=manifest["platform"]):
@@ -236,7 +246,7 @@ class TestMcpPlatformConformance(unittest.TestCase):
                 m for m in _platform_manifests(impl_root) if m["platform"] == "cline"
             )
             doc_path = _mcp_output_path(impl_root, cline_manifest)
-            doc = json.loads(doc_path.read_text(encoding="utf-8"))
+            doc = _load_config(doc_path)
             self.assertIn(
                 EXISTING_CORE_SERVER, doc["mcpServers"],
                 "precondition failed: gitlab not present in cline's generated output",

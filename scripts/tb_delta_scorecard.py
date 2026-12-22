@@ -15,7 +15,26 @@ Inputs per trial (Harbor 0.21.0):
   ``n_output_tokens`` and ``cost_usd``. Each of the four can be ``null``.
 * ``<trial>/agent/claude-code.txt``: Claude Code ``stream-json`` output, one
   JSON object per line. The ``system``/``init`` line lists ``mcp_servers``
-  (``name`` and ``status``); the ``result`` line has ``num_turns``.
+  (``name`` and ``status``); ``result`` lines have ``num_turns``,
+  ``is_error``, ``stop_reason`` and ``terminal_reason``; ``assistant`` lines
+  have ``message.model``; ``system`` lines with the subtype
+  ``model_refusal_fallback`` or ``model_refusal_no_fallback`` tell that the
+  model's safeguards declined (T1011).
+
+Turns: a log can hold more than one ``result`` line (a refusal, then a
+fallback model carries on). The turns of all ``result`` lines are added; the
+pilot of plan-239 took the last line only and recorded 1 turn for a trial
+with 26. A ``result`` line whose ``num_turns`` is not a plain number makes the
+trial's turns ``None`` (unknown), never a smaller number.
+
+Refusals (T1011, additive fields of each trial row): ``model_refused`` (a
+refusal event or a refusal stop reason is in the log), ``ended_by_refusal``
+(the last ``result`` line is a refusal, or a refusal without fallback came
+and no ``result`` line says the trial went on) and ``models_answered`` (sorted
+names from ``message.model`` of ``assistant`` lines; ``<synthetic>`` is not a
+model; helper models that appear only in ``modelUsage`` are left out; a name
+that does not match ``MODEL_RE`` is listed as ``(invalid)``). All three are
+``None`` for a trial without a log. Free text of the log is never copied.
 
 A trial without the log gives ``turns`` of ``None`` and no MCP servers.
 ``config.agent.model_name`` of ``result.json`` is the model of the trial.
@@ -69,7 +88,12 @@ def _seconds(trial: dict):
 
 MAX_NUMBER = 1e12  # above any real cost, token count or turn count
 MAX_LOG_LINE = 10_000_000  # characters; a longer line is read in pieces
+MAX_LOG_LINES = 1_000_000  # lines (or pieces of a long line) read per log
 MAX_SERVERS = 100
+MAX_MODELS = 20
+SYNTHETIC_MODEL = "<synthetic>"  # Claude Code's placeholder, not a model
+REFUSAL_SUBTYPES = ("model_refusal_fallback", "model_refusal_no_fallback")
+MODEL_RE = re.compile(r"[a-z0-9][a-z0-9._:-]{0,63}(?:\[[a-z0-9]{1,8}\])?")
 LABEL_RE = re.compile(r"[A-Za-z0-9 .:_-]{1,64}")
 
 
@@ -87,8 +111,9 @@ def _label(value) -> str:
 
 
 def _events(handle):
-    """The JSON objects of a stream-json log; unreadable lines are skipped."""
-    while True:
+    """The JSON objects of a stream-json log; unreadable lines are skipped and
+    at most MAX_LOG_LINES lines (or pieces of a long line) are read."""
+    for _ in range(MAX_LOG_LINES):
         line = handle.readline(MAX_LOG_LINE)
         if not line:
             return
@@ -100,21 +125,94 @@ def _events(handle):
             yield event
 
 
-def _read_log(log_path: Path) -> tuple:
-    """Return (turns, {mcp server name: status}) from a stream-json log."""
+def _refusal_marked(result: dict) -> bool:
+    """A result line that says the model refused (stop or terminal reason)."""
+    if result.get("stop_reason") == "refusal":
+        return True
+    reason = result.get("terminal_reason")
+    return isinstance(reason, str) and "refusal" in reason.lower()
+
+
+class _LogFacts:
+    """What one stream-json log says; ``add`` takes the events in order."""
+
+    def __init__(self):
+        self.servers: dict = {}
+        self.turns = None
+        self.turns_unknown = False
+        self.refusal_event = False
+        self.no_fallback = False
+        self.result_marked = False
+        self.last_result = None
+        self.models: set = set()
+
+    def add(self, event: dict) -> None:
+        kind = event.get("type")
+        if kind == "system":
+            self._system(event)
+        elif kind == "assistant":
+            self._assistant(event)
+        elif kind == "result":
+            self._result(event)
+
+    def _system(self, event: dict) -> None:
+        subtype = event.get("subtype")
+        if subtype in REFUSAL_SUBTYPES:
+            self.refusal_event = True
+            self.no_fallback = self.no_fallback or subtype == "model_refusal_no_fallback"
+        elif subtype == "init":
+            listed = event.get("mcp_servers")
+            for server in listed if isinstance(listed, list) else []:
+                if len(self.servers) < MAX_SERVERS and isinstance(server, dict) and "name" in server:
+                    self.servers[_label(server["name"])] = _label(server.get("status"))
+
+    def _assistant(self, event: dict) -> None:
+        message = event.get("message")
+        name = message.get("model") if isinstance(message, dict) else None
+        if not isinstance(name, str) or name == SYNTHETIC_MODEL:
+            return
+        if len(self.models) < MAX_MODELS:
+            self.models.add(name if MODEL_RE.fullmatch(name) else "(invalid)")
+
+    def _result(self, event: dict) -> None:
+        self.last_result = event
+        self.result_marked = self.result_marked or _refusal_marked(event)
+        if "num_turns" not in event:
+            return
+        number = _clean(event["num_turns"])
+        if number is None:
+            self.turns_unknown = True
+        else:
+            self.turns = (self.turns or 0) + number
+
+    def ended_by_refusal(self) -> bool:
+        last = self.last_result
+        if last is not None and _refusal_marked(last):
+            return True
+        failed = last is None or last.get("is_error") is True
+        return self.no_fallback and failed
+
+    def as_dict(self) -> dict:
+        ended = self.ended_by_refusal()
+        return {
+            "turns": None if self.turns_unknown else self.turns,
+            "servers": self.servers,
+            "model_refused": self.refusal_event or self.result_marked or ended,
+            "ended_by_refusal": ended,
+            "models_answered": sorted(self.models),
+        }
+
+
+def _read_log(log_path: Path):
+    """The facts of a stream-json log as a dict (turns, servers, model_refused,
+    ended_by_refusal, models_answered), or None when there is no log."""
     if log_path.is_symlink() or not log_path.is_file():
-        return None, {}
-    turns, servers = None, {}
+        return None
+    facts = _LogFacts()
     with open(log_path, encoding="utf-8", errors="replace") as handle:
         for event in _events(handle):
-            if event.get("type") == "system" and event.get("subtype") == "init":
-                listed = event.get("mcp_servers")
-                for server in listed if isinstance(listed, list) else []:
-                    if len(servers) < MAX_SERVERS and isinstance(server, dict) and "name" in server:
-                        servers[_label(server["name"])] = _label(server.get("status"))
-            elif event.get("type") == "result":
-                turns = _clean(event.get("num_turns", turns))
-    return turns, servers
+            facts.add(event)
+    return facts.as_dict()
 
 
 def _bare(name):
@@ -132,7 +230,7 @@ def read_trial(trial_dir: Path) -> dict:
     trial_dir = Path(trial_dir)
     trial = _load_json(trial_dir / "result.json")
     agent_result = trial.get("agent_result") or {}
-    turns, servers = _read_log(trial_dir / LOG_RELATIVE_PATH)
+    facts = _read_log(trial_dir / LOG_RELATIVE_PATH) or {}
     return {
         "trial_name": trial.get("trial_name"),
         "task": _bare(trial.get("task_name")),
@@ -144,8 +242,11 @@ def read_trial(trial_dir: Path) -> dict:
         "n_cache_tokens": _clean(agent_result.get("n_cache_tokens")),
         "n_output_tokens": _clean(agent_result.get("n_output_tokens")),
         "cost_usd": _clean(agent_result.get("cost_usd")),
-        "turns": _clean(turns),
-        "mcp_servers": servers,
+        "turns": _clean(facts.get("turns")),
+        "mcp_servers": facts.get("servers", {}),
+        "model_refused": facts.get("model_refused"),
+        "ended_by_refusal": facts.get("ended_by_refusal"),
+        "models_answered": facts.get("models_answered"),
         "exception": trial.get("exception_info") or None,
     }
 
@@ -156,7 +257,8 @@ def _has_number(value) -> bool:
 
 def _trial_row(trial: dict) -> dict:
     keys = ("task", "reward", "seconds", "n_input_tokens", "n_cache_tokens",
-            "n_output_tokens", "cost_usd", "turns", "model")
+            "n_output_tokens", "cost_usd", "turns", "model", "model_refused",
+            "ended_by_refusal", "models_answered")
     row = {key: trial[key] for key in keys}
     row["errored"] = bool(trial["exception"])
     return row
@@ -190,10 +292,14 @@ def summarize_arm(job_dir: Path, name: str) -> dict:
         "n_trials": len(trials),
         "n_trials_with_reward": len(rewards),
         "errored_trials": [
-            {"trial_name": t["trial_name"], "exception": t["exception"]}
+            {"trial_name": t["trial_name"], "exception": t["exception"],
+             "ended_by_refusal": t["ended_by_refusal"]}
             for t in trials
             if t["exception"]
         ],
+        "n_trials_with_refusal": sum(1 for t in trials if t["model_refused"] is True),
+        "n_trials_ended_by_refusal": sum(
+            1 for t in trials if t["ended_by_refusal"] is True),
         "rewards": rewards,
         "mean_reward": statistics.fmean(rewards) if rewards else None,
         "stdev_reward": statistics.pstdev(rewards) if len(rewards) > 1 else 0.0,

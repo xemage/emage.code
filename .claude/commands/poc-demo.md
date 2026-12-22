@@ -1,6 +1,7 @@
 ---
 description: "Package the current PoC into a stakeholder-ready demo flow."
 argument-hint: "Describe the audience and what outcome the demo should prove..."
+disable-model-invocation: true
 ---
 
 Prepare a polished PoC demo package for stakeholder review.

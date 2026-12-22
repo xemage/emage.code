@@ -27,6 +27,8 @@ The `poc-guidelines` rule does not load by itself, because production work does 
 | GitHub Copilot | `.github/instructions/poc-guidelines.instructions.md` |
 | Opencode | `.opencode/instructions/poc-guidelines.md` |
 | Cline | `.clinerules/poc-guidelines.md` |
+| Codex | `.codex/instructions/poc-guidelines.md` |
+| Antigravity | `.agents/rules/poc-guidelines.md` |
 
 ## Plan-Approve-Execute (PoC-Adapted)
 

@@ -32,12 +32,15 @@ PLATFORMS_DIR = implementation_root() / "platforms"
 ARTIFACT = repo_root() / "docs" / "artifacts" / "mcp-tool-name-mapping-v1.md"
 
 # platform -> mcpToolNames in the manifest. Cline has no agent files, so it cannot carry the
-# key; Claude Code renders verbatim.
+# key; Claude Code renders verbatim. Antigravity leaves every MCP name out of the tool list, and Codex
+# has agent files without a tool list (ADR-019 D3; test_codex_antigravity_projection.py checks both).
 EXPECTED_STYLE = {
     "claude-code": "verbatim",
     "github": "slash",
     "opencode": "underscore",
 }
+OMITS_MCP_NAMES = ("antigravity",)
+AGENTS_WITHOUT_A_TOOL_LIST = ("codex",)
 NO_AGENT_TOOL_RENDERING = ("cline",)
 
 
@@ -105,9 +108,19 @@ class ManifestOptInTests(unittest.TestCase):
                 self.assertNotIn("mcpToolNames", cfg)
                 self.assertNotIn("agents", manifest["fileMap"])
 
+    def test_codex_and_antigravity_write_no_mcp_name_for_an_agent(self):
+        for platform in OMITS_MCP_NAMES:
+            self.assertEqual(_manifest(platform)["frontmatter"]["agents"]["mcpToolNames"], "omit")
+        for platform in AGENTS_WITHOUT_A_TOOL_LIST:
+            manifest = _manifest(platform)
+            self.assertIn("agents", manifest["fileMap"])
+            self.assertNotIn("mcpToolNames", manifest["frontmatter"]["agents"])
+            self.assertNotIn("tools", manifest["frontmatter"]["agents"])
+
     def test_every_manifest_is_accounted_for(self):
         found = {p.stem for p in PLATFORMS_DIR.glob("*.json") if not p.name.startswith("_")}
-        self.assertEqual(found, set(EXPECTED_STYLE) | set(NO_AGENT_TOOL_RENDERING))
+        self.assertEqual(found, {*EXPECTED_STYLE, *NO_AGENT_TOOL_RENDERING, *OMITS_MCP_NAMES,
+                                 *AGENTS_WITHOUT_A_TOOL_LIST})
 
 
 class RenderingRuleTests(unittest.TestCase):

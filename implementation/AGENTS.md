@@ -104,10 +104,10 @@ Read the security rule file above before you write or review security-relevant c
 
 ## Knowledge Base
 - The single source of truth for agents, skills, commands, and instructions is `knowledge/`.
-- **Every** per-platform folder is **derived**, not authored — `.github/`, `.opencode/`, `.claude/`, `.cline/` and `.clinerules/`, with no exceptions and `.claude/` explicitly included. Each is owned by a generator and an installer, never by the author, so **do not hand-edit any of them**: author in the emage.code repository's `implementation/knowledge/` and regenerate. Both generators are required:
-  - `node implementation/scripts/sync.mjs --root implementation` (`make sync`) writes the platform mirrors **under `implementation/.<platform>/`** — *not* to the top-level folders. There is no `scripts/sync.mjs`; that path fails with `Cannot find module`.
-  - `python3 implementation/scripts/generate-registry.py` refreshes `implementation/registry/index.json`, whose per-entry `checksum` any source edit invalidates — running `sync.mjs` alone leaves the registry stale.
-  - The **top-level** folders are written by `scripts/install.sh`, and `--update` replaces each of them wholesale with `rsync -a --delete`: a hand-written file there is **deleted, not merged**. The installer warns about this itself — "`--update` replaces `$TARGET/<folder>` entirely (rsync --delete)… Other local edits there will be lost." Only client-owned paths are spared (`.claude/settings.json`, `.claude/settings.local.json`, and `.github/workflows/`, `ISSUE_TEMPLATE/`, `PULL_REQUEST_TEMPLATE*`, `CODEOWNERS`, `dependabot.y*ml`, `FUNDING.yml`, `copilot-instructions.md`); `agents/`, `skills/`, `commands/`, `rules/` and the whole of `.clinerules/` are not.
+- **Every** per-platform folder is **derived**, not authored: `.github/`, `.opencode/`, `.claude/`, `.cline/`, `.clinerules/`, `.codex/` and `.agents/`. **Do not hand-edit any of them**: author in the emage.code repository's `implementation/knowledge/` and run both generators:
+  - `node implementation/scripts/sync.mjs --root implementation` (`make sync`) writes the mirrors **under `implementation/.<platform>/`**, not the top-level folders.
+  - `python3 implementation/scripts/generate-registry.py` refreshes `implementation/registry/index.json`; `sync.mjs` alone leaves it stale.
+  - `scripts/install.sh` writes the **top-level** folders. `--update` replaces each of them with `rsync -a --delete`: a hand-written file there is **deleted, not merged**. Only client-owned paths are spared (`.claude/settings.json`, `.claude/settings.local.json`, and `.github/workflows/`, `ISSUE_TEMPLATE/`, `PULL_REQUEST_TEMPLATE*`, `CODEOWNERS`, `dependabot.y*ml`, `FUNDING.yml`, `copilot-instructions.md`). In the Codex and Antigravity folders it removes only files it wrote.
   - Read-only drift gates, safe to run at any time: `node implementation/scripts/sync.mjs --root implementation --check` (`make verify`) and `python3 implementation/scripts/generate-registry.py --check`.
 - See [`knowledge/README.md`](knowledge/README.md) for authoring rules.
 - Cline auto-detects the root `AGENTS.md` natively — no projection is needed for that file itself, it already works as-is. Cline users should also check `.clinerules/` for path-scoped project rules.
@@ -118,7 +118,7 @@ Declared in [`knowledge/mcp/servers.yaml`](knowledge/mcp/servers.yaml). Each ser
 | Tag | Emitted to |
 |-----|-----------|
 | `core` | every platform |
-| `extended` | platforms whose manifest opts in (`opencode`, `claude-code`, `cline`); `github` opts in to no `extended` server as a whole and carries only `security-audit` and `poc-security-audit` of them (`extraPlatforms` in `servers.yaml`, T690) |
+| `extended` | platforms whose manifest opts in (`opencode`, `claude-code`, `cline`, `codex`, `antigravity`); `github` opts in to no `extended` server as a whole and carries only `security-audit` and `poc-security-audit` of them (`extraPlatforms` in `servers.yaml`, T690) |
 
 ### Core servers (always available)
 
@@ -137,7 +137,7 @@ Declared in [`knowledge/mcp/servers.yaml`](knowledge/mcp/servers.yaml). Each ser
 - The `playwright` server blocks local addresses, so opening a local dev server fails with `ERR_BLOCKED_BY_CLIENT`. For local apps add your own second entry named `playwright-local`. It has no address restriction: use it only for your own pages on a development machine and remove it afterwards (see the link).
 
 ### Extended servers (opt-in)
-`cwso`, `hf-mcp-server`, `context-retriever`, `security-audit`, `poc-security-audit`, `toolradar`. Most require additional credentials — see `servers.yaml` for the env-var contract.
+`cwso`, `hf-mcp-server`, `context-retriever`, `security-audit`, `poc-security-audit`, `toolradar`. Most require additional credentials — see `servers.yaml` for the env-var contract. `codex` and `antigravity` omit `cwso` and `hindsight`.
 
 ## Token Governance
 - Record token use only from a measurement, for example the usage figures of your platform. Without one, write "not measured". Do not estimate.

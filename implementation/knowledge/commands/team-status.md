@@ -3,6 +3,7 @@ description: "Report team-wide status across active streams with blockers, workl
 agent: "orchestrator"
 argument-hint: "Optional scope: project-id, stream, or portfolio"
 maturity: stable
+disable-model-invocation: true
 audience: both
 ---
 

@@ -1,6 +1,7 @@
 ---
 description: "Prepare a new release with version bump, changelog generation, and release checklist."
 argument-hint: "Specify version type: major, minor, or patch..."
+disable-model-invocation: true
 ---
 
 Please prepare a new release:

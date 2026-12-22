@@ -37,7 +37,8 @@
 # that a platform must refuse for that server. sync.mjs renders it only where the vendor
 # documentation and source show an enforcing mechanism (docs/artifacts/mcp-server-denials-v1.md):
 # Opencode (top-level `permission` deny of `<server>_<tool>`, and since T663 also a per-agent
-# `<server>_<tool>: false` in every agent file). Other platforms ignore it. Do not hand-edit a projection.
+# `<server>_<tool>: false` in every agent file), Codex (`disabled_tools`) and Antigravity (`disabledTools`), both for the
+# whole server (ADR-019). Other platforms ignore it. Do not hand-edit a projection.
 #
 # `denyUnlessGranted: true` (T663, SEC-T658-01, SEC-T663-01) is the ONE flag for "agents that hold no
 # token of this server must not be able to call any of its tools". Every server entry sets it. The
@@ -51,7 +52,8 @@
 # would be denied in every generated agent file (none ships since T1004, plan-239, the user's decision
 # of 2026-12-21: `supabase` was the last); use a built-in agent or an agent file of your own
 # to reach such a server. It is a wildcard on purpose: an exact list would miss tools added by a pin bump and
-# mixed-access tools (`execute_graphql`, `gitlab_api_request`). Other platforms ignore it
+# mixed-access tools (`execute_graphql`, `gitlab_api_request`). Codex sets the server to an approval for each call and offers only the
+# tools that some agent holds (ADR-019 D3, SEC-T1009-02). Other platforms ignore it
 # (docs/artifacts/mcp-agent-denials-v1.md). A misspelled key stops sync.mjs.
 
 servers:

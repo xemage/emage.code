@@ -3,6 +3,7 @@ description: "Create a structured bug report with reproduction steps, expected v
 agent: "orchestrator"
 argument-hint: "Describe the bug you found..."
 maturity: stable
+disable-model-invocation: true
 audience: both
 ---
 

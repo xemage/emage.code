@@ -24,12 +24,17 @@ without a provenance sidecar (the rule never reads one):
     come after any user wildcard such as `"playwright_*": "allow"` in the same
     file. A user's own `deny`, `ask` or `allow` for other keys is untouched.
 
+A second list is merged for the same reason (T1007): `disabledTools` of a server that both files hold
+(Antigravity). The generated names come first and are always present; a tool that you denied as well stays
+denied, with a note. A name that the generator retires therefore stays denied until you remove it.
+
 Notes on stderr (T672, SEC-T658-05 c, SEC-007; one line each, key names only, never a value).
 Exactly these are noted; every other generator-owned value (`command`, `args`, `url`, `type` ...)
 is refreshed silently, because refreshing them is what an update is for:
   - a permission key of yours that the generator owns was replaced (the generated `deny`
     entries win over a user `allow`);
-  - a key of yours inside a generator-owned server's `env`, `environment` or `headers` was kept;
+  - a key of yours inside a generator-owned server's `env`, `environment` or `headers` was kept, or a tool
+    of yours in its `disabledTools`;
   - the top level of your file is not a JSON object, so the whole file was replaced;
   - there is no provenance sidecar, so no retired generator entry could be pruned: your servers
     that the generated config lacks are named, with a pointer to `--force-prune-keys`;
@@ -66,6 +71,8 @@ from typing import Any
 # The `env` / `headers` objects of a server entry: user-added keys inside them are kept, which is
 # the documented merge design, but the user is told their names (SEC-007).
 KEPT_KEY_PARENTS = frozenset({"env", "environment", "headers"})
+# The per-server list of denied tools (Antigravity); see merge_denied_tools.
+DENIED_TOOLS = "disabledTools"
 # T680 (SEC-T680-01, -07, -08): a kept key with a credential-like name and a literal value is warned about.
 CREDENTIAL_NAME = re.compile(r"token|key|secret|password|passwd|authorization|auth|cookie|bearer|credential",
                              re.IGNORECASE)
@@ -134,7 +141,8 @@ def _ref_for(wrapper: str, source_data: Any) -> re.Pattern:
 def _entry_values(entry: dict) -> list[tuple[str, Any]] | None:
     """(`url` or the key inside a kept-key block, value) for each value judged; None for a block that is
     not an object."""
-    values = [("url", entry["url"])] if "url" in entry else []
+    # `serverUrl` is Antigravity's name for the same field; it is judged as `url`.
+    values = [("url", entry[key]) for key in ("url", "serverUrl") if key in entry]
     for parent in sorted(KEPT_KEY_PARENTS):
         block = entry.get(parent)
         if isinstance(block, dict):
@@ -177,6 +185,15 @@ def merge_permission(dest_value: Any, source_value: Any, notes: list[tuple[str, 
     return merged
 
 
+def merge_denied_tools(path: tuple[str, ...], dest: list, source: list, notes: list[tuple[str, str]] | None) -> list:
+    """`disabledTools` of a server: the generated names, then the user's own. Letting the source win, as for
+    every other list, would silently allow a tool again that the user had denied."""
+    own = [tool for tool in dest if tool not in source]
+    if notes is not None:
+        notes.extend(("kept", f"{'.'.join(path)}.{tool}") for tool in own if isinstance(tool, str))
+    return source + own
+
+
 def _note_kept_keys(path: tuple[str, ...], dest: dict, source: dict, notes: list[tuple[str, str]] | None) -> None:
     """SEC-007: a user key kept inside a generator-owned server's env/headers goes into `notes`."""
     if notes is None or not path or path[-1] not in KEPT_KEY_PARENTS or len(path) < 3:
@@ -207,6 +224,9 @@ def merge_json(dest: Any, source: Any, notes: list[tuple[str, str]] | None = Non
         elif key in merged and isinstance(merged[key], dict) and isinstance(source_value, dict):
             _note_kept_keys(_path + (key,), merged[key], source_value, notes)
             merged[key] = merge_json(merged[key], source_value, notes=notes, _path=_path + (key,))
+        elif (key == DENIED_TOOLS and len(_path) == 2 and isinstance(merged.get(key), list)
+              and isinstance(source_value, list)):
+            merged[key] = merge_denied_tools(_path + (key,), merged[key], source_value, notes)
         else:
             merged[key] = source_value
     return merged

@@ -1,6 +1,7 @@
 ---
 description: "Capture the current workflow or a recurring pattern as a reusable skill file. Use when you discover a useful workflow that should be documented for reuse."
 argument-hint: "Describe the workflow to capture as a skill..."
+disable-model-invocation: true
 ---
 
 You are in **Skillify mode**. Capture a workflow or recurring pattern as a reusable skill file.
@@ -32,7 +33,7 @@ in the two. Test for the source tree first, then apply the one row that matches:
 | If the project has… | Write the skill to | Then |
 |---|---|---|
 | `implementation/knowledge/skills/` — an emage.code **authoring** checkout | `implementation/knowledge/skills/<name>/SKILL.md` | Regenerate the derived trees: `node implementation/scripts/sync.mjs` **and** `python3 implementation/scripts/generate-registry.py --root implementation`. Do not hand-write any platform folder. |
-| no `implementation/knowledge/` — an **installed target** project | `<platform>/skills/<name>/SKILL.md` in **every** installed platform folder that exists: `.github/`, `.claude/`, `.opencode/`, `.cline/` | Tell the user, in the approval step below, that `scripts/install.sh --update` replaces each of those trees wholesale (`rsync -a --delete`, and the installer prints that warning itself), so the skill must be re-applied after an update or contributed upstream to survive one. |
+| no `implementation/knowledge/` — an **installed target** project | `<platform>/skills/<name>/SKILL.md` in **every** installed platform folder that exists: `.github/`, `.claude/`, `.opencode/`, `.cline/`, `.agents/` (Codex and Antigravity) | Tell the user, in the approval step below, that `scripts/install.sh --update` replaces each of those trees except `.agents/` wholesale (`rsync -a --delete`, and the installer prints that warning itself), so the skill must be re-applied after an update or contributed upstream to survive one. |
 
 This is **one rule with a precondition, not two acceptable output forms**: exactly one row applies to
 any given project, decided by whether `implementation/knowledge/skills/` exists.

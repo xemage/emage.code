@@ -8,6 +8,7 @@
     "agent": { "type": "string" },
     "argument-hint": { "type": "string" },
     "maturity": { "type": "string", "enum": ["experimental", "beta", "stable", "deprecated"] },
+    "disable-model-invocation": { "const": true, "description": "Only the user starts this command; Claude Code then leaves its description out of every session (T1013)." },
     "audience": { "type": "string", "enum": ["authoring", "target", "both"] }
   },
   "additionalProperties": false

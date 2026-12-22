@@ -1,0 +1,77 @@
+# emage.code: Git commands that AGENTS.md allows only after the user's approval.
+# "prompt" asks each time; these rules never allow a command that Codex would otherwise ask for or refuse.
+# A rule matches a command prefix, so an option in another place (git push origin main --force) is covered by the
+# rule for every push. A command inside a script that Codex does not split is not matched: this is a guard rail,
+# not a boundary. Branch protection on the server is the boundary.
+
+prefix_rule(
+    pattern = ["git", "push"],
+    decision = "prompt",
+    justification = "A push publishes commits. Never force-push without the user's explicit approval.",
+    match = ["git push", "git push origin main --force", "git push -f"],
+    not_match = ["git pull", "git status"],
+)
+
+prefix_rule(
+    pattern = ["git", "reset", "--hard"],
+    decision = "prompt",
+    justification = "This discards uncommitted work. Ask the user first; `git stash` keeps the work.",
+    match = ["git reset --hard", "git reset --hard HEAD~1"],
+    not_match = ["git reset", "git reset --soft HEAD~1"],
+)
+
+prefix_rule(
+    pattern = ["git", "clean"],
+    decision = "prompt",
+    justification = "This deletes untracked files. Ask the user first; `git clean -n` only lists them.",
+    match = ["git clean -fd", "git clean -f"],
+    not_match = ["git diff"],
+)
+
+prefix_rule(
+    pattern = ["git", "branch", ["-D", "--delete"]],
+    decision = "prompt",
+    justification = "Deleting a branch can lose commits. Never delete a shared branch without the user's approval.",
+    match = ["git branch -D feature/x", "git branch --delete feature/x"],
+    not_match = ["git branch", "git branch -a"],
+)
+
+prefix_rule(
+    pattern = ["git", "tag"],
+    decision = "prompt",
+    justification = "Only the top-level session tags, after the user's approval.",
+    match = ["git tag v1.0.0", "git tag -d v1.0.0"],
+    not_match = ["git log --tags"],
+)
+
+prefix_rule(
+    pattern = ["glab", "mr", "merge"],
+    decision = "prompt",
+    justification = "Only the top-level session merges, after its own check and a green pipeline.",
+    match = ["glab mr merge 12"],
+    not_match = ["glab mr view 12"],
+)
+
+prefix_rule(
+    pattern = ["git", "rebase"],
+    decision = "prompt",
+    justification = "Never rebase a pushed branch without the user's explicit approval.",
+    match = ["git rebase develop"],
+    not_match = ["git pull --rebase"],
+)
+
+prefix_rule(
+    pattern = ["git", "commit", "--amend"],
+    decision = "prompt",
+    justification = "Never amend a pushed commit without the user's explicit approval.",
+    match = ["git commit --amend --no-edit"],
+    not_match = ["git commit -m x"],
+)
+
+prefix_rule(
+    pattern = ["glab", "release", "create"],
+    decision = "prompt",
+    justification = "Only the top-level session releases, after the user's approval.",
+    match = ["glab release create v1.0.0"],
+    not_match = ["glab release list"],
+)

@@ -18,6 +18,8 @@ scripts/install.sh --target /path/to/your-project --platform claude-code
 | Opencode | `opencode` |
 | Claude Code | `claude-code` |
 | Cline | `cline` |
+| Codex | `codex` |
+| Antigravity | `antigravity` |
 | All platforms | `all` |
 
 Makefile shortcut: `make install TARGET=/path/to/your-project PLATFORM=claude-code`
@@ -28,7 +30,7 @@ Makefile shortcut: `make install TARGET=/path/to/your-project PLATFORM=claude-co
 scripts/install.sh --target /path/to/your-project --platform claude-code --update
 ```
 
-`--update` replaces each platform tree (`.github/`, `.opencode/`, `.claude/`, `.cline/`, `.clinerules/`) and keeps the files the harness never ships: `.claude/settings.json`, `.claude/settings.local.json`, and under `.github/` the `workflows/`, `ISSUE_TEMPLATE/`, `PULL_REQUEST_TEMPLATE.md`, `PULL_REQUEST_TEMPLATE`, `CODEOWNERS`, `dependabot.yml`, `dependabot.yaml`, `FUNDING.yml` and `copilot-instructions.md`. Each platform's MCP/settings config is merged, and so is an existing one on a plain install (no `--update`): the installer never overwrites a config wholesale. In `docs/tasks/`, the two ledgers are rewritten: `T<NNN>` task rows and the prose around the table are kept, other table rows are dropped with a warning, and a copy of the ledger as it was is saved first (`<ledger>.bak`, see below).
+`--update` replaces each platform tree (`.github/`, `.opencode/`, `.claude/`, `.cline/`, `.clinerules/`) and keeps the files the harness never ships: `.claude/settings.json`, `.claude/settings.local.json`, and under `.github/` the `workflows/`, `ISSUE_TEMPLATE/`, `PULL_REQUEST_TEMPLATE.md`, `PULL_REQUEST_TEMPLATE`, `CODEOWNERS`, `dependabot.yml`, `dependabot.yaml`, `FUNDING.yml` and `copilot-instructions.md`. Each platform's MCP/settings config is merged, and so is an existing one on a plain install (no `--update`): the installer never overwrites a config wholesale. In `docs/tasks/`, the two ledgers are rewritten: `T<NNN>` task rows and the prose around the table are kept, other table rows are dropped with a warning, and a copy of the ledger as it was is saved first (`<ledger>.bak`, see below). In `.codex/` and `.agents/` it replaces and removes only the files that it wrote itself ([Codex Setup](codex-setup), [Antigravity Setup](antigravity-setup)).
 
 To refresh only the harness projections (platform trees, MCP configs, `AGENTS.md`, and `CLAUDE.md` for Claude Code) and touch nothing under `docs/` or `implementation/`:
 
@@ -77,6 +79,8 @@ A full install or `--update` (not `--projections-only`) also prints the command 
 | Opencode | `.opencode/` |
 | Claude Code | `.claude/` + `.mcp.json` + `CLAUDE.md` |
 | Cline | `.clinerules/` + `.cline/` (its MCP file is a staging file, not applied automatically: [Cline Setup](cline-setup)) |
+| Codex | `.codex/` + `.agents/skills/` (trust the project first: [Codex Setup](codex-setup)) |
+| Antigravity | `.agents/` (trust the folder first: [Antigravity Setup](antigravity-setup)) |
 
 Plus always: `AGENTS.md`, `docs/`, and the MCP server runtime source that `install.sh` copies without `--projections-only`: `implementation/runtime/memory/`, `implementation/runtime/security/` and `implementation/runtime/handoff/`, each to the same path in your project, plus an empty `implementation/__init__.py` (leave out any `_index/` and `__pycache__/` folders). The `context-retriever`, `security-audit` and `poc-security-audit` servers launch with `python3 -m implementation.runtime...` and `/handoff` reads `implementation/runtime/handoff/`, so they do not work without it.
 

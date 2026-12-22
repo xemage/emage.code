@@ -36,7 +36,9 @@ implementation/knowledge/   (canonical)
         ├──► .github/   (GitHub Copilot)
         ├──► .opencode/ (Opencode)
         ├──► .claude/   (Claude Code)
-        └──► .cline/ + .clinerules/ (Cline)
+        ├──► .cline/ + .clinerules/ (Cline)
+        ├──► .codex/                (Codex; reads the skills of .agents/)
+        └──► .agents/               (Antigravity)
 ```
 
 Each platform has a manifest (`implementation/platforms/<name>.json`) describing:

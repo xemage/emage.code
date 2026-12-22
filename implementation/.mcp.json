@@ -11,7 +11,8 @@
         "GITLAB_PERSONAL_ACCESS_TOKEN_FILE": "${GITLAB_PERSONAL_ACCESS_TOKEN_FILE:-}",
         "GITLAB_API_URL": "${GITLAB_API_URL}",
         "GITLAB_PERMISSION_MODE": "modify"
-      }
+      },
+      "alwaysLoad": false
     },
     "playwright": {
       "command": "npx",
@@ -27,14 +28,16 @@
         "--no-webmcp",
         "--blocked-origins",
         "localhost;localhost:*;localhost.;localhost.:*;*.localhost;*.localhost:*;127.*;0.*;10.*;100.{64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,96,97,98,99,100,101,102,103,104,105,106,107,108,109,110,111,112,113,114,115,116,117,118,119,120,121,122,123,124,125,126,127}.*;169.254.*;172.{16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31}.*;192.168.*;[::];[::]:*;[::1];[::1]:*;[::ffff:*;[fc*;[fd*;[fe80:*;[64:ff9b:*;[2002:*;168.63.129.*;192.0.0.*;198.18.*;198.19.*;{224,225,226,227,228,229,230,231,232,233,234,235,236,237,238,239}.*;*.internal;*.internal:*;*.local;*.local:*;*.{nip.io,sslip.io,localtest.me,lvh.me};*.{nip.io,sslip.io,localtest.me,lvh.me}:*;localtest.me;localtest.me:*;lvh.me;lvh.me:*;*@*"
-      ]
+      ],
+      "alwaysLoad": false
     },
     "memory": {
       "command": "npx",
       "args": [
         "-y",
         "@modelcontextprotocol/server-memory@1.0.0"
-      ]
+      ],
+      "alwaysLoad": false
     },
     "brave": {
       "command": "npx",
@@ -48,15 +51,18 @@
       ],
       "env": {
         "BRAVE_API_KEY": "${BRAVE_API_KEY}"
-      }
+      },
+      "alwaysLoad": false
     },
     "context7": {
       "type": "http",
-      "url": "https://mcp.context7.com/mcp"
+      "url": "https://mcp.context7.com/mcp",
+      "alwaysLoad": false
     },
     "hindsight": {
       "type": "http",
-      "url": "${HINDSIGHT_MCP_URL}"
+      "url": "${HINDSIGHT_MCP_URL}",
+      "alwaysLoad": false
     },
     "cwso": {
       "type": "http",
@@ -64,11 +70,13 @@
       "headers": {
         "Authorization": "Bearer ${CWSO_BEARER_TOKEN}",
         "Origin": "${CWSO_ORIGIN}"
-      }
+      },
+      "alwaysLoad": false
     },
     "hf-mcp-server": {
       "type": "http",
-      "url": "https://huggingface.co/mcp?login"
+      "url": "https://huggingface.co/mcp?login",
+      "alwaysLoad": false
     },
     "context-retriever": {
       "command": "python3",
@@ -79,14 +87,16 @@
         ".",
         "--platform-root",
         ".claude"
-      ]
+      ],
+      "alwaysLoad": false
     },
     "security-audit": {
       "command": "python3",
       "args": [
         "-m",
         "implementation.runtime.security.audit_server"
-      ]
+      ],
+      "alwaysLoad": false
     },
     "poc-security-audit": {
       "command": "python3",
@@ -95,7 +105,8 @@
         "implementation.runtime.security.poc_audit_server",
         "--allowed-root",
         "."
-      ]
+      ],
+      "alwaysLoad": false
     },
     "toolradar": {
       "command": "npx",
@@ -105,7 +116,8 @@
       ],
       "env": {
         "TOOLRADAR_API_KEY": "${TOOLRADAR_API_KEY}"
-      }
+      },
+      "alwaysLoad": false
     }
   }
 }

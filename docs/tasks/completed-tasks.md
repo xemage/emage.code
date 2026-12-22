@@ -801,3 +801,12 @@ Append-only log. Entries move here after the orchestrator marks a task `done`.
 | T1000 | Security review of merge request E (plan-238, plan-239 runbook) | security-engineer | 2026-12-21 | `docs/artifacts/security-review-t1000-merge-request-e-v1.md`, `-v2.md` |
 | T1001 | Review response and closeout of plan-238 | orchestrator | 2026-12-21 | !773; `docs/checkpoints/checkpoint-047-plan-238-due-now-debt.md` |
 | T1003 | Pilot report and closeout of plan-239 | orchestrator | 2026-12-22 | !774; `docs/benchmarks/tb-delta-pilot-v1.md`, `-v2.md`; `docs/checkpoints/checkpoint-048-plan-239-benchmark-pilot.md` |
+| T1005 | Plan-240 and ADR-019 for Codex and Antigravity | orchestrator | 2026-12-22 | `docs/plans/plan-240-codex-antigravity.md`; `docs/decisions/ADR-019-add-codex-and-antigravity.md` |
+| T1006 | Generator and manifests for Codex and Antigravity | orchestrator | 2026-12-22 | !775; `implementation/platforms/codex.json`, `antigravity.json` |
+| T1007 | Installer for Codex and Antigravity | devops-engineer | 2026-12-22 | !775; `scripts/install-owned-tree.py`, `scripts/merge-codex-toml.py` |
+| T1008 | Documentation for Codex and Antigravity | technical-writer | 2026-12-22 | !775; `docs/wiki/codex-setup.md`, `docs/wiki/antigravity-setup.md` |
+| T1011 | Benchmark runner: refusals and the probe task | devops-engineer | 2026-12-22 | !775; `scripts/tb_delta_scorecard.py`, `scripts/tb-delta.sh` |
+| T1013 | Smaller sessions on Claude Code | orchestrator | 2026-12-22 | !775; `scripts/context_size.py` |
+| T1009 | Security review of plan-240 | security-engineer | 2026-12-22 | `docs/artifacts/security-review-t1009-codex-antigravity-v1.md`, `-v2.md` |
+| T1010 | Code review of plan-240 | tech-lead | 2026-12-22 | `docs/artifacts/tech-lead-t1010-codex-antigravity-v1.md`, `-v2.md` |
+| T1012 | Review response and closeout of plan-240 | orchestrator | 2026-12-22 | !775; `docs/checkpoints/checkpoint-049-plan-240-codex-antigravity.md` |

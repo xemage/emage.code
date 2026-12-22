@@ -44,9 +44,11 @@ MCP_CONFIG = {
     "opencode": ".opencode/opencode.json",
     "claude-code": ".mcp.json",
     "cline": ".cline/mcp.json",
+    "codex": ".codex/config.toml",
+    "antigravity": ".agents/mcp_config.json",
 }
 TREE = {"github": ".github", "opencode": ".opencode",
-        "claude-code": ".claude", "cline": ".cline"}
+        "claude-code": ".claude", "cline": ".cline", "codex": ".codex", "antigravity": ".agents"}
 DENIED = ("playwright_browser_run_code_unsafe", "playwright_browser_evaluate",
           "playwright_browser_file_upload", "playwright_browser_drag",
           "playwright_browser_drop", "playwright_browser_network_request")
@@ -111,9 +113,14 @@ class TestSupportedPlatformsArray(_Scratch):
             with self.subTest(platform=name):
                 self.assertIn(f"install_{name.replace('-', '_')}() {{", INSTALL_TEXT)
                 script = ("set -eu\n" + _bash_functions("ascii_printable", "printable", "internal_unknown_platform",
-                                                        "platform_managed_paths", "platform_mcp_config")
-                          + f"\nplatform_managed_paths {name}\nplatform_mcp_config {name}\n")
-                self.assertIn(MCP_CONFIG[name], _bash_output(script).split())
+                                                        "platform_managed_paths", "platform_mcp_config",
+                                                        "platform_generated_trees", "platform_owns_files_only")
+                          + f"\nplatform_managed_paths {name}\nplatform_mcp_config {name}\n"
+                          + f"platform_generated_trees {name}\nplatform_owns_files_only {name}\n")
+                words = _bash_output(script).split()
+                self.assertIn(MCP_CONFIG[name], words)
+                self.assertIn(TREE[name], words)
+                self.assertEqual(words[-1], "yes" if name in ("codex", "antigravity") else "no")
 
     def test_usage_validation_and_all_expansion_are_derived_from_the_array(self) -> None:
         names = self._array()
@@ -314,7 +321,8 @@ class TestInvalidConfigIsRefusedBeforeAnyWrite(_CopierMatrix):
                     proc = run_installer(INSTALLER, target, "--platform", platform, *flags)
                     self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
                     self.assertNotIn("Traceback", proc.stderr)
-                    lines = [ln for ln in proc.stderr.splitlines() if "is not valid JSON" in ln]
+                    words = "is not valid TOML" if platform == "codex" else "is not valid JSON"
+                    lines = [ln for ln in proc.stderr.splitlines() if words in ln]
                     self.assertEqual(len(lines), 1, proc.stderr)
                     self.assertIn(str(victim), lines[0])
                     self.assertEqual(_snapshot(target), before, "something was written")
@@ -1337,6 +1345,9 @@ class TestPlatformMapsAreVerifiedBeforeAnyWrite(_Scratch):
         "install function": ("install_cline() {", "install_clinex() {"),
         "managed paths": ("    cline) printf '%s\\n' .cline .clinerules .cline/mcp.json .cline/mcp.json.provenance.json ;;\n", ""),
         "mcp config": ("    cline) printf '%s\\n' .cline/mcp.json ;;\n", ""),
+        "generated trees": ("    cline) printf '%s\\n' .cline ;;\n", ""),
+        "owner of the tree": ("    github | opencode | claude-code | cline) printf 'no\\n' ;;\n",
+                              "    github | opencode | claude-code) printf 'no\\n' ;;\n"),
     }
 
     def _broken_installer(self, label: str) -> Path:

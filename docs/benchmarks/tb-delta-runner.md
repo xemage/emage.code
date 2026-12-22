@@ -179,7 +179,7 @@ measurement.
 
 `scripts/tb-delta.sh` runs a **real** pre-flight probe before committing to the full plan:
 
-1. Arm A's first task, `-k 1`, `-n 1` (i.e. exactly one real trial) — this is "a small number of
+1. Arm A's first task (or the task named by `--probe-task`, see below), `-k 1`, `-n 1` (i.e. exactly one real trial) — this is "a small number of
    completed task-runs" per task-T408.md, not a simulation.
 2. Measures its actual wall-clock elapsed time.
 3. Extrapolates: `projected_total = probe_elapsed + probe_elapsed * (total_trials_planned - 1)`,
@@ -221,6 +221,26 @@ probe only; the check after arm A still runs.
   `--skip-guard`.
 
 A real limit is a spending limit at the provider, on a key used only for this run.
+
+**The probe task (T1011, `--probe-task NAME`).** The probe always costs the first task times the
+planned trials. In the pilot of plan-239 an expensive first task made the first money
+check stop a run that would have been affordable. `--probe-task NAME` runs another task of the run as the probe.
+
+- `NAME` must be one of the tasks of the run (`-t` or the first `-l` of the subset); otherwise the
+  script exits 1 before harbor is called and before anything is spent. It must be a plain name
+  (letters, digits, `.`, `_`, `-`). With `--config-only` it is checked too.
+- The set and the order of the tasks do not change; arm A, arm B and the scorecard run the same
+  tasks as without the option. Only the probe trial differs; `budget-guard.json` records it as
+  `probe_task`. Default: the first task, as before.
+- It is refused (exit 1) with `--reuse-arm-a` and with `--skip-guard`: no probe runs there.
+- **A cheap probe makes the first money check weak.** The projection is the probe cost times the
+  planned trials; with a probe cheaper than the typical task it passes a run that costs far more
+  (a trial that ends after a refusal, like `crack-7z-hash` in the pilot, costs a few cents).
+  Choose a probe of about the typical cost. What remains is the check after arm A (it uses the real cost
+  of A) and the spending limit at the provider; the second check does not stop arm A, which is already
+  paid.
+- Test runs: the environment variable `TB_DELTA_SCORECARD_DIR` moves the scorecard and `.runs/`
+  folder (default `docs/benchmarks/scorecards`).
 
 The numbers are checked first: `--max-budget-usd` must be a number greater than 0 (`60`, `12.5`),
 `--max-budget-seconds`, `-k`, `-l` and `--n-concurrent` whole numbers of at least 1; the
@@ -364,6 +384,9 @@ scripts/tb-delta.sh --config-only -l 2
 # A named task instead of the subset's first N:
 scripts/tb-delta.sh -k 1 -t overfull-hbox --max-budget-seconds 1800
 
+# The budget probe runs another task of the run than the first one (T1011):
+scripts/tb-delta.sh -k 1 -t make-mips-interpreter -t overfull-hbox --probe-task overfull-hbox
+
 # Frontier-tier override (NOT authorized at scale by this task — see scope boundary):
 scripts/tb-delta.sh --model-tier frontier -k 1 -l 1 --max-budget-seconds 1800
 
@@ -428,14 +451,26 @@ Per-arm block (`arms.A` / `arms.B`):
 | `job_dir` | Harbor's own job output directory |
 | `job_summary_stats` | Harbor's own job-level `stats` block verbatim (`null` if the job has no `result.json`) |
 | `n_trials` / `n_trials_with_reward` | Trial `result.json` files found / of those with a reward |
-| `errored_trials` | `[{trial_name, exception}]` for any trial with `exception_info` set. The exception text is copied verbatim and can hold container output: read it before you commit a scorecard |
+| `errored_trials` | `[{trial_name, exception, ended_by_refusal}]` for any trial with `exception_info` set. The exception text is copied verbatim and can hold container output: read it before you commit a scorecard. `ended_by_refusal` (T1011) is `true` when the trial ended because the model's safeguards declined (Harbor reports that as `UnknownApiError`, which looks like an infrastructure error), `false` for any other error and `null` when the trial has no log. Scorecards written before T1011 have no such key |
+| `n_trials_with_refusal` / `n_trials_ended_by_refusal` | Trials with `model_refused` true / with `ended_by_refusal` true (T1011) |
 | `rewards`, `mean_reward`, `stdev_reward` | Per-trial rewards, their mean (`null` if none) and population stdev |
 | `elapsed_seconds_per_trial` | Per-trial wall-clock durations |
 | `cost_usd_total` / `n_trials_with_cost` | Summed `agent_result.cost_usd` (`null` if no trial reported one) and how many trials had one. A sum with gaps is too low; the money guard counts only trials with a cost above 0 |
-| `trials` | One row per trial: `task`, `reward`, `seconds`, the four token and cost fields, `turns`, `model` (`config.agent.model_name`, `null` if absent) and `errored`. `compare` and `check_arm` work from these rows |
+| `trials` | One row per trial: `task`, `reward`, `seconds`, the four token and cost fields, `turns`, `model` (`config.agent.model_name`, `null` if absent), `errored` and the refusal fields below (T1011). `compare` and `check_arm` work from these rows |
+| `trials[].model_refused` | `true` when the log has a `system` line with the subtype `model_refusal_fallback` or `model_refusal_no_fallback`, or a `result` line whose `stop_reason` is `refusal` or whose `terminal_reason` contains `refusal`; `false` otherwise; `null` without a log (never `false` for a missing log) |
+| `trials[].ended_by_refusal` | `true` when the last `result` line is such a refusal, or a refusal without fallback was seen and the trial has no `result` line or the last one has `is_error` true; `false` when the trial went on (for example with an older model) or ended another way; `null` without a log |
+| `trials[].models_answered` | Sorted model names from `message.model` of the `assistant` lines (`<synthetic>` is not a model; at most 20). Helper models that appear only in the `modelUsage` of the `result` line are left out: they did not answer the task. A name that does not match `[a-z0-9][a-z0-9._:-]{0,63}` (optionally with a `[1m]` suffix) is listed as `(invalid)`. `null` without a log |
 | `n_input_tokens`, `n_cache_tokens`, `n_output_tokens` | Sums of the `agent_result` fields of the same name (`n_input_tokens` includes cache); `null` if never reported |
-| `turns` | Sum of `num_turns` from each trial's `agent/claude-code.txt`; `null` if no trial has the log |
+| `turns` | Sum over the trials of the turns of each trial's `agent/claude-code.txt`; `null` if no trial has the log. Per trial the `num_turns` of **all** `result` lines are added (T1011). Before, only the last `result` line counted: after a refusal and a fallback model the log holds more than one, and the pilot recorded 1 turn for a trial with 26. A `result` line whose `num_turns` is not a plain number makes the trial's turns `null`, not a smaller number. Each `result` line counts its own turns: the pilot's log of `crack-7z-hash` held 26 and then 1 |
 | `mcp_servers` | MCP server name to the list of statuses seen at session start across trials (for example `["connected"]` or `["connected", "failed"]`); empty without logs |
+
+**The log is untrusted text from a container (T1011).** It is read with limits: lines of at most
+10,000,000 characters (a longer one is read in pieces) and at most 1,000,000 lines; a malformed line is
+skipped; a log with more lines than that is read only up to the limit, so its later `result` line is not
+seen. Model names are checked against a strict pattern, server names and statuses against a label
+pattern, numbers against a range; free text from the log is never copied into the scorecard. The new
+fields are additive: a reader of an older scorecard sees no `model_refused`, `ended_by_refusal` or
+`models_answered` key and must treat that as unknown, not as `false`.
 
 `mcp_servers` exists because the harness package says a project `.mcp.json` needs explicit
 approval; the field is the only record of whether arm B's servers started at all.

@@ -163,7 +163,7 @@ quality_gates:
   - API contract parity (backend outputs vs frontend expectations).
   - Defect routing closure (QA findings mapped to owners and resolved state).
   - Security-to-release blocking logic consistency.
-- Command regression checks:
+- Command regression checks (read the command file; on Claude Code only the user can start most of them):
   - `new-project`, `new-poc`, `evaluate-poc`, `code-review`, `prepare-release` (authoring repository only), `team-status`.
 
 ### Scorecard Template

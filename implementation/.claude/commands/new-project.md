@@ -1,6 +1,7 @@
 ---
 description: "Start a new software project from an idea. Triggers the full orchestration workflow: planning, architecture, setup, development, testing, and deployment."
 argument-hint: "Describe your project idea in detail..."
+disable-model-invocation: true
 ---
 
 I have a new project idea. Please orchestrate the full team to turn this into a real software product:

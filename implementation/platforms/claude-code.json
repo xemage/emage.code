@@ -25,7 +25,7 @@
       }
     },
     "commands": {
-      "keepKeys": ["description", "argument-hint"]
+      "keepKeys": ["description", "argument-hint", "disable-model-invocation"]
     },
     "instructions": {
       "renameKeys": { "applyTo": "paths" },

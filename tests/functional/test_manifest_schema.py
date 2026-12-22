@@ -47,7 +47,7 @@ class TestManifestSchema(unittest.TestCase):
              "s.loader.exec_module(m);print(','.join(m._detect_platforms(__import__('pathlib').Path(sys.argv[2]))))",
              str(implementation_root() / "scripts" / "generate-registry.py"), str(implementation_root().parent)],
             capture_output=True, text=True, check=True).stdout.strip()
-        self.assertEqual(registry, "claude-code,cline,github,opencode")
+        self.assertEqual(registry, "antigravity,claude-code,cline,codex,github,opencode")
 
     def test_only_the_schema_may_start_with_an_underscore(self) -> None:
         """T672 (SEC-T672-10): the registry generator and the test helper stop on any other `_*.json`."""
@@ -109,8 +109,11 @@ class TestManifestSchema(unittest.TestCase):
             "an absolute dir": lambda d: d["fileMap"]["agents"].update(dir="/etc"),
             "an unknown mcp format": lambda d: d["mcp"].update(format="cursor"),
             "an unknown tool-name style": lambda d: d["frontmatter"]["agents"].update(mcpToolNames="dots"),
-            "a bad tools mode": lambda d: d["frontmatter"]["agents"].update(tools="list"),
+            "a bad tools mode": lambda d: d["frontmatter"]["agents"].update(tools="lines"),
             "an extension without a dot": lambda d: d["fileMap"]["agents"].update(ext="md"),
+            "skills both own and shared": lambda d: d["fileMap"]["skills"].update(sharedWith="cline"),
+            "a skill prefix without a dash": lambda d: d["fileMap"]["commands"].update(skillPrefix="emage"),
+            "an unknown agent format": lambda d: d["frontmatter"]["agents"].update(format="yaml"),
             "a non-boolean rootRelative": lambda d: d["fileMap"]["instructions"].update(rootRelative="yes"),
         }
         for label, mutate in mutations.items():
