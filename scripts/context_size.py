@@ -2,8 +2,11 @@
 """Measure the project instructions that every session and subagent loads.
 
 Counts characters, not tokens: the rendered AGENTS.md, CLAUDE.md (Claude Code
-only) and every rule without a path scope. Tokens are shown as characters / 4,
-an estimate. tests/functional/test_context_size.py holds the ceilings.
+only), every rule without a path scope and, for Claude Code, the descriptions of
+agents, skills and commands, which it sends on every turn as well (T1013).
+Tokens are shown as characters / 4, an estimate. MCP tools and server
+instructions are not counted: only a running client knows them (`/context`).
+tests/functional/test_context_size.py holds the ceilings.
 
     python3 scripts/context_size.py [--root DIR] [--json]
 """
@@ -21,6 +24,8 @@ from pathlib import Path
 ALWAYS = "**"
 FRONTMATTER = re.compile(r"\A---\n(.*?)\n---\n", re.S)
 PATHS_LINE = re.compile(r'^paths: "(.*)"$', re.M)
+DESCRIPTION_LINE = re.compile(r'^description: "(.*)"$', re.M)
+USER_ONLY_LINE = re.compile(r"^disable-model-invocation: true$", re.M)
 
 
 def render_agents(root: Path) -> str:
@@ -48,11 +53,26 @@ def always_loaded_rules(rules_dir: Path) -> dict[str, int]:
     return sizes
 
 
+def listed_descriptions(platform_dir: Path) -> dict[str, int]:
+    """Characters of the `description` lines that Claude Code lists in every session."""
+    sizes = {}
+    for label, pattern in (("agents", "agents/*.md"), ("skills", "skills/*/SKILL.md"), ("commands", "commands/*.md")):
+        total = 0
+        for path in platform_dir.glob(pattern):
+            head = FRONTMATTER.match(path.read_text(encoding="utf-8"))
+            line = DESCRIPTION_LINE.search(head.group(1)) if head else None
+            if line and not USER_ONLY_LINE.search(head.group(1)):
+                total += len(line.group(1))
+        sizes[f"{label} (descriptions)"] = total
+    return sizes
+
+
 def measure(root: Path) -> dict[str, dict[str, int]]:
     """Return {platform: {file: characters}} for Claude Code and Opencode."""
     agents = len(render_agents(root))
     claude = {"AGENTS.md": agents, "CLAUDE.md": len((root / "CLAUDE.md").read_text(encoding="utf-8"))}
     claude.update(always_loaded_rules(root / "implementation/.claude/rules"))
+    claude.update(listed_descriptions(root / "implementation/.claude"))
     opencode_dir = root / "implementation/.opencode"
     listed = json.loads((opencode_dir / "opencode.json").read_text(encoding="utf-8"))["instructions"]
     opencode = {"AGENTS.md": agents}

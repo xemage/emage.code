@@ -176,6 +176,10 @@ function emitFrontmatter(obj, opts = { toolsFormat: 'array' }) {
       lines.push(`tools: ${val.join(', ')}`);
       continue;
     }
+    if (key === 'tools' && opts.toolsFormat === 'list' && Array.isArray(val)) {
+      lines.push('tools:', ...val.map((t) => `  - ${t}`));
+      continue;
+    }
     if (Array.isArray(val)) {
       lines.push(`${key}: [${val.join(', ')}]`);
       continue;
@@ -594,8 +598,11 @@ function splitMcpToolName(token) {
   return server && tool ? { server, tool } : null;
 }
 
+//   omit        Antigravity (ADR-019 D3): no MCP token is written. Its documentation does not say whether an agent's
+//               `tools` list takes the name of one MCP tool, and `call_mcp_tool` would open every server.
 const MCP_TOOL_NAME_STYLES = {
   verbatim: null,
+  omit: null,
   slash: ({ server, tool }) => {
     const srv = server.toLowerCase().replace(/\s+/g, '-');
     return tool === '*' ? `${srv}/*` : `${srv}/${tool.replace(/\./g, '_')}`;
@@ -814,6 +821,7 @@ function renderMcpToolName(token, style) {
 
 function renderMcpToolList(tools, style) {
   if (!Array.isArray(tools) || !style || style === 'verbatim') return tools;
+  if (style === 'omit') return tools.filter((t) => splitMcpToolName(t) === null);
   return [...new Set(tools.map((t) => renderMcpToolName(t, style)))];
 }
 
@@ -880,6 +888,18 @@ function permissionTools(tools, cfg) {
   return tools.filter((t) => splitMcpToolName(t) !== null || keys.has(t));
 }
 
+// ADR-019 D3 (Antigravity): an unknown name in an agent's `tools` list can hang the agent, so every generic name
+// must be in the manifest's toolMap ("" = the client documents no such tool: left out) and a missing one stops
+// the run. MCP tokens pass through and are handled by the `mcpToolNames` style.
+function listedTools(tools, toolMap, agent) {
+  const names = tools.flatMap((t) => {
+    if (splitMcpToolName(t) !== null) return [t];
+    if (!Object.prototype.hasOwnProperty.call(toolMap || {}, t)) throw new Error(`Agent ${agent}: toolMap has no entry for ${t}`);
+    return toolMap[t].split(',').map((s) => s.trim()).filter(Boolean);
+  });
+  return [...new Set(names)];
+}
+
 function applyAgentFrontmatter(data, name, cfg) {
   const out = {};
   for (const k of cfg.keepKeys || Object.keys(data)) {
@@ -893,8 +913,12 @@ function applyAgentFrontmatter(data, name, cfg) {
       .map(([k]) => k);
   }
 
+  if (cfg.nameFromSlug) out.name = name;
+
   if (cfg.tools === 'permission') {
     if (Array.isArray(tools)) out.tools = permissionTools(tools, cfg);
+  } else if (cfg.tools === 'list') {
+    if (Array.isArray(tools)) out.tools = listedTools(tools, cfg.toolMap, name);
   } else if (cfg.tools === 'string') {
     if (Array.isArray(tools)) {
       const toolMap = cfg.toolMap || {};
@@ -911,6 +935,7 @@ function applyAgentFrontmatter(data, name, cfg) {
   out.tools = renderMcpToolList(out.tools, cfg.mcpToolNames);
   if (out.tools === undefined) delete out.tools;
 
+  if (cfg.addToAll) Object.assign(out, cfg.addToAll);
   if (cfg.addToOrchestrators && (cfg.orchestratorNames || []).includes(name)) {
     Object.assign(out, cfg.addToOrchestrators);
   }
@@ -918,9 +943,47 @@ function applyAgentFrontmatter(data, name, cfg) {
   return out;
 }
 
+// ADR-019 (Antigravity): a rule file without a valid `trigger` is dropped silently by the client. A rule for
+// every file (`**`) is offered by its description (`model_decision`) and not loaded each time; any other
+// `applyTo` becomes `glob`. The client splits `globs` at commas, so braces are expanded first.
+function ruleTrigger(applyTo) {
+  if (typeof applyTo !== 'string' || !applyTo) throw new Error('an instruction without applyTo has no trigger');
+  if (applyTo === '**') return { trigger: 'model_decision' };
+  const globs = splitTopLevel(applyTo).flatMap(expandBraces);
+  if (globs.some((g) => /[{},]/.test(g))) throw new Error(`cannot expand applyTo: ${applyTo.slice(0, 60)}`);
+  return { trigger: 'glob', globs: globs.join(', ') };
+}
+
+function splitTopLevel(text) {
+  const parts = [''];
+  let depth = 0;
+  for (const ch of text) {
+    if (ch === '{') depth += 1;
+    if (ch === '}') depth -= 1;
+    if (ch === ',' && depth === 0) parts.push('');
+    else parts[parts.length - 1] += ch;
+  }
+  return parts.map((s) => s.trim()).filter(Boolean);
+}
+
+function expandBraces(glob) {
+  const open = glob.indexOf('{');
+  if (open === -1) return [glob];
+  let depth = 0;
+  let close = -1;
+  for (let i = open; i < glob.length && close === -1; i += 1) {
+    if (glob[i] === '{') depth += 1;
+    if (glob[i] === '}' && (depth -= 1) === 0) close = i;
+  }
+  if (close === -1) throw new Error(`unbalanced brace in applyTo: ${glob.slice(0, 60)}`);
+  const rest = expandBraces(glob.slice(close + 1));
+  return splitTopLevel(glob.slice(open + 1, close)).flatMap(expandBraces)
+    .flatMap((item) => rest.map((tail) => glob.slice(0, open) + item + tail));
+}
+
 function applyGenericFrontmatter(data, cfg) {
   const out = {};
-  const renamed = { ...data };
+  const renamed = cfg.trigger ? { ...data, ...ruleTrigger(data.applyTo) } : { ...data };
   for (const [from, to] of Object.entries(cfg.renameKeys || {})) {
     if (renamed[from] !== undefined) {
       renamed[to] = renamed[from];
@@ -991,6 +1054,9 @@ function emitMcpClaudeCode(filtered) {
       mcpServers[name] = { command: s.command, args: s.args || [] };
       if (s.env) mcpServers[name].env = mapEnv(s.env, '${VAR}', true);
     }
+    // T1013: a server's author can mark tools to load in every session; `false` keeps them behind tool search
+    // (https://code.claude.com/docs/en/mcp#exempt-a-server-from-deferral). Context7 alone cost 2,200 tokens a turn.
+    mcpServers[name].alwaysLoad = false;
   }
   return JSON.stringify({ mcpServers }, null, 2) + '\n';
 }
@@ -1009,23 +1075,135 @@ function emitMcpCline(filtered) {
   return JSON.stringify({ mcpServers }, null, 2) + '\n';
 }
 
+// ADR-019 D4: Codex and Antigravity do not expand an environment variable in a URL. Antigravity cannot take a
+// header from one; Codex can, but forwards a variable to a server only under its own name. A server that needs
+// more is left out of the file (the run names it), never written half-configured.
+const isTemplated = (spec) => !!spec && typeof spec === 'object';
+
+function expressible(server, format) {
+  if (format !== 'codex' && format !== 'antigravity') return true;
+  if (isTemplated(server.url)) return false;
+  const headers = Object.entries(server.headers || {}).filter(([, v]) => isTemplated(v));
+  if (format === 'antigravity') return headers.length === 0;
+  const forwarded = Object.entries(server.env || {}).filter(([, v]) => isTemplated(v));
+  return forwarded.every(([key, spec]) => spec.fromEnv === key && spec.wrap === undefined)
+    && headers.every(([key, spec]) => spec.wrap === undefined || isBearer(key, spec));
+}
+
+const isBearer = (key, spec) => key === 'Authorization' && spec.wrap === 'Bearer {VAR}';
+
+function literalEnv(env) {
+  return Object.fromEntries(Object.entries(env || {}).filter(([, v]) => !isTemplated(v)).map(([k, v]) => [k, String(v)]));
+}
+
+// Antigravity: a value from the environment cannot be written, so its name is left out (never an empty or literal
+// `${VAR}` value, which would replace the user's own). `denyTools` becomes the client's `disabledTools`.
+function emitMcpAntigravity(filtered) {
+  const mcpServers = {};
+  for (const [name, s] of Object.entries(filtered)) {
+    const entry = s.transport === 'remote' ? { serverUrl: String(s.url) } : { command: s.command, args: s.args || [] };
+    if (s.transport === 'remote' && s.headers) entry.headers = literalEnv(s.headers);
+    const env = literalEnv(s.env);
+    if (Object.keys(env).length > 0) entry.env = env;
+    if (s.denyTools) entry.disabledTools = s.denyTools;
+    mcpServers[name] = entry;
+  }
+  return JSON.stringify({ mcpServers }, null, 2) + '\n';
+}
+
+// TOML strings: JSON's escapes are a subset of TOML's basic strings, except that TOML also refuses U+007F.
+function tomlString(value) {
+  return JSON.stringify(String(value)).replace(/\u007f/g, '\\u007F');
+}
+
+function tomlMultiline(value) {
+  const text = String(value).replace(/\r\n/g, '\n');
+  if (/[\u0000-\u0008\u000b-\u001f\u007f]/.test(text)) throw new Error('a control character cannot be written to TOML');
+  return `"""\n${text.replace(/\\/g, '\\\\').replace(/"""/g, '""\\"')}"""`;
+}
+
+const tomlArray = (items) => `[${items.map(tomlString).join(', ')}]`;
+const tomlKey = (key) => (/^[A-Za-z0-9_-]+$/.test(key) ? key : tomlString(key));
+const tomlTable = (map) => `{ ${Object.entries(map).map(([k, v]) => `${tomlKey(k)} = ${tomlString(v)}`).join(', ')} }`;
+
+// Codex reads a value from the environment by name only: `env_vars` forwards a variable under its own name,
+// `env_http_headers` sends one as a header, `bearer_token_env_var` as `Authorization: Bearer`.
+function codexHeaders(headers) {
+  const lines = [];
+  const literal = literalEnv(headers);
+  const fromEnv = {};
+  for (const [key, spec] of Object.entries(headers || {})) {
+    if (!isTemplated(spec)) continue;
+    if (isBearer(key, spec)) lines.push(`bearer_token_env_var = ${tomlString(spec.fromEnv)}`);
+    else fromEnv[key] = spec.fromEnv;
+  }
+  if (Object.keys(literal).length > 0) lines.push(`http_headers = ${tomlTable(literal)}`);
+  if (Object.keys(fromEnv).length > 0) lines.push(`env_http_headers = ${tomlTable(fromEnv)}`);
+  return lines;
+}
+
+function codexEnv(env) {
+  const forwarded = Object.entries(env || {}).filter(([, v]) => isTemplated(v));
+  const lines = [];
+  if (forwarded.length > 0) lines.push(`env_vars = ${tomlArray(forwarded.map(([key]) => key))}`);
+  const literal = literalEnv(env);
+  if (Object.keys(literal).length > 0) lines.push(`env = ${tomlTable(literal)}`);
+  return lines;
+}
+
+// SEC-T1009-02: the tools of each server that at least one agent holds. Codex gives every agent the whole server,
+// so the server is cut to this union. No entry for a server that an agent holds as a whole (`mcp__memory`).
+async function grantedToolUnions() {
+  const unions = new Map();
+  for (const file of await walk(path.join(KNOWLEDGE, 'agents'))) {
+    if (!file.endsWith('.md')) continue;
+    const { data } = parseFrontmatter(await fs.readFile(file, 'utf8'));
+    for (const token of sourceToolList(data)) {
+      const parsed = splitMcpToolName(token);
+      if (parsed) unions.set(parsed.server, (unions.get(parsed.server) || new Set()).add(parsed.tool));
+    }
+  }
+  return new Map([...unions].filter(([, tools]) => !tools.has('*')).map(([server, tools]) => [server, [...tools].sort()]));
+}
+
+// ADR-019 D3: Codex gives every agent all servers of the session, so a server that only named agents may use
+// (`denyUnlessGranted`) needs an approval for each call and offers only the tools that some agent holds.
+function emitMcpCodex(filtered, format, granted) {
+  const out = ['# MCP servers of emage.code. Codex reads this file only in a trusted project.', ''];
+  for (const [name, s] of Object.entries(filtered)) {
+    out.push(`[mcp_servers.${tomlKey(name)}]`);
+    if (s.transport === 'remote') out.push(`url = ${tomlString(s.url)}`, ...codexHeaders(s.headers));
+    else out.push(`command = ${tomlString(s.command)}`, `args = ${tomlArray(s.args || [])}`, ...codexEnv(s.env));
+    if (s.denyUnlessGranted === true) out.push('default_tools_approval_mode = "prompt"');
+    if (s.denyUnlessGranted === true && granted.has(name)) out.push(`enabled_tools = ${tomlArray(granted.get(name))}`);
+    if (s.denyTools) out.push(`disabled_tools = ${tomlArray(s.denyTools)}`);
+    out.push('');
+  }
+  return out.join('\n');
+}
+
 const MCP_EMITTERS = new Map([
   ['vscode', emitMcpVscode],
   ['opencode', emitMcpOpencode],
   ['claude-code', emitMcpClaudeCode],
   ['cline', emitMcpCline],
+  ['antigravity', emitMcpAntigravity],
+  ['codex', emitMcpCodex],
 ]);
 
-function emitMcp(servers, manifest) {
+// The servers a platform's MCP file carries: selected by tag or name, and expressible in its format.
+function carriedServers(servers, manifest) {
+  return Object.entries(servers).filter(([, s]) => selectedFor(s, manifest) && expressible(s, manifest.mcp.format));
+}
+
+function emitMcp(servers, manifest, granted = new Map()) {
   const { format } = manifest.mcp;
   const filtered = Object.fromEntries(
-    Object.entries(servers)
-      .filter(([, s]) => selectedFor(s, manifest))
-      .map(([name, s]) => [name, resolveArgPlaceholders(s, manifest)])
+    carriedServers(servers, manifest).map(([name, s]) => [name, resolveArgPlaceholders(s, manifest)])
   );
   const emitter = MCP_EMITTERS.get(format);
   if (!emitter) throw new Error(`Unknown MCP format: ${format}`);
-  return emitter(filtered, format);
+  return emitter(filtered, format, granted);
 }
 
 // Renders one templated-value spec (see design mcp-header-url-templating-design-v1.md §3/§4)
@@ -1142,6 +1320,7 @@ function validateManifestPaths(manifest) {
   instructionsRoot(manifest, outRoot);
   for (const [kind, map] of Object.entries(manifest.fileMap)) {
     if (kind === 'instructions' && map.rootRelative) continue;
+    if (kind === 'skills' && map.sharedWith !== undefined) continue;
     assertUnder(`fileMap.${kind}.dir of ${manifest.platform}`, path.resolve(outRoot, map.dir), outRoot);
   }
   if (manifest.mcp) assertMcpOutputFile(manifest, outRoot);
@@ -1329,18 +1508,91 @@ function assertMcpFilesApart(files, targets) {
   });
 }
 
+// ADR-019 D3: what a Codex agent may use, in words, because the client gives it the session's tools.
+const TOOL_WORDS = [
+  ['read', 'read files'], ['search', 'search the project'], ['edit', 'edit files'], ['execute', 'run commands that change something'],
+  ['agent', 'start other agents'], ['web', 'use the web'], ['todo', 'keep a task list'],
+];
+
+function codexLimits(tools) {
+  const held = new Set(tools);
+  const words = (has) => TOOL_WORDS.filter(([key]) => held.has(key) === has).map(([, text]) => text).join(', ');
+  const mcp = tools.filter((t) => splitMcpToolName(t) !== null);
+  const denied = words(false);
+  return [
+    '## Limits of this role',
+    '',
+    'Codex gives you every tool of the session and does not enforce these limits. Keep them yourself, and stop and report if a task needs more.',
+    '',
+    `- You may: ${words(true)}.`,
+    ...(denied ? [`- You must not: ${denied}.`] : []),
+    `- MCP tools you may call: ${mcp.length > 0 ? mcp.map((t) => `\`${t}\``).join(', ') : 'none'}.`,
+    '',
+    '',
+  ].join('\n');
+}
+
+async function syncCodexAgents(manifest, outRoot, filesWritten) {
+  const agentMap = manifest.fileMap.agents;
+  for (const file of await walk(path.join(KNOWLEDGE, 'agents'))) {
+    if (!file.endsWith('.md')) continue;
+    const slug = path.basename(file, '.md');
+    const { data, body } = parseFrontmatter(await fs.readFile(file, 'utf8'));
+    if (typeof data.description !== 'string' || !data.description) throw new Error(`Agent ${slug}: Codex needs a description`);
+    const content = [
+      `name = ${tomlString(slug)}`,
+      `description = ${tomlString(data.description)}`,
+      `developer_instructions = ${tomlMultiline(codexLimits(sourceToolList(data)) + commandsAsSkills(body.trimStart(), manifest))}`,
+      '',
+      '# SEC-T1009-02: no role holds the connectors of the user, and none may ask for more permissions.',
+      '[features]',
+      'apps = false',
+      'plugins = false',
+      'request_permissions_tool = false',
+      '',
+    ].join('\n');
+    const outPath = path.join(outRoot, agentMap.dir, slug + agentMap.ext);
+    await emitFile(outPath, content);
+    filesWritten.push(outPath);
+  }
+}
+
+// SEC-T1009-04 (Antigravity): `excludeDefaultComponents` may also leave out AGENTS.md, so each agent reads it itself,
+// and an agent is told which tools of its role this client does not give it.
+// TL-T1010-03: the shared agent texts expect a project search and MCP tools that an agent does not have there.
+function antigravityNote(tools, listed) {
+  const quote = (names) => names.map((t) => `\`${t}\``).join(', ');
+  const mcp = tools.filter((t) => splitMcpToolName(t) !== null);
+  return [
+    '',
+    '## Before you start',
+    '',
+    'Read `AGENTS.md` in the project root; its § Security applies to you in full. Read `.agents/rules/security-guidelines.md` before security-relevant work and `.agents/rules/git-workflow.md` before a Git command that changes something. If you cannot read them, stop and report it.',
+    '',
+    'The points below hold when you were started as this agent. If a skill told you to read this file and to act in this role, you keep the tools of your own session: use them within the limits of the role, and of the MCP tools only those that this section names.',
+    '',
+    `- You have only these tools: ${quote(listed) || 'none'}.`,
+    ...(listed.includes('run_command') ? [] : ['- You cannot list or search files. Ask for the paths and the diff you need; never guess a path.']),
+    ...(mcp.length === 0 ? [] : [
+      `- In this client you have no MCP tool, so not these, also where the text below names them: ${quote(mcp)}. Ask the agent that started you, or the user, for their results. Never report a check as done if it needed a tool that you do not have; list it as not run.`,
+    ]),
+    '',
+    '',
+  ].join('\n');
+}
+
 // T677: syncPlatform was one 131-line function; each step below is one section of it, in the same order.
 // Every step appends the paths it emitted to `filesWritten`.
 async function syncAgents(manifest, outRoot, servers, filesWritten) {
   const agentMap = manifest.fileMap.agents;
   const agentCfg = manifest.frontmatter.agents;
+  if (agentCfg.format === 'codex-toml') return syncCodexAgents(manifest, outRoot, filesWritten);
   const agentNames = agentCfg.tools === 'permission' ? await sourceAgentNames() : new Map();
   for (const file of await walk(path.join(KNOWLEDGE, 'agents'))) {
     if (!file.endsWith('.md')) continue;
     const baseName = path.basename(file, '.md');
     const raw = await fs.readFile(file, 'utf8');
     const parsed = parseFrontmatter(raw);
-    const body = parsed.body;
     const data = withSelectedMcpTools(parsed.data, servers, manifest, baseName);
     const newData = applyAgentFrontmatter(data, baseName, agentCfg);
     const denies = agentCfg.mcpAgentDenies === true && manifest.mcp
@@ -1348,13 +1600,14 @@ async function syncAgents(manifest, outRoot, servers, filesWritten) {
       : { first: [], last: [] };
     denies.last = denies.last.concat(builtinDenials(sourceToolList(data), newData.tools, agentCfg));
     const fm = emitFrontmatter(newData, {
-      toolsFormat: agentCfg.tools === 'permission' ? 'permission' : agentCfg.tools === 'string' ? 'string' : 'array',
+      toolsFormat: ['permission', 'string', 'list'].includes(agentCfg.tools) ? agentCfg.tools : 'array',
       denyFirst: denies.first,
       denyTools: denies.last,
       patternMaps: agentCfg.tools === 'permission' ? patternMaps(baseName, data, agentCfg, agentNames) : [],
     });
     const outPath = path.join(outRoot, agentMap.dir, baseName + agentMap.ext);
-    await emitFile(outPath, fm + body);
+    const note = agentCfg.clientNote ? antigravityNote(sourceToolList(parsed.data), newData.tools || []) : '';
+    await emitFile(outPath, fm + note + commandsAsSkills(note ? parsed.body.trimStart() : parsed.body, manifest));
     filesWritten.push(outPath);
   }
 }
@@ -1390,6 +1643,33 @@ function commandAudience(file, data) {
   return audience;
 }
 
+// ADR-019 D2: where commands are skills, `/plan` in a text would name the client's own command or nothing.
+function commandsAsSkills(text, manifest) {
+  if (!manifest.commandPrefix) return text;
+  const skill = (all, name, form) => (manifest.commandNames.has(name) ? form(manifest.commandPrefix + name) : all);
+  return text
+    .replace(/`commands\/([a-z][a-z-]*)\.md`/g, (all, name) => skill(all, name, (s) => `\`.agents/skills/${s}/SKILL.md\``))
+    .replace(/(?<![A-Za-z0-9_.\/>-])\/([a-z][a-z-]*)(?![A-Za-z0-9_\/.-])/g, (all, name) => skill(all, name, (s) => s));
+}
+
+// The prefix and the names of the commands that a platform reads as skills, its own or the shared ones.
+async function nameCommandSkills(manifests) {
+  const names = new Set((await fs.readdir(path.join(KNOWLEDGE, 'commands'))).map((f) => path.basename(f, '.md')));
+  for (const manifest of manifests) {
+    const owner = manifests.find((m) => m.platform === manifest.fileMap.skills.sharedWith) || manifest;
+    manifest.commandPrefix = owner.fileMap.commands?.skillPrefix;
+    manifest.commandNames = names;
+  }
+}
+
+// ADR-019 D2: a command as a skill. A skill has no argument placeholder and no `agent` field, so both become words.
+// The main session does not know the text of an agent, so the line names its file on both clients.
+function commandSkillBody(data, body) {
+  const agent = typeof data.agent === 'string' ? data.agent : '';
+  const role = agent ? `Act as the \`${agent}\` agent: first read \`.agents/agents/${agent}.md\` (Antigravity) or \`.codex/agents/${agent}.toml\` (Codex). Or delegate the task to that agent.\n` : '';
+  return role + body.replaceAll('{{input}}', "(the user's input: the text given together with this skill)");
+}
+
 async function syncCommands(manifest, outRoot, filesWritten, authoringOnly) {
   const cmdMap = manifest.fileMap.commands;
   for (const file of await walk(path.join(KNOWLEDGE, 'commands'))) {
@@ -1398,9 +1678,13 @@ async function syncCommands(manifest, outRoot, filesWritten, authoringOnly) {
     const raw = await fs.readFile(file, 'utf8');
     const { data, body } = parseFrontmatter(raw);
     const audience = commandAudience(file, data);
-    const newData = applyGenericFrontmatter(data, manifest.frontmatter.commands);
-    const outPath = path.join(outRoot, cmdMap.dir, baseName + cmdMap.ext);
-    await emitFile(outPath, emitFrontmatter(newData) + body);
+    const asSkill = cmdMap.skillPrefix !== undefined;
+    const newData = applyGenericFrontmatter(asSkill ? { ...data, name: cmdMap.skillPrefix + baseName } : data, manifest.frontmatter.commands);
+    const outPath = asSkill
+      ? path.join(outRoot, cmdMap.dir, cmdMap.skillPrefix + baseName, 'SKILL.md')
+      : path.join(outRoot, cmdMap.dir, baseName + cmdMap.ext);
+    if (filesWritten.includes(outPath)) throw new Error(`command ${baseName} would overwrite ${path.relative(ROOT, outPath)}`);
+    await emitFile(outPath, emitFrontmatter(newData) + (asSkill ? commandsAsSkills(commandSkillBody(data, body), manifest) : body));
     filesWritten.push(outPath);
     if (audience === 'authoring') authoringOnly.push(outPath);
   }
@@ -1428,6 +1712,7 @@ async function syncInstructions(manifest, outRoot, filesWritten) {
 
 async function syncSkills(manifest, outRoot, filesWritten) {
   const skillMap = manifest.fileMap.skills;
+  if (skillMap.sharedWith !== undefined) return;
   const skillsRoot = path.join(KNOWLEDGE, 'skills');
   for (const file of await walk(skillsRoot)) {
     const rel = path.relative(skillsRoot, file);
@@ -1436,7 +1721,7 @@ async function syncSkills(manifest, outRoot, filesWritten) {
       const raw = await fs.readFile(file, 'utf8');
       const { data, body } = parseFrontmatter(raw);
       const newData = applyGenericFrontmatter(data, manifest.frontmatter.skills);
-      await emitFile(outPath, emitFrontmatter(newData) + body);
+      await emitFile(outPath, emitFrontmatter(newData) + commandsAsSkills(body, manifest));
     } else {
       const raw = await fs.readFile(file);
       await emitFile(outPath, raw);
@@ -1446,7 +1731,7 @@ async function syncSkills(manifest, outRoot, filesWritten) {
 }
 
 async function syncMcp(manifest, outRoot, servers, filesWritten) {
-  const mcpResult = emitMcp(servers, manifest);
+  const mcpResult = emitMcp(servers, manifest, await grantedToolUnions());
   const outPath = path.resolve(outRoot, manifest.mcp.outputFile);
   if (manifest.mcp.format === 'opencode') {
     const cfg = { ...(manifest.mcp.extraFields || {}), mcp: mcpResult.__mcpObject };
@@ -1463,10 +1748,7 @@ async function syncMcp(manifest, outRoot, servers, filesWritten) {
   // touching a hand-added one. Recomputed inline (rather than changed via
   // emitMcp()'s return contract) to keep the 5 already-passing call sites'
   // return shape untouched.
-  const filteredKeys = Object.entries(servers)
-    .filter(([, s]) => selectedFor(s, manifest))
-    .map(([name]) => name)
-    .sort();
+  const filteredKeys = carriedServers(servers, manifest).map(([name]) => name).sort();
   const sidecarPath = outPath + '.provenance.json';
   const sidecarContent = JSON.stringify({ schemaVersion: 1, generatorOwnedKeys: filteredKeys }, null, 2) + '\n';
   await emitFile(sidecarPath, sidecarContent);
@@ -1552,8 +1834,21 @@ async function loadManifests(platformFiles) {
     validateManifestPaths(manifest);
     manifests.push(manifest);
   }
+  validateSharedSkills(manifests);
+  await nameCommandSkills(manifests);
   await assertNoOverlappingTargets(manifests);
   return manifests;
+}
+
+// ADR-019 D1: `skills.sharedWith` names the platform whose generated skills this one reads; that platform must
+// exist and generate its own.
+function validateSharedSkills(manifests) {
+  for (const manifest of manifests) {
+    const owner = manifest.fileMap.skills.sharedWith;
+    if (owner === undefined) continue;
+    const source = manifests.find((m) => m.platform === owner);
+    if (!source || !source.fileMap.skills.dir) throw new Error(`skills.sharedWith of ${manifest.platform} names no platform that generates skills: ${String(owner).slice(0, 40)}`);
+  }
 }
 
 // T690: every `extraPlatforms` name of servers.yaml must be a platform that a manifest declares. Called
@@ -1608,6 +1903,11 @@ async function main() {
     if (ONLY_PLATFORM && manifest.platform !== ONLY_PLATFORM) continue;
     const count = await syncPlatform(manifest, servers);
     console.log(`[${manifest.platform}] ${CHECK_ONLY ? 'checked' : 'wrote'} ${count} files -> ${manifest.outputDir}`);
+    const unnamed = manifest.mcp && manifest.mcp.format === 'antigravity'
+      ? carriedServers(servers, manifest).flatMap(([name, s]) => Object.entries(s.env || {}).filter(([, v]) => isTemplated(v)).map(([key]) => `${name}.${key}`)) : [];
+    if (unnamed.length > 0) console.log(`[${manifest.platform}] variables not named in the file, the user sets them: ${unnamed.join(', ')}`);
+    const leftOut = manifest.mcp ? Object.entries(servers).filter(([, s]) => selectedFor(s, manifest) && !expressible(s, manifest.mcp.format)) : [];
+    if (leftOut.length > 0) console.log(`[${manifest.platform}] left out, the client cannot read their values from the environment: ${leftOut.map(([name]) => name).join(', ')}`);
     total += count;
   }
 

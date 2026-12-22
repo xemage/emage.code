@@ -32,7 +32,7 @@ emage.code/
 │   ├── scripts/               ← sync, verify, check, packaging, registry
 │   ├── cookbooks/             ← managed-agent definitions
 │   ├── triggers/              ← trigger specs and examples
-│   └── .github/ … .cline/     ← generated platform outputs (do not edit by hand)
+│   └── .github/ … .agents/    ← generated platform outputs (do not edit by hand)
 ├── scripts/
 │   └── install.sh             ← one-command install into your project
 ├── docs/                      ← runtime workspace state + wiki sources
@@ -58,6 +58,13 @@ Use [`implementation/`](implementation/README.md) for all development work.
 | Opencode | `.opencode/` | `.md` (object `tools`), `opencode.json` |
 | Claude Code | `.claude/` + `.mcp.json` | `.md` (string `tools`), subagents + skills + rules |
 | Cline | `.clinerules/` (root) + `.cline/skills/` + `.cline/mcp.json` | `.md` rules (`paths` frontmatter) + skills; MCP config is a staging file, not auto-applied |
+| Codex (OpenAI) | `.codex/` + `.agents/skills/` | `.toml` agents, `config.toml` (MCP servers), `.rules` command rules, skills; setup: [Codex Setup](docs/wiki/codex-setup.md) |
+| Antigravity (Google) | `.agents/` | `.md` agents (`tools` list), `.md` rules (`trigger` frontmatter), skills, `mcp_config.json`; setup: [Antigravity Setup](docs/wiki/antigravity-setup.md) |
+
+Codex and Antigravity are added by plan-240 (ADR-019, status proposed). Nothing has been
+observed in a running Codex or Antigravity yet; both setup guides end with a
+"Not verified" check list. `cwso` and `hindsight` are not written for them, and
+the guides say how to add them to your personal configuration.
 
 Cursor support was removed in v9.0.0 (see the release notes).
 
@@ -98,6 +105,8 @@ scripts/install.sh --target /path/to/your-project --platform claude-code
 | Opencode | `opencode` |
 | Claude Code | `claude-code` |
 | Cline | `cline` |
+| Codex (OpenAI) | `codex` |
+| Antigravity (Google) | `antigravity` |
 | All platforms | `all` |
 
 Makefile shortcut: `make install TARGET=/path/to/your-project PLATFORM=claude-code`
@@ -125,7 +134,16 @@ platform's directory tree (`.github/`, `.opencode/`, `.claude/`,
 `.cline/`, `.clinerules/`) is replaced on `--update`, with
 files that no longer exist upstream deleted: hand-written files inside those
 trees are lost, so keep project-specific content in `docs/`. Only each
-platform's one MCP/settings file gets the merge treatment above. The temporary
+platform's one MCP/settings file gets the merge treatment above.
+
+`.codex/` and `.agents/` are the exception (ADR-019 D6; covered by the repository's tests, not observed in a client): they
+are clients' own folders, so the installer records each file it writes and
+removes only files of that record. It does not change or delete a file of yours
+there (one that is byte for byte the same as ours counts as ours), it stops before the first write if one of your files has the path of a
+file it would write, and in `.codex/config.toml` it owns one marked block only.
+`.agents/mcp_config.json` (`antigravity`) is merged like the other JSON configs.
+Details: [Codex Setup](docs/wiki/codex-setup.md#update) and
+[Antigravity Setup](docs/wiki/antigravity-setup.md#update). The temporary
 files and backups that the installer can leave next to your files, and every
 note it prints, are listed in the wiki:
 [Quick Start](docs/wiki/quick-start.md#files-and-notes-the-installer-produces).
@@ -174,7 +192,7 @@ refused in every mode.
 The `poc-security-audit` MCP server backs the PoC security review. It exposes
 exactly two tools, `scan_secrets` and `ref_containment`; a clean result means
 "no match for the fixed rule set at the scanned refs", not "no secrets". Its
-config is generated for Claude Code, Opencode, Cline and
+config is generated for Claude Code, Opencode, Codex, Antigravity, Cline and
 GitHub Copilot (`.vscode/mcp.json`, with `"cwd": "${workspaceFolder}"`). The
 agent's rule is that a scan which did not complete is `FAIL`, never `PASS`.
 Setup, once per project, after a
@@ -245,6 +263,14 @@ After install, set the MCP env vars the generated `mcp.json` references
 /discover-skills "start new project"
 /new-project "My SaaS application"
 ```
+
+On Codex and Antigravity each command is a skill named `emage-<command>`: start
+with `$emage-new-project` in Codex and `/emage-new-project` in Antigravity.
+Codex forwards the variable names it lists in `config.toml`. Antigravity's
+workspace file carries no variable name, and `HINDSIGHT_MCP_URL` and the `CWSO_*`
+variables do not apply to either platform. Read [Codex Setup](docs/wiki/codex-setup.md)
+and [Antigravity Setup](docs/wiki/antigravity-setup.md) first: both clients need
+the project to be trusted before they use the servers.
 
 Detailed guides:
 
@@ -373,7 +399,7 @@ BENCH_STRESS=1 python3 tests/run.py --suite performance -v
 
 ## Contributing
 
-1. Edit canonical knowledge under [`implementation/knowledge/`](implementation/knowledge/) — **never** the generated `.github/`, `.opencode/`, `.claude/`, `.cline/`, `.clinerules/` folders.
+1. Edit canonical knowledge under [`implementation/knowledge/`](implementation/knowledge/) — **never** the generated `.github/`, `.opencode/`, `.claude/`, `.cline/`, `.clinerules/`, `.codex/`, `.agents/` folders.
 2. Run the sync engine from the repo root:
    ```bash
    make sync

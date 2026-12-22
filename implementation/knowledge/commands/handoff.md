@@ -3,6 +3,7 @@ description: "Create a structured session handoff for the next agent or human. C
 agent: "orchestrator"
 argument-hint: "Optional: focus task ID or session summary..."
 maturity: stable
+disable-model-invocation: true
 audience: both
 ---
 

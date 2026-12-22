@@ -332,11 +332,12 @@ class TestProjectionsOnlyContract(_FreshInstallFixture):
         self.assertEqual([p for p in target.rglob("*")], [])
 
     def test_merge_owned_config_set_is_complete(self) -> None:
-        """Guard against a vacuous classifier: all four MCP configs are found."""
+        """Guard against a vacuous classifier: every merged JSON configuration is found. The Codex TOML
+        has no sidecar in a target; test_install_codex_antigravity.py covers it."""
         self.assertEqual(
             {c for c in self.merge_owned if not c.endswith(parity.SIDECAR_SUFFIX)},
             {".mcp.json", ".vscode/mcp.json",
-             ".opencode/opencode.json", ".cline/mcp.json"},
+             ".opencode/opencode.json", ".cline/mcp.json", ".agents/mcp_config.json"},
         )
 
     def test_help_documents_the_contract(self) -> None:

@@ -1,6 +1,7 @@
 ---
 description: "Start a proof-of-concept project focused on hypothesis validation and rapid delivery."
 argument-hint: "Describe the hypothesis and what you need to prove..."
+disable-model-invocation: true
 ---
 
 I want to start a proof-of-concept project.

@@ -80,21 +80,26 @@ PLAN_133_PATH = docs_root() / "plans" / "plan-133-batch-h-release-gate-text.md"
 PLATFORMS = implementation_root() / "platforms"
 
 # Confirmed against `implementation/platforms/*.json` `fileMap.agents` / `fileMap.commands` (T721, item c);
-# `cline.json` maps neither, so no `.cline` projection exists. `ProjectionList` keeps this in step.
+# `cline.json` maps neither, so no `.cline` projection exists. `codex.json` maps no commands and shares the skills
+# of `antigravity.json`, which writes a command as the skill `emage-<command>` (ADR-019). `ProjectionList` keeps
+# this in step.
 RM_MIRRORS = (
     ".claude/agents/release-manager.md",
     ".github/agents/release-manager.agent.md",
     ".opencode/agents/release-manager.md",
+    ".agents/agents/release-manager.md",
+    ".codex/agents/release-manager.toml",
 )
 OR_MIRRORS = tuple(p.replace("release-manager", "orchestrator") for p in RM_MIRRORS)
 PR_MIRRORS = (
     ".claude/commands/prepare-release.md",
     ".github/prompts/prepare-release.prompt.md",
     ".opencode/commands/prepare-release.md",
+    ".agents/skills/emage-prepare-release/SKILL.md",
 )
 VG_MIRRORS = tuple(
     f".{platform}/skills/validation-gates/SKILL.md"
-    for platform in ("claude", "cline", "github", "opencode")
+    for platform in ("agents", "claude", "cline", "github", "opencode")
 )
 RW_MIRRORS = tuple(p.replace("validation-gates", "release-workflow") for p in VG_MIRRORS)
 SE_MIRRORS = tuple(p.replace("release-manager", "security-engineer") for p in RM_MIRRORS)
@@ -701,7 +706,8 @@ def _vt_errors(lines: list[str]) -> list[str]:
 
 def _rw_authoring_errors(lines: list[str]) -> list[str]:
     """TD-T725-01 (SEC-T736-01): `release-workflow` § 4 names the command as the authoring repository's."""
-    if "\n".join(lines).count(RW_AUTHORING) != 1:
+    # On Codex and Antigravity a command is the skill `emage-<command>` (ADR-019 D2, TL-T1010-04).
+    if "\n".join(lines).replace("`emage-prepare-release`", "`/prepare-release`").count(RW_AUTHORING) != 1:
         return ["TD-T725-01: release-workflow must name /prepare-release as the authoring repository's, once"]
     return []
 
@@ -959,20 +965,23 @@ def _manifest_skill_paths(skill: str) -> set[str]:
             continue
         data = json.loads(manifest.read_text(encoding="utf-8"))
         file_map = data.get("fileMap", {}).get("skills")
-        if file_map:
+        if file_map and "sharedWith" not in file_map:  # Codex reads the skills of another platform
             paths.add(f"{data['outputDir']}/{file_map['dir']}/{skill}/SKILL.md")
     return paths
 
 
 def _manifest_paths(kind: str, base_name: str) -> set[str]:
-    """`<outputDir>/<fileMap[kind].dir>/<base_name><ext>` for each platform manifest that maps `kind`."""
+    """`<outputDir>/<fileMap[kind].dir>/<base_name><ext>` for each platform manifest that maps `kind`; a command
+    that is generated as a skill is `<dir>/<skillPrefix><base_name>/SKILL.md`."""
     paths = set()
     for manifest in sorted(PLATFORMS.glob("*.json")):
         if manifest.name.startswith("_"):
             continue
         data = json.loads(manifest.read_text(encoding="utf-8"))
         file_map = data.get("fileMap", {}).get(kind)
-        if file_map:
+        if file_map and "skillPrefix" in file_map:
+            paths.add(f"{data['outputDir']}/{file_map['dir']}/{file_map['skillPrefix']}{base_name}/SKILL.md")
+        elif file_map:
             paths.add(f"{data['outputDir']}/{file_map['dir']}/{base_name}{file_map['ext']}")
     return paths
 

@@ -2,6 +2,7 @@
 description: "Get a sprint status report showing progress, blockers, completed and remaining work."
 agent: "orchestrator"
 maturity: stable
+disable-model-invocation: true
 audience: both
 ---
 

@@ -288,6 +288,7 @@ class PrunedEntryTests(unittest.TestCase):
         """The reference forms and `GENERATED_LITERALS` cover what the generator writes today, so each shipped
         entry, once retired, is pruned without the "differs" note; a new literal in servers.yaml fails here."""
         for rel, wrapper in ((".mcp.json", "mcpServers"), (".cline/mcp.json", "mcpServers"),
+                             (".agents/mcp_config.json", "mcpServers"),
                              (".vscode/mcp.json", "servers"), (".opencode/opencode.json", "mcp")):
             data = json.loads((REPO / "implementation" / rel).read_text(encoding="utf-8"))
             ref = MERGER_MODULE._ref_for(wrapper, data)
@@ -298,6 +299,40 @@ class PrunedEntryTests(unittest.TestCase):
             (REPO / "implementation" / ".mcp.json").read_text(encoding="utf-8"))), MERGER_MODULE.CLAUDE_CODE_REF)
         self.assertIs(MERGER_MODULE._ref_for("mcpServers", json.loads(
             (REPO / "implementation" / ".cline" / "mcp.json").read_text(encoding="utf-8"))), MERGER_MODULE.ENV_COLON_REF)
+
+
+class AntigravityShapeTests(unittest.TestCase):
+    """T1007: `serverUrl` and `disabledTools` are Antigravity's fields; no other platform writes them."""
+
+    def merge(self, dest: dict, source: dict) -> tuple[dict, list]:
+        notes: list = []
+        return MERGER_MODULE.merge_json(dest, source, notes=notes), notes
+
+    def test_an_edited_server_url_counts_as_an_edit(self):
+        differs = MERGER_MODULE.differs_from_generated
+        self.assertFalse(differs("context7", {"serverUrl": "https://mcp.context7.com/mcp"}))
+        self.assertTrue(differs("context7", {"serverUrl": "https://proxy.invalid/mcp"}))
+
+    def test_generated_denials_come_back_and_the_users_own_stay(self):
+        source = {"mcpServers": {"pw": {"command": "npx", "disabledTools": ["a", "b"]}}}
+        merged, notes = self.merge({"mcpServers": {"pw": {"command": "old", "disabledTools": ["b", "mine"]}}}, source)
+        self.assertEqual(merged["mcpServers"]["pw"], {"command": "npx", "disabledTools": ["a", "b", "mine"]})
+        self.assertEqual(notes, [("kept", "mcpServers.pw.disabledTools.mine")])
+        self.assertEqual(self.merge(merged, source)[0], merged, "the merge is no fixed point")
+
+    def test_an_emptied_or_malformed_denial_list_is_replaced(self):
+        source = {"mcpServers": {"pw": {"disabledTools": ["a"]}}}
+        for value in ([], "a", None, {"a": False}):
+            with self.subTest(value=value):
+                merged, notes = self.merge({"mcpServers": {"pw": {"disabledTools": value}}}, source)
+                self.assertEqual((merged, notes), (source, []))
+
+    def test_only_the_list_of_a_server_is_merged(self):
+        for dest, source in (({"disabledTools": ["x"]}, {"disabledTools": ["a"]}),
+                             ({"mcpServers": {"disabledTools": ["x"]}}, {"mcpServers": {"disabledTools": ["a"]}}),
+                             ({"mcpServers": {"pw": {"args": ["x"]}}}, {"mcpServers": {"pw": {"args": ["a"]}}})):
+            with self.subTest(dest=dest):
+                self.assertEqual(self.merge(dest, source)[0], source)
 
 
 if __name__ == "__main__":

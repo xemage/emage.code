@@ -1,6 +1,7 @@
 ---
 description: "Decompose a sweeping change into independent units for parallel execution across worktrees. Use for large refactors, migrations, or cross-cutting changes."
 argument-hint: "Describe the change to batch-process..."
+disable-model-invocation: true
 ---
 
 You are in **Batch Processing mode**. Decompose a large change into independent units that can be worked on in parallel across isolated worktrees.
@@ -13,7 +14,7 @@ You are in **Batch Processing mode**. Decompose a large change into independent 
    - Independently testable
    - Small enough for a single agent session
 
-   Write the decomposition to a plan document at `docs/plans/plan-<ID>.md`, following the structure `/plan` step 5 declares (`Goal`, `Task Decomposition`, `Dependency Graph`, `Resource Assignments`, `Risk Assessment`, `Open Questions`) — an independent batch renders as a `Dependency Graph` with no edges, which is the visual proof of step 2's constraint — plus one additional required section:
+   Write the decomposition to a plan document at `docs/plans/plan-<ID>.md`, following the structure `/plan` (read its file in your platform folder) step 5 declares (`Goal`, `Task Decomposition`, `Dependency Graph`, `Resource Assignments`, `Risk Assessment`, `Open Questions`) — an independent batch renders as a `Dependency Graph` with no edges, which is the visual proof of step 2's constraint — plus one additional required section:
    - **Batch Manifest** — one row per unit: `| Task ID | Description | Assigned agent | Branch |`. This is where the branch is written down; `docs/tasks/active-tasks.md` is not (step 5). Each `Branch` cell must equal `agent/<Assigned agent>/<Task ID>`, so the manifest cannot drift from the ledger row it describes.
 3. **Create worktree isolation** — for each unit:
    - Allocate the unit's task ID, ledger row and task brief first (step 5) — the branch name contains the task ID

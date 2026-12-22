@@ -439,7 +439,7 @@ class TestPlatformProjections(unittest.TestCase):
         """
         shape_by_format = {
             "cline": lambda url: {"type": "streamableHttp", "url": url},
-            "claude-code": lambda url: {"type": "http", "url": url},
+            "claude-code": lambda url: {"type": "http", "url": url, "alwaysLoad": False},  # T1013
         }
         # Each format renders env references with its *own* placeholder syntax (T517):
         # cline uses VS Code's `${env:VAR}`; claude-code expands `${VAR}` /

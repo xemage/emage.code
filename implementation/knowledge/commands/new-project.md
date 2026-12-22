@@ -3,6 +3,7 @@ description: "Start a new software project from an idea. Triggers the full orche
 agent: "orchestrator"
 argument-hint: "Describe your project idea in detail..."
 maturity: stable
+disable-model-invocation: true
 audience: both
 ---
 

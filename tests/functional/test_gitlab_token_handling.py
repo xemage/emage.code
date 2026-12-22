@@ -129,7 +129,9 @@ def _scratch_root(servers_text: str) -> Path:
     tmp = Path(tempfile.mkdtemp(prefix="t665-sync-"))
     (tmp / "platforms").mkdir()
     for path in (IMPL / "platforms").glob("*.json"):
-        shutil.copy(path, tmp / "platforms" / path.name)
+        # Codex refuses the fixtures' renamed variables (A from AAA); test_codex_antigravity_projection.py pins that.
+        if path.stem != "codex":
+            shutil.copy(path, tmp / "platforms" / path.name)
     shutil.copytree(IMPL / "_extras", tmp / "_extras")
     for kind in ("mcp", "agents", "commands", "instructions", "skills"):
         (tmp / "knowledge" / kind).mkdir(parents=True)
@@ -201,7 +203,7 @@ class GeneratorDefaultTests(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         claude = json.loads((root / ".mcp.json").read_text(encoding="utf-8"))["mcpServers"]["probe"]
         self.assertEqual(claude, {"type": "http", "url": "${URLVAR:-}",
-                                  "headers": {"Authorization": "Bearer ${TOK:-}"}})
+                                  "headers": {"Authorization": "Bearer ${TOK:-}"}, "alwaysLoad": False})
         # the default is claude-code only: another platform renders the bare placeholder
         opencode = json.loads((root / ".opencode" / "opencode.json").read_text(encoding="utf-8"))["mcp"]["probe"]
         self.assertEqual(opencode["url"], "{env:URLVAR}")

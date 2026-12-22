@@ -3,6 +3,7 @@ description: "Plan-only mode: produce a task decomposition, dependency graph, an
 agent: "orchestrator"
 argument-hint: "Describe what you want to plan..."
 maturity: experimental
+disable-model-invocation: true
 audience: both
 ---
 

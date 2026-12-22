@@ -1,6 +1,7 @@
 ---
 description: "Plan and create a new feature including user story, tasks, and implementation plan."
 argument-hint: "Describe the feature you want to add..."
+disable-model-invocation: true
 ---
 
 I want to add a new feature to the project. Please:

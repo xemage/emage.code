@@ -34,6 +34,21 @@ PLATFORM_MAP = {
         "security": ".clinerules/security-guidelines.md",
         "mcp": ".cline/mcp.json",
     },
+    "codex": {
+        "skills": ".agents/skills/",
+        "standards": ".codex/instructions/coding-standards.md",
+        "security": ".codex/instructions/security-guidelines.md",
+        "mcp": ".codex/config.toml",
+        "git": " Before any Git operation read `.codex/instructions/git-workflow.md`: `main` and `develop` change only through a merge request.",
+        "discover": "the skill `emage-discover-skills`; every `/command` named here is a skill `emage-<command>`",
+    },
+    "antigravity": {
+        "skills": ".agents/skills/",
+        "standards": ".agents/rules/coding-standards.md",
+        "security": ".agents/rules/security-guidelines.md",
+        "mcp": ".agents/mcp_config.json",
+        "discover": "the skill `emage-discover-skills`; every `/command` named here is a skill `emage-<command>`",
+    },
 }
 
 
@@ -44,20 +59,30 @@ def _replace_one(text: str, pattern: str, replacement: str) -> str:
     return updated
 
 
+def _roots(configs: list[dict[str, str]]) -> str:
+    """The top folders that `configs` name, each once: a platform can use two (Cline, Codex) and two platforms
+    can share one (`.agents/`)."""
+    roots = dict.fromkeys(cfg[field].split("/")[0] for cfg in configs for field in ("skills", "standards", "security"))
+    return ", ".join(f"`{root}/`" for root in roots)
+
+
 def _refs_for_all() -> dict[str, str]:
     """The replacement texts that list every platform's paths (T677: split out of render)."""
-    skills_paths = [cfg["skills"] for cfg in PLATFORM_MAP.values()]
+    # Codex and Antigravity read the same skills folder; dict.fromkeys lists it once, in order.
+    skills_paths = list(dict.fromkeys(cfg["skills"] for cfg in PLATFORM_MAP.values()))
     skills_ref = (
         "MUST check applicable skills in the active platform projection ("
         + ", ".join(f"`{p}`" for p in skills_paths)
-        + ") (or invoke `/discover-skills`)."
+        + ") (or invoke `/discover-skills`). On Codex and Antigravity every `/command` named here is the skill "
+        "`emage-<command>`."
     )
 
     standards_paths = [cfg["standards"] for cfg in PLATFORM_MAP.values()]
     code_ref = (
         "- See platform instruction projections: "
         + ", ".join(f"`{p}`" for p in standards_paths)
-        + "."
+        + ". On Codex, before any Git operation read `.codex/instructions/git-workflow.md`: `main` and `develop` "
+        "change only through a merge request."
     )
 
     security_paths = [cfg["security"] for cfg in PLATFORM_MAP.values()]
@@ -67,15 +92,9 @@ def _refs_for_all() -> dict[str, str]:
         + ", and `implementation/SECURITY.md`."
     )
 
-    roots: list[str] = []
-    for cfg in PLATFORM_MAP.values():
-        for field in ("skills", "standards", "security"):
-            root = cfg[field].split("/")[0] + "/"
-            if root not in roots:
-                roots.append(root)
     readme_ref = (
         "- Use the installed platform folders ("
-        + ", ".join(f"`{r}`" for r in roots)
+        + _roots(list(PLATFORM_MAP.values()))
         + ") as runtime references in this target project."
     )
 
@@ -85,7 +104,8 @@ def _refs_for_all() -> dict[str, str]:
         + ", ".join(f"`{p}`" for p in mcp_paths)
         + "). Each server is tagged:"
     )
-    return {"skills": skills_ref, "code": code_ref, "sec": sec_ref, "readme": readme_ref, "mcp": mcp_ref}
+    poc_ref = "read `poc-guidelines` in your rules folder (Codex: `.codex/instructions/`) first."
+    return {"skills": skills_ref, "code": code_ref, "sec": sec_ref, "readme": readme_ref, "mcp": mcp_ref, "poc": poc_ref}
 
 
 def _refs_for_platform(platform: str) -> dict[str, str]:
@@ -94,14 +114,15 @@ def _refs_for_platform(platform: str) -> dict[str, str]:
         raise ValueError(f"unsupported platform for AGENTS rewrite: {platform}")
     cfg = PLATFORM_MAP[platform]
     return {
-        "skills": f"MUST check applicable skills in `{cfg['skills']}` (or invoke `/discover-skills`).",
-        "code": f"- See `{cfg['standards']}` for coding standards projected for this platform.",
+        "skills": f"MUST check applicable skills in `{cfg['skills']}` (or invoke {cfg.get('discover', '`/discover-skills`')}).",
+        "code": f"- See `{cfg['standards']}` for coding standards projected for this platform.{cfg.get('git', '')}",
         "sec": f"- See `{cfg['security']}` and `implementation/SECURITY.md`.",
         "readme": (
-            f"- See installed platform projection roots (`{cfg['skills'].split('/')[0]}/`) "
+            f"- See installed platform projection roots ({_roots([cfg])}) "
             "for runtime authoring references in this target project."
         ),
         "mcp": f"Declared in [`{cfg['mcp']}`]({cfg['mcp']}). Each server is tagged:",
+        "poc": f"read `{cfg['standards'].replace('coding-standards', 'poc-guidelines')}` first.",
     }
 
 
@@ -120,6 +141,7 @@ def render(source_text: str, platform: str) -> str:
         (r"- The single source of truth for agents, skills, commands, and instructions is `[^`]+`\.", kb_ref),
         (r"- See \[`[^`]*README\.md`\]\([^)]+\) for authoring rules\.", refs["readme"]),
         (r"Declared in \[`[^`]+`\]\([^)]+\)\. Each server is tagged:", refs["mcp"]),
+        (r"read the `poc-guidelines` rule in your platform's rules folder first\.", refs["poc"]),
     )
     text = source_text
     for pattern, replacement in replacements:
@@ -131,7 +153,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", required=True)
     parser.add_argument("--dest", required=True)
-    parser.add_argument("--platform", required=True, choices=["github", "opencode", "claude-code", "cline", "all"])
+    parser.add_argument("--platform", required=True, choices=[*PLATFORM_MAP, "all"])
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
 

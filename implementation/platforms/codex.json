@@ -1,0 +1,24 @@
+{
+  "$schema": "./_manifest.schema.json",
+  "platform": "codex",
+  "displayName": "Codex",
+  "outputDir": ".codex",
+  "fileMap": {
+    "agents":       { "dir": "agents",       "ext": ".toml" },
+    "instructions": { "dir": "instructions", "ext": ".md" },
+    "skills":       { "sharedWith": "antigravity" }
+  },
+  "frontmatter": {
+    "agents": { "format": "codex-toml" },
+    "instructions": { "keepKeys": ["description"] },
+    "skills": {}
+  },
+  "mcp": {
+    "tags": ["core", "extended"],
+    "outputFile": "config.toml",
+    "format": "codex"
+  },
+  "extras": [
+    { "from": "_extras/codex/emage-code.rules", "to": "rules/emage-code.rules" }
+  ]
+}

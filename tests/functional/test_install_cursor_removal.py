@@ -179,12 +179,12 @@ class TestPlatformValidationIsEarly(_InstallCase):
     def test_help_and_the_default_do_not_list_cursor_as_a_platform(self) -> None:
         proc = subprocess.run(["bash", str(INSTALLER), "--help"], capture_output=True, text=True, check=False)
         self.assertEqual(proc.returncode, 0)
-        self.assertIn("github | opencode | claude-code | cline | all", proc.stdout)
+        self.assertIn("github | opencode | claude-code | cline | codex | antigravity | all", proc.stdout)
         self.assertNotIn("cursor", proc.stdout.lower())
 
     def test_all_installs_five_platforms_and_no_cursor_folder(self) -> None:
         self.assertFalse((self.fresh / ".cursor").exists())
-        for tree in (".github", ".opencode", ".claude", ".cline"):
+        for tree in (".github", ".opencode", ".claude", ".cline", ".codex", ".agents"):
             self.assertTrue((self.fresh / tree).is_dir(), tree)
 
 

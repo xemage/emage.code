@@ -1,6 +1,7 @@
 ---
 description: "Request a thorough code review of specified files or the current changes, following the code review skill checklist."
 argument-hint: "Specify files or describe what to review..."
+disable-model-invocation: true
 ---
 
 Please perform a thorough code review on the following:

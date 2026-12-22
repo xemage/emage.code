@@ -1,5 +1,6 @@
 ---
 description: "Get a sprint status report showing progress, blockers, completed and remaining work."
+disable-model-invocation: true
 ---
 
 Generate a sprint status report for the current sprint:
