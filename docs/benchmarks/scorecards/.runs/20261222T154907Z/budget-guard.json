@@ -1,0 +1,14 @@
+{
+  "probe_elapsed_seconds": 135,
+  "probe_task": "git-leak-recovery",
+  "total_trials_planned": 20,
+  "remaining_trials_after_probe": 19,
+  "projected_total_seconds": 2700,
+  "max_budget_seconds": 36000,
+  "probe_cost_usd": 0.066291,
+  "projected_total_usd": 1.3258,
+  "max_budget_usd": 29,
+  "aborted_by_time": false,
+  "aborted_by_usd": false,
+  "aborted": false
+}

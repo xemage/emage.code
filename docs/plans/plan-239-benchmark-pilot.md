@@ -104,6 +104,63 @@ What follows:
 - **Before step 1, the user is told** (T1000 Recommendation 3): the VM must not reach the home network (the condition of TD-T697-07); $60 is a planned cap and the $75 at the provider is the only hard stop; the $75 is per month.
 - **T1000 re-check** (`docs/artifacts/security-review-t1000-merge-request-e-v2.md`): PASS; all ten v1 findings resolved. Its two new low findings were fixed in E with the review's texts, word for word: SEC-T1000-11 (the artifact scan also counts a dot folder below a fixed prefix, such as `/root/.local`) and SEC-T1000-12 (the T1003 secret scan prints file names only). **After the merge, nothing else is merged into `develop` until the user has built the bundle in runbook step 3** (v2 Recommendation 3): step 3 holds only while `develop` equals `MERGE_SHA`; otherwise it stops, which fails closed, or the `pilot-c` form of v1 Recommendation 2 is used.
 
+## Addendum 3 — the smoke, and the full comparison on Haiku 5.5 first (2026-12-22)
+
+- **Host.** The VM is ready (runbook steps 1, 2, 3, 5). At the user's request the orchestrator set it up over SSH with a key made only for this VM; the user removes that access before an API key is entered. Separation check from the VM: 0 of 156 address and port pairs reachable, router DNS silent over UDP; from inside a container: 0 of 17.
+- **Smoke:** PASS (`tb-delta-scorecard-20261222T064710Z.json`), no exception, $0.79 with the probe. The user deleted the key before the orchestrator read the files.
+- **Why not Opus now.** The runbook's method gives `CAP_USD_8` = 29 (the measured ratio C to A is 0.66, so 1.5 stays), which allows a probe of $1.45. The smoke's tokens for the probe task cost $2.60 to $3.43 at Opus list prices, so the call would probably stop after the probe.
+- **The user's choice.** Offered: "1. Haiku first (recommended)", "2. Opus as planned", "3. Opus with a bigger budget". Answer, verbatim: "1".
+- **What runs:** `docs/benchmarks/tb-delta-prereg-v3.md`, runbook steps 8 and 9 with `--model-tier economy`.
+
+| Value | Set to | Why |
+|---|---|---|
+| Planned limit for both calls | $20 | the upper end of the estimate the user was shown |
+| `CAP_USD_8` | 9.75 | P <= cap/20, A <= cap/2, B and C <= 1.5 x A: 2.05 x cap = $19.99 |
+| `CAP_SECONDS_8` | 36000 | the runbook's value; the smoke's probe took 795 s, projected 15,900 s |
+| `CAP_USD_9_MAX` | 20 | step 9.2 computes the cap with the limit 20 instead of 60 |
+| `CAP_SECONDS_9` | 36000 | recorded only; the script does not check it |
+| Provider limit | $25 a month for this run (was $75) | the only hard stop |
+
+- **Opus** is decided after this run, from its tokens per task. v2 stays valid for it.
+
+## Addendum 4 — the Haiku result, and Opus after it (2026-12-22)
+
+- **Haiku run:** done, $1.60, report `docs/benchmarks/tb-delta-pilot-v1.md`. The commands of the runbook ran from one script on the VM, which the orchestrator built from the runbook's blocks and tested there with a fake key and a fake benchmark. It is not in the repository and had no Security Engineer review; the user was told.
+- **The user's choice.** Offered: "1. Run Opus (recommended)", "2. Stop here". Answer, verbatim: "1".
+- **What runs:** `docs/benchmarks/tb-delta-prereg-v4.md`; runbook steps 8 and 9 with the ten tasks named by `--task`. Estimate from the Haiku tokens at Opus list prices: $21 to $23 for the 30 trials.
+
+| Value | Set to | Why |
+|---|---|---|
+| Limit for both calls | $60 | the user's limit of 2026-12-21, unchanged |
+| `CAP_USD_8` | 29 | the runbook's method: P + A + 1.5A = $37.70, and C <= 1.5A brings it to $59.45. Both measured cost ratios on Haiku (B to A 0.76, C to A 0.73) are below 1.5 |
+| `CAP_SECONDS_8`, `CAP_SECONDS_9` | 36000 | the runbook's value |
+| `CAP_USD_9_MAX` | 40 | above what the guard can compare (2 x A <= 29); step 9.2 lowers it from the real cost |
+| Provider limit | $60 a month (the plan allows $75) | the only hard stop; it also covers the $2.39 of the smoke and the Haiku run |
+
+## Addendum 5 — call 1 on Opus, the refusals, and the go for call 2 (2026-12-22, written before C runs)
+
+- **Call 1** (`tb-delta-scorecard-20261222T154907Z.json`): exit code 0, 20 trials with a reward and a cost; probe $0.07, A $5.44, B $9.23. The check of runbook step 7 then said FAIL: one trial of A (`crack-7z-hash`) ended with `UnknownApiError`, which the check counts as an infrastructure exception.
+- **What it was.** The trial's log has `stop_reason: refusal`: Opus 5.5's safeguards declined the task, Claude Code fell back to Opus 5, and that model declined too. The same safeguards declined `crack-7z-hash`, `dna-assembly` and `protein-assembly` in A and in B; there Claude Code went on with Opus 5, in B on `crack-7z-hash` with Opus 4.8. So 7 of the 10 tasks were answered by Opus 5.5 in both variants.
+- **Decision (orchestrator, runbook step 12): call 2 may run.** Prediction v4, written before call 1, says a refused trial counts with the reward it gets and is named, and so does a trial answered by another model. Nothing is repeated: C has not run yet, and A and B stay as they are. The prompts and the tasks are not changed to avoid a refusal.
+- **Reading rule added before C runs:** beside the ten-task result, the report gives the same numbers for the tasks that Opus 5.5 answered alone in all three variants. The ten-task result stays the one the prediction is read on.
+- **Budget:** spent on Opus $14.74; step 9.2 allows call 2.
+
+## Outcome (2026-12-22)
+
+Merge request: !774. T1002, T1000, T1004 and T1003 are done; the user's steps U1 to U5 are done.
+
+| Goal | Reached |
+|---|---|
+| One paid measurement as pre-registered, on Opus 5.5 | Yes: `docs/benchmarks/tb-delta-pilot-v2.md`, read against prediction v4. v4 differs from v2 in the order of the tasks and one added prediction |
+| The scorecards are in the repository | Five calls, five scorecards: the smoke, two on Haiku 5.5, two on Opus 5.5 |
+| The VM is deleted and the key revoked | The user, verbatim: "1: archived", "2: deleted". The Console shows 0 API keys. The orchestrator's SSH key for the VM is deleted; the VM no longer answers |
+
+- **Result:** on Opus 5.5, v13.0.0 cost 70% more than Claude Code alone and `develop` 28% more; `develop` cost 25% less than v13.0.0. No measurable score difference.
+- **Cost:** $24.06 by the scorecards and the probe files, $24.53 in the Console; the reason for the difference is not known. Limits: $60 planned, never reached.
+- **Different from the plan:** a full run on Haiku 5.5 came first (Addendum 3). The orchestrator set up the VM and collected the files over SSH at the user's request, with that access switched off during the runs. The user was asked to delete the key before switching it on again and confirmed this for the smoke and the last run; for the two runs between them no confirmation was given before the files were read. The paid calls ran from scripts on the VM that are not in the repository (Addendum 4).
+- **Check (ADR-018).** Class: Small. Check by the Tech Lead subagent, read-only, on `c7eec2d9` (CONDITIONAL_PASS) and on the delta to `6a0cb409` (PASS). It read the markdown, ledger and config diffs in full and checked the five scorecard JSON files by structure, script and pattern search, not line by line. It recomputed every figure the scorecards give and found no numeric mismatch; one figure, report v1's $3.50, could not be reproduced (the section "Sources outside the repository"). It compared commit times with the run ids, validated the ledger, and found no key-like strings. Tests not run by the checker; the pipeline runs them. The two conditions (the figures without `crack-7z-hash` in the summary, the source of $24.06) are applied. The scorecards are data, for which ADR-018 has no row; they change no behaviour.
+- **Learned for the next run:** the runbook's check counts a model refusal as an infrastructure error, and the budget probe takes the first task, which should not be the dearest one.
+
 ## Approval
 
 - [ ] User approved on YYYY-MM-DD

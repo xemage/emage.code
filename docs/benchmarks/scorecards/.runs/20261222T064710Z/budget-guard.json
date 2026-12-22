@@ -1,0 +1,14 @@
+{
+  "probe_elapsed_seconds": 795,
+  "probe_task": "make-mips-interpreter",
+  "total_trials_planned": 4,
+  "remaining_trials_after_probe": 3,
+  "projected_total_seconds": 3180,
+  "max_budget_seconds": 7200,
+  "probe_cost_usd": 0.281607,
+  "projected_total_usd": 1.1264,
+  "max_budget_usd": 2,
+  "aborted_by_time": false,
+  "aborted_by_usd": false,
+  "aborted": false
+}
