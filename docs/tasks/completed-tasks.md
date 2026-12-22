@@ -800,3 +800,4 @@ Append-only log. Entries move here after the orchestrator marks a task `done`.
 | T1004 | Remove the MCP server `supabase` (plan-239, Addendum 1) | devops-engineer | 2026-12-21 | !773; root refresh of 35 paths |
 | T1000 | Security review of merge request E (plan-238, plan-239 runbook) | security-engineer | 2026-12-21 | `docs/artifacts/security-review-t1000-merge-request-e-v1.md`, `-v2.md` |
 | T1001 | Review response and closeout of plan-238 | orchestrator | 2026-12-21 | !773; `docs/checkpoints/checkpoint-047-plan-238-due-now-debt.md` |
+| T1003 | Pilot report and closeout of plan-239 | orchestrator | 2026-12-22 | !774; `docs/benchmarks/tb-delta-pilot-v1.md`, `-v2.md`; `docs/checkpoints/checkpoint-048-plan-239-benchmark-pilot.md` |

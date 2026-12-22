@@ -1,0 +1,498 @@
+{
+  "schema_version": "tb-delta-scorecard-v2",
+  "generated_at": "2026-12-22T12:17:58.340744+00:00",
+  "runner": "scripts/tb-delta.sh",
+  "dataset": "terminal-bench/terminal-bench-2",
+  "subset_ref": "docs/benchmarks/tb-subset.json",
+  "subset_frozen_at": "2026-08-13",
+  "projection_commit": "bcea392795ffd51bd327eb5727f1801f4b766c2c",
+  "k": 1,
+  "model": {
+    "name": "claude-haiku-5-5",
+    "tier": "economy"
+  },
+  "primary": {
+    "cost_ratio_b_to_a": 0.761180077175704,
+    "input_tokens_ratio_b_to_a": 1.1403402134756555,
+    "turns_ratio_b_to_a": 0.9798657718120806,
+    "n_tasks_compared": {
+      "cost": 10,
+      "input_tokens": 10,
+      "turns": 10
+    },
+    "note": "Cost first, then input tokens and turns (B divided by A, over the tasks where every trial of both arms has the number; null when there is none or A is 0)."
+  },
+  "guard": {
+    "mean_reward_b_minus_a": -0.10000000000000009,
+    "n_tasks_compared": 10,
+    "note": "A check only. With few tasks a reward difference is noise; a lower B is a reason to read single tasks."
+  },
+  "spread": {
+    "arm_a_stdev": 0.4,
+    "arm_b_stdev": 0.458257569495584
+  },
+  "arms": {
+    "A": {
+      "agent": "claude-code",
+      "job_dir": "/home/pilot/emage.code/jobs/tb-delta-20261222T110412Z-arm-A",
+      "job_summary_stats": {
+        "n_completed_trials": 10,
+        "n_errored_trials": 0,
+        "n_running_trials": 0,
+        "n_pending_trials": 0,
+        "n_cancelled_trials": 0,
+        "n_retries": 0,
+        "evals": {
+          "claude-code__claude-haiku-5-5__terminal-bench/terminal-bench-2": {
+            "n_trials": 10,
+            "n_errors": 0,
+            "metrics": [
+              {
+                "mean": 0.8
+              }
+            ],
+            "pass_at_k": {},
+            "reward_stats": {
+              "reward": {
+                "1.0": [
+                  "make-mips-interpreter__vGuv68P",
+                  "protein-assembly__XP5HoMg",
+                  "crack-7z-hash__XSJKEGL",
+                  "git-leak-recovery__2mqMNsy",
+                  "kv-store-grpc__5Jqqzto",
+                  "pypi-server__QYH5yRD",
+                  "fix-code-vulnerability__762xGLa",
+                  "configure-git-webserver__Vrdnx9o"
+                ],
+                "0.0": [
+                  "dna-assembly__hCPU8sh",
+                  "install-windows-3-11__GwUMgft"
+                ]
+              }
+            },
+            "exception_stats": {}
+          }
+        },
+        "n_input_tokens": 8005503,
+        "n_cache_tokens": 7679653,
+        "n_output_tokens": 194937,
+        "cost_usd": 0.46899474999999996
+      },
+      "n_trials": 10,
+      "n_trials_with_reward": 10,
+      "errored_trials": [],
+      "rewards": [
+        1.0,
+        1.0,
+        0.0,
+        1.0,
+        1.0,
+        0.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mean_reward": 0.8,
+      "stdev_reward": 0.4,
+      "elapsed_seconds_per_trial": [
+        183.674433,
+        330.518546,
+        235.783043,
+        130.057947,
+        129.009334,
+        440.375649,
+        134.577956,
+        694.480822,
+        253.163592,
+        147.280896
+      ],
+      "cost_usd_total": 0.46899475,
+      "n_trials_with_cost": 10,
+      "turns": 149,
+      "mcp_servers": {},
+      "trials": [
+        {
+          "task": "configure-git-webserver",
+          "reward": 1.0,
+          "seconds": 183.674433,
+          "n_input_tokens": 123263,
+          "n_cache_tokens": 114597,
+          "n_output_tokens": 4608,
+          "cost_usd": 0.00453292,
+          "turns": 6,
+          "model": "claude-haiku-5-5",
+          "errored": false
+        },
+        {
+          "task": "crack-7z-hash",
+          "reward": 1.0,
+          "seconds": 330.518546,
+          "n_input_tokens": 270867,
+          "n_cache_tokens": 259387,
+          "n_output_tokens": 3261,
+          "cost_usd": 0.0056587700000000005,
+          "turns": 12,
+          "model": "claude-haiku-5-5",
+          "errored": false
+        },
+        {
+          "task": "dna-assembly",
+          "reward": 0.0,
+          "seconds": 235.783043,
+          "n_input_tokens": 326448,
+          "n_cache_tokens": 293012,
+          "n_output_tokens": 22667,
+          "cost_usd": 0.01844267,
+          "turns": 10,
+          "model": "claude-haiku-5-5",
+          "errored": false
+        },
+        {
+          "task": "fix-code-vulnerability",
+          "reward": 1.0,
+          "seconds": 130.057947,
+          "n_input_tokens": 131334,
+          "n_cache_tokens": 121625,
+          "n_output_tokens": 2131,
+          "cost_usd": 0.0034950749999999994,
+          "turns": 7,
+          "model": "claude-haiku-5-5",
+          "errored": false
+        },
+        {
+          "task": "git-leak-recovery",
+          "reward": 1.0,
+          "seconds": 129.009334,
+          "n_input_tokens": 100866,
+          "n_cache_tokens": 93084,
+          "n_output_tokens": 2897,
+          "cost_usd": 0.00335184,
+          "turns": 5,
+          "model": "claude-haiku-5-5",
+          "errored": false
+        },
+        {
+          "task": "install-windows-3-11",
+          "reward": 0.0,
+          "seconds": 440.375649,
+          "n_input_tokens": 1066408,
+          "n_cache_tokens": 1031569,
+          "n_output_tokens": 18395,
+          "cost_usd": 0.023866415000000002,
+          "turns": 33,
+          "model": "claude-haiku-5-5",
+          "errored": false
+        },
+        {
+          "task": "kv-store-grpc",
+          "reward": 1.0,
+          "seconds": 134.577956,
+          "n_input_tokens": 98292,
+          "n_cache_tokens": 91147,
+          "n_output_tokens": 2764,
+          "cost_usd": 0.0031863449999999997,
+          "turns": 7,
+          "model": "claude-haiku-5-5",
+          "errored": false
+        },
+        {
+          "task": "make-mips-interpreter",
+          "reward": 1.0,
+          "seconds": 694.480822,
+          "n_input_tokens": 5115130,
+          "n_cache_tokens": 4955108,
+          "n_output_tokens": 110530,
+          "cost_usd": 0.3788222,
+          "turns": 47,
+          "model": "claude-haiku-5-5",
+          "errored": false
+        },
+        {
+          "task": "protein-assembly",
+          "reward": 1.0,
+          "seconds": 253.163592,
+          "n_input_tokens": 672596,
+          "n_cache_tokens": 627166,
+          "n_output_tokens": 24769,
+          "cost_usd": 0.02433406,
+          "turns": 17,
+          "model": "claude-haiku-5-5",
+          "errored": false
+        },
+        {
+          "task": "pypi-server",
+          "reward": 1.0,
+          "seconds": 147.280896,
+          "n_input_tokens": 100299,
+          "n_cache_tokens": 92958,
+          "n_output_tokens": 2915,
+          "cost_usd": 0.003304455,
+          "turns": 5,
+          "model": "claude-haiku-5-5",
+          "errored": false
+        }
+      ],
+      "n_input_tokens": 8005503,
+      "n_cache_tokens": 7679653,
+      "n_output_tokens": 194937
+    },
+    "B": {
+      "agent": "scripts.tb_delta_agent:EmageCodeClaudeCode",
+      "job_dir": "/home/pilot/emage.code/jobs/tb-delta-20261222T110412Z-arm-B",
+      "job_summary_stats": {
+        "n_completed_trials": 10,
+        "n_errored_trials": 0,
+        "n_running_trials": 0,
+        "n_pending_trials": 0,
+        "n_cancelled_trials": 0,
+        "n_retries": 0,
+        "evals": {
+          "emage-code-claude-code__claude-haiku-5-5__terminal-bench/terminal-bench-2": {
+            "n_trials": 10,
+            "n_errors": 0,
+            "metrics": [
+              {
+                "mean": 0.7
+              }
+            ],
+            "pass_at_k": {},
+            "reward_stats": {
+              "reward": {
+                "0.0": [
+                  "make-mips-interpreter__pK9Th5W",
+                  "protein-assembly__Fw4AJvj",
+                  "install-windows-3-11__uvv8HWx"
+                ],
+                "1.0": [
+                  "dna-assembly__SeiHKbo",
+                  "crack-7z-hash__CsAG2ZH",
+                  "git-leak-recovery__4JYAwRV",
+                  "kv-store-grpc__TaNqMTT",
+                  "pypi-server__CQQaS4j",
+                  "fix-code-vulnerability__K3XzKaA",
+                  "configure-git-webserver__vwzHFdw"
+                ]
+              }
+            },
+            "exception_stats": {}
+          }
+        },
+        "n_input_tokens": 9128997,
+        "n_cache_tokens": 8474013,
+        "n_output_tokens": 161003,
+        "cost_usd": 0.35698946
+      },
+      "n_trials": 10,
+      "n_trials_with_reward": 10,
+      "errored_trials": [],
+      "rewards": [
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        0.0,
+        1.0,
+        0.0,
+        0.0,
+        1.0
+      ],
+      "mean_reward": 0.7,
+      "stdev_reward": 0.458257569495584,
+      "elapsed_seconds_per_trial": [
+        224.755205,
+        349.069152,
+        348.634784,
+        154.626444,
+        141.502081,
+        387.738971,
+        189.02939,
+        489.917928,
+        1413.586585,
+        210.806205
+      ],
+      "cost_usd_total": 0.35698946000000004,
+      "n_trials_with_cost": 10,
+      "turns": 146,
+      "mcp_servers": {
+        "hindsight": [
+          "failed"
+        ],
+        "cwso": [
+          "failed"
+        ],
+        "gitlab": [
+          "pending"
+        ],
+        "playwright": [
+          "pending"
+        ],
+        "memory": [
+          "pending"
+        ],
+        "sequential-thinking": [
+          "pending"
+        ],
+        "brave": [
+          "pending"
+        ],
+        "context7": [
+          "connected"
+        ],
+        "hf-mcp-server": [
+          "needs-auth"
+        ],
+        "filesystem": [
+          "pending"
+        ],
+        "git": [
+          "pending"
+        ],
+        "supabase": [
+          "pending"
+        ],
+        "toolradar": [
+          "pending"
+        ],
+        "context-retriever": [
+          "pending"
+        ],
+        "security-audit": [
+          "pending"
+        ],
+        "poc-security-audit": [
+          "pending"
+        ]
+      },
+      "trials": [
+        {
+          "task": "configure-git-webserver",
+          "reward": 1.0,
+          "seconds": 224.755205,
+          "n_input_tokens": 196691,
+          "n_cache_tokens": 161545,
+          "n_output_tokens": 2999,
+          "cost_usd": 0.007508,
+          "turns": 4,
+          "model": "claude-haiku-5-5",
+          "errored": false
+        },
+        {
+          "task": "crack-7z-hash",
+          "reward": 1.0,
+          "seconds": 349.069152,
+          "n_input_tokens": 633561,
+          "n_cache_tokens": 591644,
+          "n_output_tokens": 3425,
+          "cost_usd": 0.012867964999999999,
+          "turns": 12,
+          "model": "claude-haiku-5-5",
+          "errored": false
+        },
+        {
+          "task": "dna-assembly",
+          "reward": 1.0,
+          "seconds": 348.634784,
+          "n_input_tokens": 1588039,
+          "n_cache_tokens": 1499707,
+          "n_output_tokens": 36685,
+          "cost_usd": 0.08565543,
+          "turns": 23,
+          "model": "claude-haiku-5-5",
+          "errored": false
+        },
+        {
+          "task": "fix-code-vulnerability",
+          "reward": 1.0,
+          "seconds": 154.626444,
+          "n_input_tokens": 317128,
+          "n_cache_tokens": 276451,
+          "n_output_tokens": 2120,
+          "cost_usd": 0.008908834999999999,
+          "turns": 9,
+          "model": "claude-haiku-5-5",
+          "errored": false
+        },
+        {
+          "task": "git-leak-recovery",
+          "reward": 1.0,
+          "seconds": 141.502081,
+          "n_input_tokens": 298927,
+          "n_cache_tokens": 261176,
+          "n_output_tokens": 4156,
+          "cost_usd": 0.009408335,
+          "turns": 6,
+          "model": "claude-haiku-5-5",
+          "errored": false
+        },
+        {
+          "task": "install-windows-3-11",
+          "reward": 0.0,
+          "seconds": 387.738971,
+          "n_input_tokens": 1974843,
+          "n_cache_tokens": 1915687,
+          "n_output_tokens": 17076,
+          "cost_usd": 0.035087770000000004,
+          "turns": 32,
+          "model": "claude-haiku-5-5",
+          "errored": false
+        },
+        {
+          "task": "kv-store-grpc",
+          "reward": 1.0,
+          "seconds": 189.02939,
+          "n_input_tokens": 308696,
+          "n_cache_tokens": 268904,
+          "n_output_tokens": 3775,
+          "cost_usd": 0.00955024,
+          "turns": 8,
+          "model": "claude-haiku-5-5",
+          "errored": false
+        },
+        {
+          "task": "make-mips-interpreter",
+          "reward": 0.0,
+          "seconds": 489.917928,
+          "n_input_tokens": 1807907,
+          "n_cache_tokens": 1673259,
+          "n_output_tokens": 59831,
+          "cost_usd": 0.13208436,
+          "turns": 21,
+          "model": "claude-haiku-5-5",
+          "errored": false
+        },
+        {
+          "task": "protein-assembly",
+          "reward": 0.0,
+          "seconds": 1413.586585,
+          "n_input_tokens": 1582833,
+          "n_cache_tokens": 1445951,
+          "n_output_tokens": 25995,
+          "cost_usd": 0.04456616000000001,
+          "turns": 23,
+          "model": "claude-haiku-5-5",
+          "errored": false
+        },
+        {
+          "task": "pypi-server",
+          "reward": 1.0,
+          "seconds": 210.806205,
+          "n_input_tokens": 420372,
+          "n_cache_tokens": 379689,
+          "n_output_tokens": 4941,
+          "cost_usd": 0.011352365000000001,
+          "turns": 8,
+          "model": "claude-haiku-5-5",
+          "errored": false
+        }
+      ],
+      "n_input_tokens": 9128997,
+      "n_cache_tokens": 8474013,
+      "n_output_tokens": 161003
+    }
+  },
+  "max_budget_seconds": 36000,
+  "max_budget_usd": 9.75,
+  "run_artifacts_dir": "/home/pilot/emage.code/docs/benchmarks/scorecards/.runs/20261222T110412Z"
+}

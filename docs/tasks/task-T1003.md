@@ -2,7 +2,7 @@
 
 **ID:** T1003
 **Owner:** orchestrator
-**Status:** pending
+**Status:** done
 **Priority:** P2
 **Tier:** judgment
 **Depends on:** T1000

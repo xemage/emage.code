@@ -1,0 +1,500 @@
+{
+  "schema_version": "tb-delta-scorecard-v2",
+  "generated_at": "2026-12-22T13:01:33.700875+00:00",
+  "runner": "scripts/tb-delta.sh",
+  "dataset": "terminal-bench/terminal-bench-2",
+  "subset_ref": "docs/benchmarks/tb-subset.json",
+  "subset_frozen_at": "2026-08-13",
+  "projection_commit": "68416c8608c5c784f3fe9714ac4b61f697844579",
+  "k": 1,
+  "model": {
+    "name": "claude-haiku-5-5",
+    "tier": "economy"
+  },
+  "primary": {
+    "cost_ratio_b_to_a": 0.7328390989451374,
+    "input_tokens_ratio_b_to_a": 0.9964193380478403,
+    "turns_ratio_b_to_a": 1.0454545454545454,
+    "n_tasks_compared": {
+      "cost": 10,
+      "input_tokens": 10,
+      "turns": 9
+    },
+    "note": "Cost first, then input tokens and turns (B divided by A, over the tasks where every trial of both arms has the number; null when there is none or A is 0)."
+  },
+  "guard": {
+    "mean_reward_b_minus_a": -0.10000000000000009,
+    "n_tasks_compared": 10,
+    "note": "A check only. With few tasks a reward difference is noise; a lower B is a reason to read single tasks."
+  },
+  "spread": {
+    "arm_a_stdev": 0.4,
+    "arm_b_stdev": 0.458257569495584
+  },
+  "arms": {
+    "A": {
+      "agent": "claude-code",
+      "job_dir": "/home/pilot/emage.code/jobs/tb-delta-20261222T110412Z-arm-A",
+      "job_summary_stats": {
+        "n_completed_trials": 10,
+        "n_errored_trials": 0,
+        "n_running_trials": 0,
+        "n_pending_trials": 0,
+        "n_cancelled_trials": 0,
+        "n_retries": 0,
+        "evals": {
+          "claude-code__claude-haiku-5-5__terminal-bench/terminal-bench-2": {
+            "n_trials": 10,
+            "n_errors": 0,
+            "metrics": [
+              {
+                "mean": 0.8
+              }
+            ],
+            "pass_at_k": {},
+            "reward_stats": {
+              "reward": {
+                "1.0": [
+                  "make-mips-interpreter__vGuv68P",
+                  "protein-assembly__XP5HoMg",
+                  "crack-7z-hash__XSJKEGL",
+                  "git-leak-recovery__2mqMNsy",
+                  "kv-store-grpc__5Jqqzto",
+                  "pypi-server__QYH5yRD",
+                  "fix-code-vulnerability__762xGLa",
+                  "configure-git-webserver__Vrdnx9o"
+                ],
+                "0.0": [
+                  "dna-assembly__hCPU8sh",
+                  "install-windows-3-11__GwUMgft"
+                ]
+              }
+            },
+            "exception_stats": {}
+          }
+        },
+        "n_input_tokens": 8005503,
+        "n_cache_tokens": 7679653,
+        "n_output_tokens": 194937,
+        "cost_usd": 0.46899474999999996
+      },
+      "n_trials": 10,
+      "n_trials_with_reward": 10,
+      "errored_trials": [],
+      "rewards": [
+        1.0,
+        1.0,
+        0.0,
+        1.0,
+        1.0,
+        0.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "mean_reward": 0.8,
+      "stdev_reward": 0.4,
+      "elapsed_seconds_per_trial": [
+        183.674433,
+        330.518546,
+        235.783043,
+        130.057947,
+        129.009334,
+        440.375649,
+        134.577956,
+        694.480822,
+        253.163592,
+        147.280896
+      ],
+      "cost_usd_total": 0.46899475,
+      "n_trials_with_cost": 10,
+      "turns": 149,
+      "mcp_servers": {},
+      "trials": [
+        {
+          "task": "configure-git-webserver",
+          "reward": 1.0,
+          "seconds": 183.674433,
+          "n_input_tokens": 123263,
+          "n_cache_tokens": 114597,
+          "n_output_tokens": 4608,
+          "cost_usd": 0.00453292,
+          "turns": 6,
+          "model": "claude-haiku-5-5",
+          "errored": false
+        },
+        {
+          "task": "crack-7z-hash",
+          "reward": 1.0,
+          "seconds": 330.518546,
+          "n_input_tokens": 270867,
+          "n_cache_tokens": 259387,
+          "n_output_tokens": 3261,
+          "cost_usd": 0.0056587700000000005,
+          "turns": 12,
+          "model": "claude-haiku-5-5",
+          "errored": false
+        },
+        {
+          "task": "dna-assembly",
+          "reward": 0.0,
+          "seconds": 235.783043,
+          "n_input_tokens": 326448,
+          "n_cache_tokens": 293012,
+          "n_output_tokens": 22667,
+          "cost_usd": 0.01844267,
+          "turns": 10,
+          "model": "claude-haiku-5-5",
+          "errored": false
+        },
+        {
+          "task": "fix-code-vulnerability",
+          "reward": 1.0,
+          "seconds": 130.057947,
+          "n_input_tokens": 131334,
+          "n_cache_tokens": 121625,
+          "n_output_tokens": 2131,
+          "cost_usd": 0.0034950749999999994,
+          "turns": 7,
+          "model": "claude-haiku-5-5",
+          "errored": false
+        },
+        {
+          "task": "git-leak-recovery",
+          "reward": 1.0,
+          "seconds": 129.009334,
+          "n_input_tokens": 100866,
+          "n_cache_tokens": 93084,
+          "n_output_tokens": 2897,
+          "cost_usd": 0.00335184,
+          "turns": 5,
+          "model": "claude-haiku-5-5",
+          "errored": false
+        },
+        {
+          "task": "install-windows-3-11",
+          "reward": 0.0,
+          "seconds": 440.375649,
+          "n_input_tokens": 1066408,
+          "n_cache_tokens": 1031569,
+          "n_output_tokens": 18395,
+          "cost_usd": 0.023866415000000002,
+          "turns": 33,
+          "model": "claude-haiku-5-5",
+          "errored": false
+        },
+        {
+          "task": "kv-store-grpc",
+          "reward": 1.0,
+          "seconds": 134.577956,
+          "n_input_tokens": 98292,
+          "n_cache_tokens": 91147,
+          "n_output_tokens": 2764,
+          "cost_usd": 0.0031863449999999997,
+          "turns": 7,
+          "model": "claude-haiku-5-5",
+          "errored": false
+        },
+        {
+          "task": "make-mips-interpreter",
+          "reward": 1.0,
+          "seconds": 694.480822,
+          "n_input_tokens": 5115130,
+          "n_cache_tokens": 4955108,
+          "n_output_tokens": 110530,
+          "cost_usd": 0.3788222,
+          "turns": 47,
+          "model": "claude-haiku-5-5",
+          "errored": false
+        },
+        {
+          "task": "protein-assembly",
+          "reward": 1.0,
+          "seconds": 253.163592,
+          "n_input_tokens": 672596,
+          "n_cache_tokens": 627166,
+          "n_output_tokens": 24769,
+          "cost_usd": 0.02433406,
+          "turns": 17,
+          "model": "claude-haiku-5-5",
+          "errored": false
+        },
+        {
+          "task": "pypi-server",
+          "reward": 1.0,
+          "seconds": 147.280896,
+          "n_input_tokens": 100299,
+          "n_cache_tokens": 92958,
+          "n_output_tokens": 2915,
+          "cost_usd": 0.003304455,
+          "turns": 5,
+          "model": "claude-haiku-5-5",
+          "errored": false
+        }
+      ],
+      "n_input_tokens": 8005503,
+      "n_cache_tokens": 7679653,
+      "n_output_tokens": 194937
+    },
+    "B": {
+      "agent": "scripts.tb_delta_agent:EmageCodeClaudeCode",
+      "job_dir": "/home/pilot/emage.code/jobs/tb-delta-20261222T121758Z-arm-B",
+      "job_summary_stats": {
+        "n_completed_trials": 10,
+        "n_errored_trials": 1,
+        "n_running_trials": 0,
+        "n_pending_trials": 0,
+        "n_cancelled_trials": 0,
+        "n_retries": 0,
+        "evals": {
+          "emage-code-claude-code__claude-haiku-5-5__terminal-bench/terminal-bench-2": {
+            "n_trials": 10,
+            "n_errors": 1,
+            "metrics": [
+              {
+                "mean": 0.7
+              }
+            ],
+            "pass_at_k": {},
+            "reward_stats": {
+              "reward": {
+                "1.0": [
+                  "make-mips-interpreter__QCvbrf5",
+                  "dna-assembly__K6warqr",
+                  "crack-7z-hash__2D5WGGQ",
+                  "git-leak-recovery__KN6dGxF",
+                  "kv-store-grpc__Gs6cTsc",
+                  "pypi-server__uiozAKC",
+                  "fix-code-vulnerability__7a5N5Su"
+                ],
+                "0.0": [
+                  "protein-assembly__uM8V6AJ",
+                  "install-windows-3-11__KpExaDa",
+                  "configure-git-webserver__bm2WNqq"
+                ]
+              }
+            },
+            "exception_stats": {
+              "AgentTimeoutError": [
+                "protein-assembly__uM8V6AJ"
+              ]
+            }
+          }
+        },
+        "n_input_tokens": 7976838,
+        "n_cache_tokens": 7412270,
+        "n_output_tokens": 165334,
+        "cost_usd": 0.34369769
+      },
+      "n_trials": 10,
+      "n_trials_with_reward": 10,
+      "errored_trials": [
+        {
+          "trial_name": "protein-assembly__uM8V6AJ",
+          "exception": {
+            "exception_type": "AgentTimeoutError",
+            "exception_message": "Agent execution timed out after 1800.0 seconds",
+            "exception_traceback": "Traceback (most recent call last):\n  File \"/home/pilot/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/asyncio/tasks.py\", line 520, in wait_for\n    return await fut\n           ^^^^^^^^^\n  File \"/home/pilot/venvs/harbor/lib/python3.12/site-packages/harbor/agents/installed/base.py\", line 175, in wrapper\n    return await fn(self, instruction, *args, **kwargs)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/pilot/venvs/harbor/lib/python3.12/site-packages/harbor/agents/installed/claude_code.py\", line 1771, in run\n    await self.exec_as_agent(\n  File \"/home/pilot/venvs/harbor/lib/python3.12/site-packages/harbor/agents/installed/base.py\", line 884, in exec_as_agent\n    return await self._exec(\n           ^^^^^^^^^^^^^^^^^\n  File \"/home/pilot/venvs/harbor/lib/python3.12/site-packages/harbor/agents/installed/base.py\", line 835, in _exec\n    result = await environment.exec(\n             ^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/pilot/venvs/harbor/lib/python3.12/site-packages/harbor/environments/docker/docker.py\", line 1096, in exec\n    return await self._compose_exec(\n           ^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/pilot/venvs/harbor/lib/python3.12/site-packages/harbor/environments/docker/docker.py\", line 1173, in _compose_exec\n    return await self._run_docker_compose_command(\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/pilot/venvs/harbor/lib/python3.12/site-packages/harbor/environments/docker/docker.py\", line 649, in _run_docker_compose_command\n    result = await self._collect_buffered_output(\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/pilot/venvs/harbor/lib/python3.12/site-packages/harbor/environments/docker/docker.py\", line 679, in _collect_buffered_output\n    stdout_bytes, stderr_bytes = await process.communicate(input=stdin_data)\n                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/pilot/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/asyncio/subprocess.py\", line 201, in communicate\n    stdin, stdout, stderr = await tasks.gather(stdin, stdout, stderr)\n                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/pilot/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/asyncio/subprocess.py\", line 181, in _read_stream\n    output = await stream.read()\n             ^^^^^^^^^^^^^^^^^^^\n  File \"/home/pilot/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/asyncio/streams.py\", line 706, in read\n    block = await self.read(self._limit)\n            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/pilot/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/asyncio/streams.py\", line 713, in read\n    await self._wait_for_data('read')\n  File \"/home/pilot/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/asyncio/streams.py\", line 545, in _wait_for_data\n    await self._waiter\nasyncio.exceptions.CancelledError\n\nThe above exception was the direct cause of the following exception:\n\nTraceback (most recent call last):\n  File \"/home/pilot/venvs/harbor/lib/python3.12/site-packages/harbor/trial/trial.py\", line 480, in _run_agent_phase\n    await asyncio.wait_for(\n  File \"/home/pilot/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/asyncio/tasks.py\", line 519, in wait_for\n    async with timeouts.timeout(timeout):\n               ^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/pilot/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/asyncio/timeouts.py\", line 115, in __aexit__\n    raise TimeoutError from exc_val\nTimeoutError\n\nThe above exception was the direct cause of the following exception:\n\nTraceback (most recent call last):\n  File \"/home/pilot/venvs/harbor/lib/python3.12/site-packages/harbor/trial/single_step.py\", line 77, in _run_agent\n    await self._run_agent_phase(\n  File \"/home/pilot/venvs/harbor/lib/python3.12/site-packages/harbor/trial/trial.py\", line 489, in _run_agent_phase\n    raise AgentTimeoutError(\nharbor.trial.errors.AgentTimeoutError: Agent execution timed out after 1800.0 seconds\n",
+            "occurred_at": "2026-12-22T12:49:44.122543Z"
+          }
+        }
+      ],
+      "rewards": [
+        0.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        0.0,
+        1.0,
+        1.0,
+        0.0,
+        1.0
+      ],
+      "mean_reward": 0.7,
+      "stdev_reward": 0.458257569495584,
+      "elapsed_seconds_per_trial": [
+        223.109638,
+        637.871057,
+        334.026668,
+        159.284145,
+        165.103702,
+        630.234922,
+        168.186257,
+        581.617443,
+        1922.993574,
+        200.800986
+      ],
+      "cost_usd_total": 0.34369769,
+      "n_trials_with_cost": 10,
+      "turns": 138,
+      "mcp_servers": {
+        "hindsight": [
+          "failed"
+        ],
+        "cwso": [
+          "failed"
+        ],
+        "gitlab": [
+          "pending"
+        ],
+        "playwright": [
+          "pending"
+        ],
+        "memory": [
+          "pending"
+        ],
+        "brave": [
+          "pending"
+        ],
+        "context7": [
+          "connected"
+        ],
+        "hf-mcp-server": [
+          "needs-auth"
+        ],
+        "toolradar": [
+          "pending"
+        ],
+        "context-retriever": [
+          "pending"
+        ],
+        "security-audit": [
+          "pending"
+        ],
+        "poc-security-audit": [
+          "pending"
+        ]
+      },
+      "trials": [
+        {
+          "task": "configure-git-webserver",
+          "reward": 0.0,
+          "seconds": 223.109638,
+          "n_input_tokens": 405460,
+          "n_cache_tokens": 375830,
+          "n_output_tokens": 7881,
+          "cost_usd": 0.01140205,
+          "turns": 10,
+          "model": "claude-haiku-5-5",
+          "errored": false
+        },
+        {
+          "task": "crack-7z-hash",
+          "reward": 1.0,
+          "seconds": 637.871057,
+          "n_input_tokens": 509484,
+          "n_cache_tokens": 482587,
+          "n_output_tokens": 3605,
+          "cost_usd": 0.009989845,
+          "turns": 13,
+          "model": "claude-haiku-5-5",
+          "errored": false
+        },
+        {
+          "task": "dna-assembly",
+          "reward": 1.0,
+          "seconds": 334.026668,
+          "n_input_tokens": 710220,
+          "n_cache_tokens": 640245,
+          "n_output_tokens": 42136,
+          "cost_usd": 0.048268775,
+          "turns": 15,
+          "model": "claude-haiku-5-5",
+          "errored": false
+        },
+        {
+          "task": "fix-code-vulnerability",
+          "reward": 1.0,
+          "seconds": 159.284145,
+          "n_input_tokens": 252654,
+          "n_cache_tokens": 218703,
+          "n_output_tokens": 2712,
+          "cost_usd": 0.007786604999999999,
+          "turns": 8,
+          "model": "claude-haiku-5-5",
+          "errored": false
+        },
+        {
+          "task": "git-leak-recovery",
+          "reward": 1.0,
+          "seconds": 165.103702,
+          "n_input_tokens": 310276,
+          "n_cache_tokens": 282637,
+          "n_output_tokens": 5107,
+          "cost_usd": 0.008834345,
+          "turns": 9,
+          "model": "claude-haiku-5-5",
+          "errored": false
+        },
+        {
+          "task": "install-windows-3-11",
+          "reward": 0.0,
+          "seconds": 630.234922,
+          "n_input_tokens": 1972518,
+          "n_cache_tokens": 1919188,
+          "n_output_tokens": 18960,
+          "cost_usd": 0.03533633,
+          "turns": 36,
+          "model": "claude-haiku-5-5",
+          "errored": false
+        },
+        {
+          "task": "kv-store-grpc",
+          "reward": 1.0,
+          "seconds": 168.186257,
+          "n_input_tokens": 274880,
+          "n_cache_tokens": 243074,
+          "n_output_tokens": 3810,
+          "cost_usd": 0.00831114,
+          "turns": 10,
+          "model": "claude-haiku-5-5",
+          "errored": false
+        },
+        {
+          "task": "make-mips-interpreter",
+          "reward": 1.0,
+          "seconds": 581.617443,
+          "n_input_tokens": 2303670,
+          "n_cache_tokens": 2184070,
+          "n_output_tokens": 61408,
+          "cost_usd": 0.17178548999999999,
+          "turns": 25,
+          "model": "claude-haiku-5-5",
+          "errored": false
+        },
+        {
+          "task": "protein-assembly",
+          "reward": 0.0,
+          "seconds": 1922.993574,
+          "n_input_tokens": 808822,
+          "n_cache_tokens": 669189,
+          "n_output_tokens": 13741,
+          "cost_usd": 0.031015764999999994,
+          "turns": null,
+          "model": "claude-haiku-5-5",
+          "errored": true
+        },
+        {
+          "task": "pypi-server",
+          "reward": 1.0,
+          "seconds": 200.800986,
+          "n_input_tokens": 428854,
+          "n_cache_tokens": 396747,
+          "n_output_tokens": 5974,
+          "cost_usd": 0.010967345,
+          "turns": 12,
+          "model": "claude-haiku-5-5",
+          "errored": false
+        }
+      ],
+      "n_input_tokens": 7976838,
+      "n_cache_tokens": 7412270,
+      "n_output_tokens": 165334
+    }
+  },
+  "max_budget_seconds": 36000,
+  "max_budget_usd": 19.21,
+  "run_artifacts_dir": "/home/pilot/emage.code/docs/benchmarks/scorecards/.runs/20261222T121758Z"
+}
