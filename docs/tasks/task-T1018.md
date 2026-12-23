@@ -2,7 +2,7 @@
 
 **ID:** T1018
 **Owner:** release-manager
-**Status:** pending
+**Status:** in_progress
 **Priority:** P0
 **Tier:** judgment
 **Depends on:** T1016, T1017

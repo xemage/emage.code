@@ -2,8 +2,8 @@
 
 | ID | Title | Owner | Status | Priority | Depends on | Last update |
 |----|-------|-------|--------|----------|-----------|-------------|
-| T1017 | Release branch and version markers v14.0.0 | release-manager | pending | P0 | T1014, T1015, T1023, T1024, T1025 | 2026-12-23 |
-| T1018 | Release document v14.0.0 | release-manager | pending | P0 | T1016, T1017 | 2026-12-22 |
+| T1017 | Release branch and version markers v14.0.0 | release-manager | in_progress | P0 | T1014, T1015, T1023, T1024, T1025 | 2026-12-23 |
+| T1018 | Release document v14.0.0 | release-manager | in_progress | P0 | T1016, T1017 | 2026-12-23 |
 | T1019 | QA gate v14.0.0 | qa-engineer | pending | P0 | T1018 | 2026-12-22 |
 | T1020 | Tech lead review of v14.0.0 | tech-lead | pending | P0 | T1018 | 2026-12-22 |
 | T1021 | Security gate v14.0.0 | security-engineer | pending | P0 | T1018 | 2026-12-22 |

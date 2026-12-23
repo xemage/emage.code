@@ -2,7 +2,7 @@
 
 **ID:** T1017
 **Owner:** release-manager
-**Status:** pending
+**Status:** in_progress
 **Priority:** P0
 **Tier:** standard
 **Depends on:** T1014, T1015, T1023, T1024, T1025

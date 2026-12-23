@@ -205,3 +205,13 @@ The rows of both findings and item 43 in `docs/tracked-debt.md` still name v13.0
 **The root refresh.** The user's answer, verbatim: "Yes, refresh (Recommended)". The installer changed exactly the 20 declared files, byte for byte as in the trial, and `tests/_baselines/root-install-drift.json` is empty again.
 
 **Next:** the full suite on the final commit, the merge into `develop`, then the release branch (T1017, T1018).
+
+## Addendum 5 (2026-12-23; the orchestrator's record): the first merge request is merged, the cited commit, and the release branch
+
+**Merge request !776** is merged: pinned to `9f765ab7` and squashed into `develop` as `ced57aa8`. The files of `develop` are exactly those of the tested commit (the same git tree, `af5d3375`). The full suite ran on `9f765ab7` in a clean worktree: 3297 tests, no failure, the same 24 optional tests skipped. Both pipelines passed (3240835992 and 3240835902).
+
+**The cited commit.** The questions of Addendum 3 were recorded in commit `aa812aecc0e1350865f1569eb02793fec7e95bfb` and pushed before they were asked. The squash does not put that commit on `develop`. It stays reachable on GitLab through `refs/merge-requests/776/head` (`9f765ab7`), of which it is an ancestor, and the text of Addendum 3 is in `develop` from `ced57aa8`. The release document and the verdict cite: "plan-241 Addendum 3, recorded in commit `aa812aec` (merge request !776, squashed into `develop` as `ced57aa8`), question put on 2026-12-23". For the answers they cite Addendum 4, commit `9f765ab7` of the same merge request.
+
+**The release branch** `release/v14.0.0` starts from `develop` at `b91e1ac9`. Its first commit holds this addendum, the full briefs of the three gates and the verdict (T1019 to T1022), and three changed entries in `docs/tracked-debt.md`: the rows of SEC-T660-01 and SEC-T665-01, and item 43. They now name the user's acceptance for v14.0.0. T1021 reviews them (rule 1 of that file).
+
+**Next:** the release manager sets the version markers (T1017) and writes the release document (T1018), in this order. Then the probe tag, with the user's approval at that moment, and the three gates.
