@@ -70,6 +70,11 @@ EOF
   -n, --dry-run        Print actions without copying
   -h, --help           Show this help
 
+Your own files: without --update, a file that exists in docs/ stays as it is, the task ledgers
+included; only missing files are added. AGENTS.md and, for Claude Code, CLAUDE.md belong to emage.code
+and are replaced in every mode. One that emage.code did not write is saved first, with a note, as
+AGENTS.md.before-emage-code or CLAUDE.md.before-emage-code.
+
 Codex and Antigravity: .codex/ (Codex) and .agents/ (Antigravity; Codex reads its skills there)
 belong to the client and may hold skills, agents and settings of your own. In every mode the
 installer writes only its own files there, lists them in .emage-code-files.json in each of the two
@@ -83,10 +88,10 @@ MCP/settings configs (.vscode/mcp.json, .opencode/opencode.json, .mcp.json,
 .cline/mcp.json, .agents/mcp_config.json): an existing one is MERGED in every mode, a plain
 install included, never overwritten -- your own servers, keys and rules are kept, generator-owned
 keys are refreshed, and the generated Playwright permission denials are put back.
-A note on stderr names exactly: a permission rule of yours that was replaced, a
-key of yours kept inside a generator-owned server's env/headers, a file whose top level was not a
-JSON object, and your servers kept when no provenance sidecar could prune a retired entry; other
-generator-owned values (command, args, url ...) are refreshed silently. A config that is not
+Notes on stderr say what happened to values of yours: for example a permission rule that was
+replaced, a stricter GITLAB_PERMISSION_MODE or another env/headers key that was kept, a retired
+server that was removed, or servers kept because no provenance sidecar could tell a retired one.
+Other generator-owned values (command, args, url ...) are refreshed silently. A config that is not
 valid JSON, or that cannot be replaced (file or directory not writable), is refused up front,
 naming the file, before anything is written.
 
@@ -602,6 +607,32 @@ guard_managed_paths() {
   done < <(list_managed_paths)
 }
 
+# T1026: a file of the project where docs/ needs a folder, or a folder where it needs a file. Without --update
+# rsync deleted the file, and otherwise the run could stop half-way. It now stops before the first write,
+# dry-run included. --projections-only never writes docs/. Links are checked by guard_managed_paths.
+guard_docs_types() {
+  if [[ "$PROJECTIONS_ONLY" -eq 1 ]]; then return 0; fi
+  if [[ -e "$TARGET/docs" && ! -d "$TARGET/docs" ]]; then refuse_other_type docs file folder; fi
+  local list p rel
+  make_temp_file
+  list="$MADE_TEMP"
+  list_source_paths "$IMPLEMENTATION/docs" "$list" "${DOCS_EXCLUDES[@]}"
+  while IFS= read -r -d '' p; do
+    rel="docs/${p#"$IMPLEMENTATION/docs/./"}"
+    if [[ ! -e "$TARGET/$rel" ]]; then continue; fi
+    if [[ -d "$p" && ! -d "$TARGET/$rel" ]]; then refuse_other_type "$rel" file folder; fi
+    if [[ ! -d "$p" && -d "$TARGET/$rel" ]]; then refuse_other_type "$rel" folder file; fi
+  done <"$list"
+  rm -f "$list"
+}
+
+# Stops the run: $TARGET/$1 is a $2, and the install needs a $3.
+refuse_other_type() {
+  echo "error: $(printable "$TARGET/$1") is a $2, but emage.code needs a $3 there." >&2
+  echo "  Move or rename it and re-run. Nothing was written." >&2
+  exit 1
+}
+
 # T682 (N-7): a run killed (SIGKILL, power loss) between the two renames of replace_tree_by_swap leaves
 # the user's previous tree as <dest>.emage-old.<pid> and no <dest> at all; one killed during the copy
 # leaves <dest>.emage-new.<pid>. The names carry the dead run's pid, so the per-run check of the next
@@ -763,12 +794,11 @@ list_dir_entries() {
   if [[ "$had_nullglob" -eq 0 ]]; then shopt -u nullglob; fi
 }
 
-# `cp $1 "$src/." "$dest/"` ($1 is -r, or -rn for a no-clobber merge), minus
-# the relative paths in $4.. (hits from exclude_hits "$src"), which are never
-# copied -- not copied and then removed. With no hits it runs exactly that
-# single cp, as before T555. Otherwise it copies entry by entry, descending only
-# into directories that contain a hit, so a whole subtree without one still
-# goes in a single cp.
+# `cp $1 "$src/." "$dest/"` ($1 is -r), minus the relative paths in $4.. (hits
+# from exclude_hits "$src"), which are never copied -- not copied and then
+# removed. With no hits it runs exactly that single cp, as before T555.
+# Otherwise it copies entry by entry, descending only into directories that
+# contain a hit, so a whole subtree without one still goes in a single cp.
 copy_contents_excluding() {
   local cp_opt="$1"
   local src="$2"
@@ -1212,7 +1242,7 @@ copy_kept_path() {
 }
 
 # Merge source tree into dest while preserving existing dest files.
-# Used by --update for docs templates so local/project docs are never overwritten.
+# Used for docs/ in every mode that writes it, so the project's own docs are never overwritten.
 # $3.. (optional, variadic): excluded names, with the meaning described under
 # "Excluded paths" above. A path so named is never copied from source; dest's
 # own is never touched here anyway, since nothing existing is overwritten.
@@ -1236,9 +1266,18 @@ merge_tree_preserve_existing() {
       run rsync "${rsync_args[@]}" "$src/" "$dest/"
     fi
   else
+    # Path by path: `cp -n` exits 1 on some systems when it skips a file (T1026).
     run mkdir -p "$dest"
-    exclude_hits "$src" ${excludes[@]+"${excludes[@]}"}
-    copy_contents_excluding -rn "$src" "$dest" ${EXCLUDE_HITS[@]+"${EXCLUDE_HITS[@]}"}
+    local list p rel
+    make_temp_file
+    list="$MADE_TEMP"
+    list_source_paths "$src" "$list" ${excludes[@]+"${excludes[@]}"}
+    while IFS= read -r -d '' p; do
+      rel="${p#"$src/./"}"
+      if [[ -e "$dest/$rel" || -L "$dest/$rel" ]]; then continue; fi
+      if [[ -d "$p" && ! -L "$p" ]]; then run mkdir "$dest/$rel"; else run cp "$p" "$dest/$rel"; fi
+    done <"$list"
+    rm -f "$list"
   fi
 }
 
@@ -1639,14 +1678,57 @@ install_docs() {
       fi
     done
   else
-    copy_tree_into "$IMPLEMENTATION/docs" "$TARGET/docs" "${DOCS_EXCLUDES[@]}"
+    # What exists in docs/ is the project's own, the task ledgers above all. This was a plain copy, so a
+    # second install, for the same assistant or another one, emptied the ledgers in silence (QA-T1019-01).
+    merge_tree_preserve_existing "$IMPLEMENTATION/docs" "$TARGET/docs" "${DOCS_EXCLUDES[@]}"
   fi
+}
+
+# --- AGENTS.md and CLAUDE.md of the project itself (T1026, QA-T1019-05) ---------------------
+# Both files are replaced in every mode. One that emage.code did not write is saved beside itself first.
+
+# Did emage.code, in any release, write $1 (an AGENTS.md or CLAUDE.md)? The marks below are in every AGENTS.md
+# since v5.0.0 and every CLAUDE.md since v6.4.0, the first releases that had them. A project can have a
+# CLAUDE.md of its own that begins with @AGENTS.md, so that line alone is not enough. In doubt the answer is
+# no: a wrong "no" costs one copy, a wrong "yes" the user's text.
+is_emage_instruction_file() {
+  local LC_ALL=C
+  local first
+  first="$(head -n 1 "$1" | tr -d '\000\r')"
+  case "${1##*/}" in
+    AGENTS.md) [[ "$first" == "# emage.code v3 — Workspace Conventions" ]] ;;
+    CLAUDE.md)
+      [[ "$first" == "@AGENTS.md" ]] \
+        && grep -qF "This project follows the emage.code multi-agent protocol" "$1"
+      ;;
+    *) return 1 ;;
+  esac
+}
+
+# Copies $1, an AGENTS.md or CLAUDE.md that is about to be replaced, to $1.before-emage-code unless emage.code
+# wrote it. The copy takes the first free name (.2, .3 ...), so an earlier one is never overwritten and a link
+# never followed. An equal copy that is there already is enough.
+save_own_instruction_file() {
+  local file="$1"
+  local copy="$file.before-emage-code"
+  local n=1
+  if [[ ! -f "$file" || ! -s "$file" ]] || is_emage_instruction_file "$file"; then return 0; fi
+  while [[ -e "$copy" || -L "$copy" ]]; do
+    if [[ -f "$copy" && ! -L "$copy" ]] && cmp -s "$file" "$copy"; then break; fi
+    n=$((n + 1))
+    copy="$file.before-emage-code.$n"
+  done
+  echo "note: replacing the existing $(printable "$file") with the generated one; its content is saved as $(printable "$copy")." >&2
+  if [[ -e "$copy" ]]; then return 0; fi
+  run cp -p "$file" "$copy"
+  run chmod go-w "$copy"
 }
 
 install_agents_doc() {
   local src="$IMPLEMENTATION/AGENTS.md"
   local dest="$TARGET/AGENTS.md"
   refuse_unsafe_path "$dest"
+  save_own_instruction_file "$dest"
 
   local args=(
     "$REPO_ROOT/scripts/render_installed_agents.py"
@@ -1865,9 +1947,11 @@ install_claude_code() {
   withhold_authoring_only .claude
   merge_or_copy_mcp_json "$IMPLEMENTATION/.mcp.json" "$TARGET/.mcp.json"
   refuse_unsafe_paths CLAUDE.md
-  # CLAUDE.md is generator-owned and replaced in every mode; say so when that discards a file of the
-  # project's own (SEC-008 a), so the replacement is never silent.
-  if [[ -f "$TARGET/CLAUDE.md" ]] && ! cmp -s "$IMPLEMENTATION/CLAUDE.md" "$TARGET/CLAUDE.md"; then
+  # CLAUDE.md is generator-owned and replaced in every mode; say so when that discards lines of the
+  # project's own in our file (SEC-008 a), so the replacement is never silent.
+  save_own_instruction_file "$TARGET/CLAUDE.md"
+  if [[ -f "$TARGET/CLAUDE.md" ]] && is_emage_instruction_file "$TARGET/CLAUDE.md" \
+    && ! cmp -s "$IMPLEMENTATION/CLAUDE.md" "$TARGET/CLAUDE.md"; then
     echo "note: replacing the existing $(printable "$TARGET/CLAUDE.md") with the generated one; its previous content is not kept." >&2
   fi
   run cp "$IMPLEMENTATION/CLAUDE.md" "$TARGET/CLAUDE.md"
@@ -1895,6 +1979,7 @@ install_antigravity() {
 verify_platform_maps
 verify_authoring_only_lists
 guard_managed_paths
+guard_docs_types
 guard_authoring_marker
 guard_stale_swap_siblings
 check_owned_trees
@@ -1932,7 +2017,7 @@ print_playwright_notice() {
       pin="$(grep -o '@playwright/mcp@[0-9A-Za-z.+-]*' "$config" | head -n 1 || true)"
       echo ""
       echo "Note: this install includes the Playwright MCP server. It does not bundle or download a"
-      echo "browser, so its first browser tool call fails until you install one (once, about 670 MB):"
+      echo "browser, so its first browser tool call fails until you install one (once, about 720 MB):"
       echo "  npx -y ${pin:-@playwright/mcp} install-browser chrome-for-testing"
       echo "Its output (page snapshots, downloads) goes to .playwright-mcp/ under the directory your"
       echo "assistant starts from, and this installer does not edit your .gitignore: add"

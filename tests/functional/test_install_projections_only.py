@@ -150,7 +150,10 @@ def make_stale_root(fresh: Path, root: Path) -> None:
     (root / "docs/tasks/validate-tasks.py").unlink()  # --update would re-seed it
     (root / "implementation/runtime/security/__init__.py").write_text("# local edit\n")
     for rel in STALE_EDITS:
-        _write(root, rel, "Docs (docs) -> commit directly to develop\n")
+        # AGENTS.md and CLAUDE.md of an older release still begin like ours; a file that does not is the
+        # project's own, and the installer would save a copy of it (T1026).
+        kept = (root / rel).read_text(encoding="utf-8") if rel in ("AGENTS.md", "CLAUDE.md") else ""
+        _write(root, rel, kept + "Docs (docs) -> commit directly to develop\n")
     for rel in REMOVED_UPSTREAM:
         _write(root, rel, "removed upstream\n")
     (root / DELETED_SHIPPED).unlink()
