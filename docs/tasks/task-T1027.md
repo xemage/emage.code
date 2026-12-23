@@ -2,7 +2,7 @@
 
 **ID:** T1027
 **Owner:** orchestrator
-**Status:** pending
+**Status:** in_review
 **Priority:** P0
 **Tier:** standard
 **Depends on:** T1026

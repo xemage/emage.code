@@ -8,7 +8,7 @@ How to install and use emage.code with [Cline](https://cline.bot).
 ## Install steps
 
 ```bash
-git clone https://gitlab.com/em-age/emage.code.git
+git clone --branch main https://gitlab.com/em-age/emage.code.git
 cd emage.code
 scripts/install.sh --target /path/to/your-project --platform cline
 ```
@@ -27,10 +27,11 @@ This installs, into your target project root:
 Also plain `AGENTS.md` at your project root — Cline auto-detects this file
 natively for cross-tool compatibility (confirmed during the platform
 integration work for this release), so no additional projection step is
-required to get workspace conventions loaded.
+required to get workspace conventions loaded. An `AGENTS.md` that emage.code
+did not write is saved as `AGENTS.md.before-emage-code` before it is replaced.
 
 **Scope note — subagents and slash commands are not included in this release.**
-emage.code ships 28 specialist subagents and 19 slash commands to other
+emage.code ships 28 specialist subagents and 18 slash commands to other
 platforms (Claude Code, Opencode, etc.), but **Cline support in this release
 covers only rules, skills, and the MCP staging file**. As of this writing, no
 confirmed on-disk format for Cline-native subagents (`.cline/agents/`) or
@@ -128,8 +129,13 @@ when you move to `@zereight/mcp-gitlab@3.1.2`: version 3.0.0 removed
 `GITLAB_READ_ONLY_MODE`, `GITLAB_ALLOWED_GROUPS`, `USE_GITLAB_WIKI`,
 `USE_MILESTONE` and `USE_PIPELINE`, and an active removed setting stops the
 server from starting (the generated entry sets none of them and keeps
-`GITLAB_PERMISSION_MODE`). Replacements: `implementation/PREREQUISITES.md`,
+`GITLAB_PERMISSION_MODE`). What to use instead: `implementation/PREREQUISITES.md`,
 "Server-side limits".
+
+**After an update:** `scripts/install.sh --update` changes only the files in your
+project. Compare the entries in Cline's own configuration with the new
+`.cline/mcp.json` and take over the new versions, first of all those of `gitlab`
+and `playwright`. Otherwise Cline goes on with the old servers.
 
 ## Troubleshooting: rules not loading
 

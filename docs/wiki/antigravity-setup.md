@@ -5,17 +5,19 @@ title: Antigravity Setup
 
 How to install and use emage.code with Antigravity (Google).
 
-Last updated: 2026-12-22. Based on: `docs/decisions/ADR-019-add-codex-and-antigravity.md` (accepted on 2026-12-22), `docs/plans/plan-240-codex-antigravity.md`, the files that the generator writes under `implementation/.agents/`, and the vendor pages listed at the end (read on 2026-12-22).
+Last updated: 2026-12-24. Based on: `docs/decisions/ADR-019-add-codex-and-antigravity.md` (accepted on 2026-12-22), `docs/plans/plan-240-codex-antigravity.md`, the files that the generator writes under `implementation/.agents/`, and the vendor pages listed at the end (read on 2026-12-22).
 
 > **Status: nothing was observed in a running Antigravity.** This guide is written from the vendor's documentation and from the generated files. The installer part is covered by the repository's own tests (T1007). What is still open is in [Not verified](#not-verified). The vendor documents an App (the IDE) and a CLI (`agy`). Where a page applies to one only, this guide says so.
 
 ## What is installed
 
 ```bash
-git clone https://gitlab.com/em-age/emage.code.git
+git clone --branch main https://gitlab.com/em-age/emage.code.git
 cd emage.code
 scripts/install.sh --target /path/to/your-project --platform antigravity
 ```
+
+**If the project already has emage.code for another assistant,** run the last command with `--update`. At the end run it once more with `--update` for your main assistant: `AGENTS.md` names the folders of the assistant that was installed last. An `AGENTS.md` that emage.code did not write is saved as `AGENTS.md.before-emage-code` before it is replaced.
 
 | Path in your project | What it does |
 |----------------------|--------------|

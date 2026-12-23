@@ -17,10 +17,12 @@ and validation super-gates (current release: v14.0.0).
 **Recommended:** use the installer from the repo root:
 
 ```bash
-git clone https://gitlab.com/em-age/emage.code.git
+git clone --branch main https://gitlab.com/em-age/emage.code.git
 cd emage.code
 scripts/install.sh --target <your-project> --platform claude-code
 ```
+
+An install without `--update` leaves every file that exists in the project's `docs/` as it is, the task ledgers included. An `AGENTS.md` or `CLAUDE.md` that emage.code did not write is saved before it is replaced ([Quick Start](quick-start#files-and-notes-the-installer-produces)).
 
 Update an existing project:
 

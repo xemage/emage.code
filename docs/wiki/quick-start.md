@@ -7,10 +7,12 @@ Get emage.code running in your project in five minutes.
 From a clone of this repository:
 
 ```bash
-git clone https://gitlab.com/em-age/emage.code.git
+git clone --branch main https://gitlab.com/em-age/emage.code.git
 cd emage.code
 scripts/install.sh --target /path/to/your-project --platform claude-code
 ```
+
+`main` holds the last release. Without `--branch main` you get `develop`, the development version.
 
 | Platform | `--platform` value |
 |----------|------------------|
@@ -24,6 +26,8 @@ scripts/install.sh --target /path/to/your-project --platform claude-code
 
 Makefile shortcut: `make install TARGET=/path/to/your-project PLATFORM=claude-code`
 
+**Your own files:** an install without `--update` leaves every file that exists in `docs/` as it is, your task lists included, and adds only missing ones. `AGENTS.md` and, for Claude Code, `CLAUDE.md` belong to emage.code: every run replaces them, and changes that you made in an installed one are not kept. One that emage.code did not write is saved first (see [Files and notes the installer produces](#files-and-notes-the-installer-produces)).
+
 **Update** an existing install (requires `AGENTS.md` in the target):
 
 ```bash
@@ -31,6 +35,8 @@ scripts/install.sh --target /path/to/your-project --platform claude-code --updat
 ```
 
 `--update` replaces each platform tree (`.github/`, `.opencode/`, `.claude/`, `.cline/`, `.clinerules/`) and keeps the files the harness never ships: `.claude/settings.json`, `.claude/settings.local.json`, and under `.github/` the `workflows/`, `ISSUE_TEMPLATE/`, `PULL_REQUEST_TEMPLATE.md`, `PULL_REQUEST_TEMPLATE`, `CODEOWNERS`, `dependabot.yml`, `dependabot.yaml`, `FUNDING.yml` and `copilot-instructions.md`. Each platform's MCP/settings config is merged, and so is an existing one on a plain install (no `--update`): the installer never overwrites a config wholesale. In `docs/tasks/`, the two ledgers are rewritten: `T<NNN>` task rows and the prose around the table are kept, other table rows are dropped with a warning, and a copy of the ledger as it was is saved first (`<ledger>.bak`, see below). In `.codex/` and `.agents/` it replaces and removes only the files that it wrote itself ([Codex Setup](codex-setup), [Antigravity Setup](antigravity-setup)).
+
+**To add an assistant** to a project that already has emage.code, run the update with the `--platform` value of the new one. At the end run it once more for your main assistant: `AGENTS.md` names the folders of the assistant that was installed last.
 
 To refresh only the harness projections (platform trees, MCP configs, `AGENTS.md`, and `CLAUDE.md` for Claude Code) and touch nothing under `docs/` or `implementation/`:
 
@@ -42,7 +48,7 @@ scripts/install.sh --target /path/to/your-project --platform claude-code --proje
 
 ### Files and notes the installer produces
 
-All of this is read from `scripts/install.sh`, `scripts/merge-mcp-json.py` and `scripts/merge-task-docs.py` on 2026-10-22; none of it was run for this page **(unverified by a run)**.
+Most of this was read from `scripts/install.sh`, `scripts/merge-mcp-json.py` and `scripts/merge-task-docs.py` on 2026-10-22 and not run for this page **(unverified by a run)**. The rows on `AGENTS.md`, `CLAUDE.md`, a file in the place of a folder and a removed server are from 2026-12-24, and the repository's tests cover them.
 
 **Files that can appear next to yours.** The installer writes through a temporary file or sibling and replaces the original in one step, so an interrupt leaves the old file or the new one, never a half-written one. The temporary names are removed on a normal failure; a leftover one means the process was killed hard, and you can delete it after you have looked at it.
 
@@ -50,6 +56,7 @@ All of this is read from `scripts/install.sh`, `scripts/merge-mcp-json.py` and `
 |------|-------|------------|
 | `.<name>.<random>.tmp`, for example `.mcp.json.k3x9a1.tmp` | Next to each merged MCP/settings config and its `.provenance.json` sidecar, and next to a merged task ledger | The merged text, written first and moved over the original with a rename. It has the mode of the file it replaces, so it is never more readable than the original |
 | `<ledger>.bak`, then `<ledger>.bak.2`, `.bak.3` ... | `docs/tasks/active-tasks.md.bak`, `docs/tasks/completed-tasks.md.bak` | A copy of the ledger as it was, saved only when the merge drops rows that are not `T<NNN>` task rows. An earlier backup is never overwritten |
+| `AGENTS.md.before-emage-code` and `CLAUDE.md.before-emage-code`, then `.2`, `.3` ... at the end | In the project root, next to the file | Your own `AGENTS.md` or `CLAUDE.md` as it was before the installer replaced it. An earlier copy is never overwritten. A file that still begins like ours is not saved, even if you changed it |
 | `<tree>.emage-new.<pid>` and `<tree>.emage-old.<pid>`, for example `.claude.emage-new.4242` | Next to a platform tree or runtime directory, only on `--update` or `--projections-only` **on a host without `rsync`** | The replacement tree is built beside the old one and swapped in with two renames. An interrupt or failure removes them (the old tree is put back if it was moved). If one is still there, the installer refuses to run until you remove it |
 
 With `rsync` installed, trees are synchronised in place and the two `emage` sibling names do not appear. Nothing the installer creates is group- or world-writable, whatever the source modes or your umask.
@@ -63,8 +70,11 @@ With `rsync` installed, trees are synchronised in place and the two `emage` sibl
 | A stricter value of yours was kept | `merge-mcp-json: note: <file>: kept your stricter value for mcpServers.gitlab.env.GITLAB_PERMISSION_MODE`: you set `readonly`, and it stays |
 | A key of yours was kept inside a generator-owned server | `merge-mcp-json: note: <file>: kept your key mcpServers.<server>.env.<KEY>` (also `environment` and `headers`) |
 | The top level of your config was not a JSON object | `... the top level of your file is not a JSON object, so the whole file was replaced by the generated config` |
+| A server that emage.code no longer ships was removed | `merge-mcp-json: note: <file>: pruned the retired generator server <names>`. If the `url`, `env`, `environment` or `headers` of your entry differed from ours, also `... <name> differs from the generated entry; its old content is not kept (copy the entry to another name and re-add it)` |
 | There is no provenance sidecar, so nothing could be pruned | `merge-mcp-json: note: <file>: there is no provenance sidecar at <path>, so no retired generator entry could be pruned; kept your server(s) <names>, which the generated config does not contain. If one is a retired generator entry, remove it by hand or run scripts/merge-mcp-json.py with --force-prune-keys <name>.` |
-| `CLAUDE.md` exists and differs from the generated one (Claude Code) | `note: replacing the existing <target>/CLAUDE.md with the generated one; its previous content is not kept.` `CLAUDE.md` is generator-owned in every mode |
+| There is an `AGENTS.md` or, for Claude Code, a `CLAUDE.md` that emage.code did not write | `note: replacing the existing <target>/AGENTS.md with the generated one; its content is saved as <target>/AGENTS.md.before-emage-code.` |
+| There is a `CLAUDE.md` of emage.code that differs from the new one, because you changed it or it is from another release (Claude Code) | `note: replacing the existing <target>/CLAUDE.md with the generated one; its previous content is not kept.` An `AGENTS.md` of emage.code is replaced without a note |
+| There is a file where `docs/` needs a folder, or the other way round | `error: <path> is a file, but emage.code needs a folder there.` and `Move or rename it and re-run. Nothing was written.` |
 | A ledger row is not a `T<NNN>` row | `warning: dropping non-conforming task row (ID must match T<NNN>): <row>`, then on standard output `back up <ledger> to <ledger>.bak (N row(s) dropped)` |
 | `--update` or `--projections-only` will replace a platform tree | `warning: --update replaces <target>/<dir> entirely (rsync --delete) ... Other local edits there will be lost.` |
 | A swap sibling already exists (no `rsync`) | `error: <tree>.emage-new.<pid> or <tree>.emage-old.<pid> already exists; remove it and re-run. Nothing was written.` |

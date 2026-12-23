@@ -45,7 +45,9 @@ loads a tool's description when it is needed, also for tools that the server's a
 setting this way since v2.1.287. An update of emage.code writes `false` again.
 
 To have a server's tools at hand from the start, add its entry with `"alwaysLoad": true` to your own settings for this
-project. Claude Code then uses your whole entry instead of the one in the project's file. For example:
+project. Claude Code then uses your whole entry instead of the one in the project's file. From then on this server
+is yours: an update of emage.code no longer changes its version or its limits. So copy the whole entry, and change
+the version yourself when a release does. For example:
 
 ```bash
 claude mcp add-json context7 '{"type":"http","url":"https://mcp.context7.com/mcp","alwaysLoad":true}'
@@ -211,7 +213,7 @@ The Python servers (`context-retriever`, `security-audit`, `poc-security-audit`)
 `filesystem`, `git` and `sequential-thinking` are no longer shipped (user decision 2026-12-20, "Remove all three (Recommended)"). `supabase` followed on 2026-12-21; its section is at the end of this one. Every supported assistant reads files and runs `git` with its own tools, and the models plan without a separate tool.
 
 - `install.sh --update` removes a generated entry when the `<file>.provenance.json` sidecar lists it. Otherwise delete the entry by hand, or run once per file and per name: `python3 scripts/merge-mcp-json.py --source <generated file> --dest <your file> --force-prune-keys filesystem`, then `git`, then `sequential-thinking`.
-- To keep one, copy its entry under a name of your own (for example `filesystem-mine`) before you update. Then you pin and update its version yourself.
+- To keep one, copy its entry under a name of your own (for example `filesystem-mine`) before you update. Then you pin and update its version yourself. Change the version at once: `mcp-server-git` 2026.10.10, the last one that we shipped, is in the range of 25 published advisories, five of them critical (a repository can make the server run a program of its own), and `@modelcontextprotocol/server-filesystem` 2.4.0 is in the range of six. On 2026-12-23 the versions with all fixes were `mcp-server-git` 2026.12.18 and `@modelcontextprotocol/server-filesystem` 2.5.0.
 - **On Opencode a server that stays is open to every agent.** Until now the generated agent files denied `filesystem_*`, `git_*` and `sequential-thinking_*`. These denials are gone, and they never covered a name of your own. This concerns an entry that you keep under your own name, an old entry that the update could not remove (no sidecar), and an entry in your global Opencode configuration. Read-only roles can call it too. A file server can read every file under its directory, including `.env*` files, and the git server has write tools. Delete what you do not need. For what you keep, add a top-level `permission` entry to `.opencode/opencode.json`, for example `"filesystem-mine_*": "deny"` with the real server name; `install.sh --update` keeps it. An allow in an agent file of your own overrides it; keep that file outside `.opencode/agents/`, because an update replaces that folder. Documented, not observed in a live run.
 
 #### `supabase` (T1004)

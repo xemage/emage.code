@@ -10,10 +10,10 @@ Copy this file to `docs/releases/vX.Y.Z.md` on the `release/vX.Y.Z` branch befor
 
 Latest release: vX.Y.Z
 
-Install with the installer from a clone of this repository:
+Install with the installer from a clone of this release. Without `--branch vX.Y.Z` you get the development version:
 
 ```bash
-git clone https://gitlab.com/em-age/emage.code.git
+git clone --branch vX.Y.Z https://gitlab.com/em-age/emage.code.git
 cd emage.code
 scripts/install.sh --target <your-project> --platform <name>
 ```
