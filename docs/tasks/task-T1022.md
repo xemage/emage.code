@@ -5,7 +5,7 @@
 **Status:** pending
 **Priority:** P0
 **Tier:** judgment
-**Depends on:** T1019, T1020, T1021
+**Depends on:** T1019, T1020, T1021, T1026, T1027
 **Affects:** —
 **Created:** 2026-12-22
 **Based on:** `docs/plans/plan-241-release-v14.md` (all addenda); `docs/artifacts/qa-gate-release-v14-v1.md`; `docs/artifacts/tech-lead-release-v14-v1.md`; `docs/artifacts/security-review-t1021-release-v14-v1.md`; `docs/artifacts/security-confirmation-t1016-sec-t660-t665-v2.md`; your agent file, § Release Gate Policy; skill `validation-gates` § Verdict Rules
@@ -17,6 +17,9 @@ The release document carries the results of the three gates and one release verd
 ## What to do
 
 1. **First commit: the document after the gates.** Work in the conditions and text findings of T1019, T1020 and T1021 that name the release document, and the result of the probe tag. The orchestrator names them in the dispatch message. The template's pointer sentence is gone before the check (item 10).
+   - Two or three gates have a text for the same place, for example for Cline, for MI-1 and for MI-5. The dispatch message holds one merged list; use it, not the single artifacts.
+   - T1026 moves the lines of `scripts/install.sh`. Read the eight lines that MI-12 names again (item 4, TD-T723-01).
+   - T1026 is one more line under Fixes. Count again for the verdict.
 2. **Second commit: the verdict.** Fill `## Gate Verdicts` and `## RELEASE VERDICT`:
    - `Issued at commit` is the first commit. `Independent check` stays pending until the tech lead has checked (items 3, 11 and 12).
    - One Conditions line for SEC-T660-01 and one for SEC-T665-01 (items 9, 43, 54.1 and 54.2): the grade; the user's words "Accept for v14.0.0 (Recommended)"; release v14.0.0; the plan as shown with its owner and fix; the deadline 2027-01-28; the question date 2026-12-23; "plan-241 Addendum 3, recorded in commit `aa812aec`", and Addendum 4 for the answers; T1016, version 2, with its date.

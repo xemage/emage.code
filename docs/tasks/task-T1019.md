@@ -31,6 +31,19 @@ On the commit that the dispatch message names, in your own worktree.
    - Python older than 3.11, if an interpreter is at hand: as the document says.
 8. **Rollback** as the Rollback Plan says, and forward again.
 
+## The check on the corrected commit (plan-241 Addendum 7)
+
+Version 1 of the artifact is a FAIL because of QA-T1019-01. After T1026, T1027 and the first commit of T1022 the orchestrator names the new commit. On it:
+
+1. The difference to `6c333609`: what changed, and which results of version 1 it touches.
+2. MI-9 as then written, in a project with task rows. Also without `--update`: the rows stay.
+3. An own `AGENTS.md` and an own `CLAUDE.md` in a first install.
+4. A new install and an update from v13.0.0 for each platform and for `all`, compared with version 1.
+5. The other corrected steps of the Migration Guide.
+6. `verify-release-docs.py --tag v14.0.0` shows only pending lines, and the branch pipeline is green. The orchestrator runs the full suite on the final commit.
+
+Output: `docs/artifacts/qa-gate-release-v14-v2.md`.
+
 ## Constraints
 
 - Your artifact is the only file that you write in the repository. No edit of a source, a document or the ledger.

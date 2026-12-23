@@ -818,3 +818,4 @@ Append-only log. Entries move here after the orchestrator marks a task `done`.
 | T1025 | Keep a stricter GitLab permission mode when the installer runs again | orchestrator | 2026-12-23 | `scripts/merge-mcp-json.py`, `tests/functional/test_merge_mcp_json_guards.py`; reviewed in T1024 |
 | T1017 | Release branch and version markers v14.0.0 | release-manager | 2026-12-23 | `release/v14.0.0`, commit `fec1daf1`; plan-241 Addendum 6 |
 | T1018 | Release document v14.0.0 | release-manager | 2026-12-23 | `docs/releases/v14.0.0.md`, commit `6bbe2a30`; plan-241 Addendum 6 |
+| T1020 | Tech lead review of v14.0.0 | tech-lead | 2026-12-23 | `docs/artifacts/tech-lead-release-v14-v1.md` (CONDITIONAL_PASS; C-1, C-3 and C-4 are in T1022, C-2 in T1021) |

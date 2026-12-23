@@ -3,7 +3,7 @@
 **Created:** 2026-12-22
 **Based on:** `docs/tracked-debt.md` (§ Next release checklist, § Accepted risks, § Dates); `docs/plans/plan-232-next-release.md` (v13.0.0, whose shape this follows); `docs/checkpoints/checkpoint-049-plan-240-codex-antigravity.md`; `CONTRIBUTING.md` § Cutting a release; skill `release-workflow`; ADR-011, ADR-015, ADR-016, ADR-017, ADR-018
 
-**Scopes:** `T1014` to `T1025`
+**Scopes:** `T1014` to `T1027`
 
 ## User decision (2026-12-22, verbatim)
 
@@ -241,3 +241,46 @@ The rows of both findings and item 43 in `docs/tracked-debt.md` still name v13.0
 - MI-2 shows the line that blocks the three tools only in JSON. In Codex it belongs into the TOML line `env = { GITLAB_PERMISSION_MODE = "modify", GITLAB_DENIED_TOOLS_REGEX = "..." }`.
 
 **Next:** T1019, T1020 and T1021 start on the commit that holds this addendum. The probe tag is asked of the user separately. It adds no commit, so the gates and the probe see the same files.
+
+## Addendum 7 (2026-12-23; the orchestrator's record): the results of T1019 and T1020, a correction of the installer, and two added tasks
+
+**T1019** (qa-engineer), `docs/artifacts/qa-gate-release-v14-v1.md`: **FAIL**. One step of the Migration Guide destroys data. A user who follows MI-9 and adds Codex or Antigravity to a project that already has emage.code gets two empty task lists, without a message and without a copy (QA-T1019-01, High). The rest works as the document says: 3297 tests without a failure, every new install, all five updates from v13.0.0, the four cases of this release and the rollback. The seven other findings are about texts and messages.
+
+**T1020** (tech-lead), `docs/artifacts/tech-lead-release-v14-v1.md`: **CONDITIONAL_PASS**. B-1 to B-7 match the code, and none is missing. One gap must be closed before the tag: in Cline the old `gitlab` and `playwright` servers go on running, but the document says that the update installs the new ones (TL-T1020-01; QA-T1019-02 is the same gap). The thirteen other findings are texts.
+
+**T1021** (security-engineer) is not finished. Its report is recorded here when the gate is closed.
+
+**What the orchestrator checked:**
+
+| Statement | Result |
+|---|---|
+| Without `--update` the installer empties the task lists | Confirmed in a throwaway project with three task rows: exit 0, nothing on stderr, no row left. The same happens when the same platform is installed a second time. In all, ten files under `docs/` and `AGENTS.md` lose what the user wrote in them. With `--update` the ten files stay |
+| A first install replaces an own `AGENTS.md` without a message | Confirmed. For an own `CLAUDE.md` there is a message, but no copy |
+| `GITLAB_MCP_OAUTH=true` stops the server in our entry (QA-T1019-03) | Confirmed in the code of 3.1.2 (`build/index.js:1007-1020`) |
+| The three GitLab tools are new in this version (TL-T1020-04) | Confirmed: none of them is in 2.2.5, all three are in 3.1.2 |
+
+**Decision: the installer is corrected, not only the text.** QA's new text for MI-9 would be enough for the verdict. But the loss does not need MI-9: it happens to everyone who runs the installer a second time without `--update`, in v13.0.0 too. For the MCP files the installer already follows the rule that a second run never loses the user's content. It now gets the same rule for `docs/`, `AGENTS.md` and `CLAUDE.md`. "Not in scope" above calls a change of the installer's tests right before the release the larger risk. That still holds for SEC-T950-01 and -02, which can wait without harm. A silent loss of data cannot. The change is small, its tests come first, and the tech lead, the security gate and QA look at it before the verdict.
+
+**Two added tasks:**
+
+| Task | Owner | What |
+|---|---|---|
+| T1026 | orchestrator | The installer keeps the files that a project has in `docs/`, and saves an own `AGENTS.md` or `CLAUDE.md` before it writes its own. Review: tech-lead |
+| T1027 | orchestrator | The same corrections in the guides outside the release document |
+
+**Where each finding goes:**
+
+| Finding | Task |
+|---|---|
+| QA-T1019-01, -05 | T1026; T1022 (MI-9, Install); T1027 (setup guides, Quick Start) |
+| QA-T1019-02, TL-T1020-01 | T1022 |
+| QA-T1019-03 | T1022; T1027 (`implementation/PREREQUISITES.md`) |
+| QA-T1019-04 | T1022; T1027 (README, five pages of the wiki, the template) |
+| QA-T1019-06, -07 | T1022; the size of the browser also T1026 and T1027 |
+| QA-T1019-08 | A row in `docs/tracked-debt.md` (T1027). The rule that gives the false alarm protects real tokens, so it is not changed right before a release |
+| TL-T1020-02 to -13 | T1022; -03 also T1027 |
+| TL-T1020-14 | T1026 (help text) and T1027. The tech lead proposed to do this after the release, so that QA's result stays valid. The installer changes now, so QA checks again anyway |
+
+**One point of Addendum 6 is withdrawn.** On Codex nobody needs the line that blocks the three GitLab tools: the entry of emage.code offers 44 tools there, and the three are not among them (tech lead; checked in `.codex/config.toml`). MI-2 says this instead of showing the line in TOML.
+
+**Order:** T1026 with its review, then T1027, then the first commit of T1022. On that commit QA checks again and the security gate reads the changes. The verdict follows after a full suite on the final commit. T1026 moves the lines of `scripts/install.sh` that MI-12 names, so T1022 reads them again (item 4).
