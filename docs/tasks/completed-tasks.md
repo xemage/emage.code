@@ -810,3 +810,9 @@ Append-only log. Entries move here after the orchestrator marks a task `done`.
 | T1009 | Security review of plan-240 | security-engineer | 2026-12-22 | `docs/artifacts/security-review-t1009-codex-antigravity-v1.md`, `-v2.md` |
 | T1010 | Code review of plan-240 | tech-lead | 2026-12-22 | `docs/artifacts/tech-lead-t1010-codex-antigravity-v1.md`, `-v2.md` |
 | T1012 | Review response and closeout of plan-240 | orchestrator | 2026-12-22 | !775; `docs/checkpoints/checkpoint-049-plan-240-codex-antigravity.md` |
+| T1014 | Release audit for v14.0.0 | tech-lead | 2026-12-23 | `docs/artifacts/release-next-audit-v3.md` (CONDITIONAL_PASS, no blocker) |
+| T1015 | Dependency, pin and image audit for v14.0.0 | devops-engineer | 2026-12-23 | `docs/artifacts/mcp-pin-audit-next-v3.md` |
+| T1016 | Dated statement on SEC-T660-01 and SEC-T665-01 for v14.0.0 | security-engineer | 2026-12-23 | `docs/artifacts/security-confirmation-t1016-sec-t660-t665-v1.md` (second look in T1024) |
+| T1023 | Playwright MCP pin 0.0.87 and the Node 26 floor | devops-engineer | 2026-12-23 | `implementation/knowledge/mcp/servers.yaml` (`@playwright/mcp` 0.0.87), `implementation/PREREQUISITES.md`, `docs/wiki/mcp-pin-bump-checklist.md` § 5; plan-241 Addendum 3 |
+| T1024 | Security review of T1023 and T1025, and the grades of the open findings | security-engineer | 2026-12-23 | `docs/artifacts/security-review-t1024-playwright-pin-v1.md` (CONDITIONAL_PASS; conditions met, plan-241 Addendum 3) |
+| T1025 | Keep a stricter GitLab permission mode when the installer runs again | orchestrator | 2026-12-23 | `scripts/merge-mcp-json.py`, `tests/functional/test_merge_mcp_json_guards.py`; reviewed in T1024 |

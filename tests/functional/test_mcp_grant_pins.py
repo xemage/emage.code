@@ -32,7 +32,7 @@ from tests.functional.test_mcp_package_pins import (
     EXPECTED_PLAYWRIGHT_GRANTS,
     GITLAB_EXPECTED_WRITES,
     GITLAB_FORBIDDEN_NAME,
-    PLAYWRIGHT_0_0_83_DEFAULT_TOOLS,
+    PLAYWRIGHT_DEFAULT_TOOLS,
     PLAYWRIGHT_EXCLUDED,
 )
 
@@ -469,7 +469,7 @@ def playwright_count_findings(text: str) -> list[str]:
                   r"(\d+) and (\d+) of them\)", text)
     if not m:
         return ["the wiki sentence about the default Playwright tools is missing"]
-    want = (len(PLAYWRIGHT_0_0_83_DEFAULT_TOOLS) - len(PLAYWRIGHT_EXCLUDED), len(PLAYWRIGHT_0_0_83_DEFAULT_TOOLS), min(sizes), max(sizes))
+    want = (len(PLAYWRIGHT_DEFAULT_TOOLS) - len(PLAYWRIGHT_EXCLUDED), len(PLAYWRIGHT_DEFAULT_TOOLS), min(sizes), max(sizes))
     if tuple(int(g) for g in m.groups()) != want:
         found.append(f"the wiki says {m.groups()}, the pinned sets give {want}")
     return found

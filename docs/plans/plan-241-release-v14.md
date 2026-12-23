@@ -1,0 +1,207 @@
+# plan-241 — Release v14.0.0: audit, prepare, gate, publish
+
+**Created:** 2026-12-22
+**Based on:** `docs/tracked-debt.md` (§ Next release checklist, § Accepted risks, § Dates); `docs/plans/plan-232-next-release.md` (v13.0.0, whose shape this follows); `docs/checkpoints/checkpoint-049-plan-240-codex-antigravity.md`; `CONTRIBUTING.md` § Cutting a release; skill `release-workflow`; ADR-011, ADR-015, ADR-016, ADR-017, ADR-018
+
+**Scopes:** `T1014` to `T1025`
+
+## User decision (2026-12-22, verbatim)
+
+> start preparing v14.0.0
+
+Before it the orchestrator had said what the release needs: release notes, migration steps, checks, the Security Engineer's new assessment of the two GitLab token risks and the user's new acceptance, and that the release merges, the test tag and the final tag each need the user's approval at that moment. The user had also been asked whether to wait for a live check of Codex and Antigravity first, and chose to start.
+
+## State at writing
+
+- Last release: v13.0.0, tag on `bcea3927` (2026-12-10). `develop` is at `0db3c1c7`. Root drift `[]`. Ledger 0 active, 806 completed.
+- **Version: v14.0.0, MAJOR.** Four MCP servers are removed (item 56). T1014 confirms or revises it.
+- What changed for users: the servers `filesystem`, `git`, `sequential-thinking` and `supabase` are gone (plans 237, 239); GitLab MCP 3.1.2 (batch AD); a shorter `AGENTS.md` and shorter rules (plan-237); smaller sessions on Claude Code; Codex and Antigravity (plan-240); the documented Python floor is 3.11.
+- **Release conditions:** items 43, 52.18, 54.1, 54.2, 55.1 to 55.3, 56, 57 and 58, and batch Q.
+- **Dates:** the tag must come before 2027-01-28 (item 43), and before 2027-04-12 for the image review date.
+
+## Tasks
+
+| Task | Owner | What |
+|---|---|---|
+| T1014 | tech-lead | Release audit of `v13.0.0..develop`: breaking changes, migration items, the checklist item by item, what the document must not claim |
+| T1015 | devops-engineer | Dependencies, pins and images: `audit-mcp-pins.py`, `pip-audit`, npm, image digests, dates |
+| T1016 | security-engineer | The dated statement on SEC-T660-01 and SEC-T665-01 for v14.0.0, with the scope of items 49 and 57 |
+| T1017 | release-manager | `release/v14.0.0`: version markers |
+| T1018 | release-manager | `docs/releases/v14.0.0.md` |
+| T1019 | qa-engineer | QA gate: suite, fresh install, `--update` from v13.0.0, rollback |
+| T1020 | tech-lead | Review by area |
+| T1021 | security-engineer | Security gate of the whole range, and the change of `docs/tracked-debt.md` since v47 (its rule 5) |
+| T1022 | release-manager | The verdict; the independent check by the tech-lead; the orchestrator's recorded comparison |
+
+The orchestrator puts the acceptance question to the user after T1016, recorded in this plan and pushed before it is asked (ADR-017). The probe tag `v14.0.0-gate.1` (item 52.18) and each publishing step need the user's approval at that moment.
+
+```mermaid
+graph TD
+  T1014 --> T1017
+  T1015 --> T1017
+  T1016 --> Q[question to the user]
+  Q --> T1018
+  T1017 --> T1018
+  T1018 --> P[probe tag]
+  T1018 --> T1019
+  T1018 --> T1020
+  T1018 --> T1021
+  T1019 --> T1022
+  T1020 --> T1022
+  T1021 --> T1022
+  P --> T1022
+  T1022 --> PUB[publishing]
+```
+
+## Risks
+
+| Risk | Mitigation |
+|---|---|
+| A new HIGH advisory in a pinned dependency | T1015 first; it blocks the release, no acceptance covers it |
+| Codex and Antigravity were never observed in a running client | The document says so (item 58); the user can do the check at any time before the tag |
+| The release tooling meets the tag for the first time since the silent CA check | The probe tag |
+| A user updates and loses a server that they used | Migration steps for each removed server |
+
+## Not in scope
+
+SEC-T950-01 and -02 (due now, not a release condition) and QA-T818-04 (the probe tag is deleted by hand, item 46): a change of the installer tests or the release tooling right before the release would be the larger risk. They come first after the release.
+
+## Constraints
+
+Subagents never merge, push, tag or release. No `docker` in a brief. `tests/golden/` is protected and `tests/golden/held-out/` is never opened. A root refresh needs the user's approval.
+
+## Approval
+
+- [ ] User approved on YYYY-MM-DD
+- [ ] Plan locked; a later revision is a new plan with the next free number
+
+## Addendum 1 (2026-12-23; the orchestrator's record): T1015, and two added tasks
+
+**T1015** (devops-engineer), `docs/artifacts/mcp-pin-audit-next-v3.md`: every gate command passes and no `--accept` is in use. Two shipped npm pins have open findings. The orchestrator checked them at the primary sources on 2026-12-23:
+
+| Finding | What the primary source says | Decision |
+|---|---|---|
+| **F-1** `@playwright/mcp@0.0.83` installs Chrome 155.0.8059.12 | Google, 2026-11-09: Stable 157.0.8103.50 fixes CVE-2026-125350, "Google is aware that an exploit for CVE-2026-125350 exists in the wild". CISA lists it since 2026-11-10. npm: 0.0.87 was published on 2026-12-10 with provenance and declares Node `>=20`; 0.0.88 is 5 days old, too young for the 7-day rule | Bump to 0.0.87 in this release: **T1023** |
+| **F-2** `@modelcontextprotocol/server-memory@1.0.0`, three repository advisories (medium, medium, low) | npm: there is no fixed 1.x; every version from 2.0.0 on declares Node `>=24`. emage.code supports Node 22, 24 and 26 | No bump in this release: it would take Node 22 away from users for a defect that needs a second local account or a process of the same user. The Security Engineer grades it (**T1024**); it is tracked in `docs/tracked-debt.md` |
+| **F-6** Node.js 26 below 26.15.1 | nodejs.org: CVE-2026-143945, critical, "affects every earlier release of the 26.x line", working exploit against 26.15.0; 24 and 22 are not affected | Not optional, as T1015 rated it: `implementation/PREREQUISITES.md` lines 4 and 250 name 26.15.0 as good enough. Corrected in **T1023** |
+
+F-3 (Docker Engine) and F-4 (GitLab Runner) are versions on the user's own hosts; the user is asked to record them (item 44). F-5 belongs to SEC-T973-03, F-7 and batch P are unchanged.
+
+| Task | Owner | What |
+|---|---|---|
+| T1023 | devops-engineer | `@playwright/mcp` 0.0.83 to 0.0.87 through `docs/wiki/mcp-pin-bump-checklist.md` § 1 with step 6; the Node 26 floor; the repository advisory list in step 4 |
+| T1024 | security-engineer | Review of T1023; the grades of F-1, F-2 and F-3; whether T1016's statement still holds after `servers.yaml` changed (its own condition) |
+
+T1017 now also waits for T1023 and T1024. The acceptance question is recorded and put to the user after T1024, because T1016 asks for a second look when `servers.yaml` changes. The new pin changes the generated MCP files at the repository root, so the root refresh needs the user's approval.
+
+## Addendum 2 (2026-12-23; the orchestrator's record): T1014, T1016, and one more task
+
+**T1014** (tech-lead), `docs/artifacts/release-next-audit-v3.md`: CONDITIONAL_PASS. Nothing in `v13.0.0..develop` blocks the release, and v14.0.0 as a MAJOR version is confirmed. The audit holds six breaking changes and a seventh that comes with T1023, 13 migration items, the checklist row by row and ten findings.
+
+| Finding | Decision |
+|---|---|
+| **TL-T1014-01** An installer run turns a user's `GITLAB_PERMISSION_MODE=readonly` into `modify` without a word | Reproduced by the orchestrator on five platforms. The audit proposed one more sentence in the guide. That would leave a protection that users must restore by hand after every update, and v14.0.0 itself sends former `GITLAB_READ_ONLY_MODE` users there. So the merge script is fixed: **T1025** |
+| **-02**, **-06**, **-10** | Rows in `docs/tracked-debt.md`; the release document covers them (MI-3, MI-11, a Known Issue) |
+| **-03** Old text in five places | Corrected now |
+| **-04**, **-08** Two wrong numbers in the checklist | Rows 58 (13 of 18 commands) and 55.3 (Node 26.15.1) corrected |
+| **-05** Old templates stay after an update | MI-7 of the release document |
+| **-07** Row 52.18 cannot be met as written | **Reading:** on the probe tag the two gate jobs must pass the hook. `release` needs both of them, both fail on a probe tag on purpose, and so it is skipped. It is read in the pipeline of the real tag; if the hook stops it there, nothing is published. The row says so now. T1024 reviews the change and T1021 confirms the row |
+| **-09** v13.0.0 ships GitLab MCP 2.2.5, in the range of GHSA-3fwh-c74v-78v3 | Fixed on `develop` (3.1.2). T1024 grades it, and MI-2 names it as a reason to update |
+
+**T1016** (security-engineer), `docs/artifacts/security-confirmation-t1016-sec-t660-t665-v1.md`: both findings stay `SECURITY:MEDIUM`, no fix is possible in the harness, the deadline is 2027-01-28 and the recommendation is to accept. It found readers of the token file that the guides did not name (SEC-T1016-01). The guides name them now, and item 59 covers the three older clients. **Item 59 is a release condition too**; the list in "State at writing" is older than it.
+
+| Task | Owner | What |
+|---|---|---|
+| T1025 | orchestrator | `scripts/merge-mcp-json.py` keeps a stricter `GITLAB_PERMISSION_MODE` and names it; tests over each shipped JSON config; three guides |
+
+**For T1018, against the audit's text:** MI-2 changes with T1025. A read-only user replaces `GITLAB_READ_ONLY_MODE=true` by `GITLAB_PERMISSION_MODE=readonly` before the update, and the installer of v14.0.0 keeps it. "Set `readonly` after every update" holds only for older installers. On Codex the table is first moved out of the generated block.
+
+**T1024 now also** reviews T1025 and the changes of `docs/tracked-debt.md`, and grades TL-T1014-01 and -09. T1017 waits for T1024. The two acceptance questions are recorded here after T1024, and put to the user together with the root refresh.
+
+## Addendum 3 (2026-12-23; the orchestrator's record): T1023, T1024 and T1025, and the questions for the user, recorded before they are asked
+
+**T1023** (devops-engineer) is accepted. `@playwright/mcp` is 0.0.87, and the browser is Chrome for Testing 160.0.8195.19. The orchestrator compared both versions: the same 25 tools under the same names, and the matcher tests pass against both vendor bundles. One statement of its checklist row was wrong and is corrected: `--enable-unsafe-swiftshader` is not new, 0.0.83 passes it too.
+
+**T1025** (orchestrator) is accepted after T1024's review. In 15 runs (five clients with a JSON file, each with `--update`, `--projections-only` and a plain run) the installer kept `readonly` and said so. Inside the generated block on Codex the value is still replaced; the guide now says that this happens without a message.
+
+**T1024** (security-engineer), `docs/artifacts/security-review-t1024-playwright-pin-v1.md`: CONDITIONAL_PASS. No finding of this review stays open above `SECURITY:LOW`, none needs the user's acceptance, and nothing in it changes T1016's two questions. The conditions for the merge are met with the commit that holds this addendum; the texts for the release document stay open until the tag:
+
+| Condition | Where |
+|---|---|
+| Guide texts of SEC-T1024-01, -02 and -03 | `implementation/PREREQUISITES.md`, `implementation/SECURITY.md` section 4.2, `docs/wiki/mcp-pin-bump-checklist.md` |
+| Rows and texts of SEC-T1024-04 | `docs/tracked-debt.md`: row 52.18, item 44, "By due point" and five new rows |
+| Texts for the release document | `docs/tasks/task-T1018.md` tells T1018 to use them |
+
+The orchestrator checked the review's claims at their sources before publishing them:
+
+| Claim | Result |
+|---|---|
+| Dates of the browser build and of the Stable fixes | Confirmed in Google's release feed. Between 2026-12-09 and 2026-12-23 no post says "in the wild". CISA's list of 2026-12-22 has one new Chromium entry since CVE-2026-125350: CVE-2024-3157, a flaw of 2024 |
+| `npx` takes its orders from the project folder (SEC-T1024-02) | Confirmed by a trial with npm 11.17.0 and dummy values: the project's `.npmrc` sent an exported variable to another address, and a package in `node_modules` and a shell named in `.npmrc` both ran |
+| The three advisories for `server-memory`, and that no fixed 1.x exists | Confirmed in the maintainers' list and the npm registry |
+| GitLab server 2.2.5: more than a dozen advisories, none for 3.1.2 | Confirmed: 20 (one of them only for the Docker image) and 0 |
+| GHSA-vhp9-2xfv-rrfv applies to a normal setup | Only after the session has switched on the toolset `users`, which it can do itself (run without a network, with a dummy token) |
+| Docker's flaw, F-3 | Published by Docker on 2026-10-01; T1015's 2026-12-21 is the date of the general database. Two newer advisories exist, so the target is 29.10.1 |
+
+Three sentences therefore differ from the review's text. The reviewer confirmed each of them on 2026-12-23, kept all grades, and agreed that neither of the two newer Docker advisories fires the out-of-cycle trigger of item 44:
+
+- `implementation/SECURITY.md` section 4.2, end of the new point: "(Tried with npm 11.17.0 on 2026-12-23.)"
+- MI-2, second sentence: "One that can apply to a normal setup: a hidden instruction in an issue can make your session switch on the server's download tool and overwrite files in your project (GHSA-vhp9-2xfv-rrfv, high, fixed in 2.3.0)."
+- SEC-T1015-03, last cell: "User: update to Docker Engine 29.10.1 or later (29.8.2 closes this flaw, 29.10.1 also CVE-2026-135124) and record the version in checklist § 5, best before the tag, at the latest at the next CI image review (by 2027-04-11). Not a release condition"
+
+The reviewer also corrected the next point of section 4.2, which now says "the two points above apply", and read the applied texts in the worktree: they match.
+
+**First test in Codex.** The user supplied a report on 2026-12-23, `docs/artifacts/codex-smoke-test-v1.md`. OpenAI's Dot ran the test on `develop` at `0db3c1c7`; its verdict is PARTIAL PASS. Codex CLI 0.172.0-alpha.2 found the 45 skills and listed the ten servers. No session started, because the client's sandbox helper failed in that cloud environment. So no agent, skill, server or command rule has run in Codex, and nobody has tried Antigravity: TD-T1009-01 stays open with what is left. The orchestrator repeated the parts that can be counted without the client, and they match. The texts that said "nothing was observed" are corrected in this commit.
+
+Both questions of T1016 said that nobody had tried Codex in a running client. That was no longer true, and nobody had been asked yet, so the security engineer wrote a version 2 first: `docs/artifacts/security-confirmation-t1016-sec-t660-t665-v2.md`. Scope, grade, recommendation and options are unchanged. In each question two things differ: the sentence about the two new clients, and the review that it cites. The engineer also reviewed the texts that record the test, and its corrections are applied word for word.
+
+**Full suite** on `51fbc5a3` in a clean worktree: 3297 tests, no failure, 24 skipped. All 24 are optional checks that this computer does not run by default: 17 need a running CWSO server, 5 need a switch for long runs with an embedding model, 1 needs the program `pip-audit`, and 1 needs the path of a Playwright bundle (run by hand with both bundles, 7 tests pass). The suite runs again on the final commit of this merge request.
+
+**On the day of the tag:** T1021 and the orchestrator read CISA's list and Google's posts again. If a Chrome flaw fixed after 2026-12-09 is used in attacks, SEC-T1024-03 becomes HIGH and blocks the tag.
+
+**The questions.** They are recorded here verbatim, committed and pushed before they are asked (ADR-017 R1), and put to the user on 2026-12-23 in one dialog: one question for each finding, and one for the root refresh.
+
+### Question for v14.0.0: SEC-T660-01
+
+> SEC-T660-01 (SECURITY:MEDIUM; the tool lists of the agents do not protect your GitLab login): accept it for v14.0.0? What it means: the agents run with your user's rights. An agent that is misled, for example by a hidden instruction on a web page, can read your GitLab token or the login of glab or git. It could then merge, tag, release or push as you, or pass the login on to someone who does, as far as that login allows. Who can read it: on Claude Code, GitHub Copilot, Codex and Antigravity every agent and the session, in some modes only after a question to you; on Cline the session; on Opencode the 15 agents with a shell, the built-in agents and your own agents, while the other 13 are kept out of the default token folder only. New since v13.0.0: Codex and Antigravity. No agent of emage.code has run in either yet: in a first test on 2026-12-23 Codex found the skills and listed the servers, but no session started, and Antigravity was not tried. What this question says about them comes from the vendors' pages. Also corrected: the earlier questions named only the agents with a shell on Claude Code and GitHub Copilot, which was too few. The security review T1016 (docs/artifacts/security-confirmation-t1016-sec-t660-t665-v2.md, 2026-12-23, made for v14.0.0 before this question) finds no fix inside emage.code. Some settings make misuse harder, none closes it. Plan: owner you (isolation) and devops-engineer (documentation); fix none possible in the harness; only you can close it: the GitLab server runs with a limited token under a separate OS user, in a container or in a virtual machine that the agents cannot read, and the account of the agents holds no glab or git login; GitLab and the client vendors could only reduce it. Deadline: the review on 2027-01-28, so v14.0.0 must be tagged before that day. Your acceptance for v13.0.0 does not cover v14.0.0.
+
+Options (label: description), verbatim:
+- "Accept for v14.0.0 (Recommended)": SEC-T660-01 ships in v14.0.0 as a known risk. The release document names it with T1016, this question's section in plan-241 with its commit and date, and the review on 2027-01-28. The acceptance covers v14.0.0 only.
+- "Isolate first": The release waits. You move the GitLab server and its token to a separate user, container or virtual machine and remove the glab and git logins from the account of the agents. Then the security engineer checks SEC-T660-01 again.
+
+### Question for v14.0.0: SEC-T665-01
+
+> SEC-T665-01 (SECURITY:MEDIUM; your own programs can read the GitLab token file, and the token can reach the disk): accept it for v14.0.0? What it means: with the recommended setup the token lies in a file in memory, not on disk. Two gaps remain. Every program that runs as you, an agent included, can read that file. And your computer can write memory to disk when it swaps or hibernates; without encryption the token is then readable there. Who can read the file: the same agents and sessions as in SEC-T660-01, on all six clients; Codex and Antigravity are new since v13.0.0, and no agent of emage.code has run in either yet. The swap and hibernation part depends on your computer, not on the client. The security review T1016 (docs/artifacts/security-confirmation-t1016-sec-t660-t665-v2.md, 2026-12-23, made for v14.0.0 before this question) finds no fix inside emage.code: it can neither separate your programs from each other nor control swap and hibernation. Plan: owner you (isolation) and devops-engineer (documentation); fix none possible in the harness; only you can close it: the GitLab server runs with a limited token under a separate OS user, in a container or in a virtual machine that the agents cannot read, the account of the agents holds no glab or git login, and swap and hibernation are encrypted or switched off; GitLab and the client vendors could only reduce it. Deadline: the review on 2027-01-28, so v14.0.0 must be tagged before that day. Your acceptance for v13.0.0 does not cover v14.0.0.
+
+Options (label: description), verbatim:
+- "Accept for v14.0.0 (Recommended)": SEC-T665-01 ships in v14.0.0 as a known risk. The release document names it with T1016, this question's section in plan-241 with its commit and date, and the review on 2027-01-28. The acceptance covers v14.0.0 only.
+- "Isolate first": The release waits. You set up the isolation of SEC-T660-01 and encrypt or switch off swap and hibernation. Then the security engineer checks SEC-T665-01 again.
+
+### Question for the root refresh
+
+> Do you approve refreshing the 20 installed files in this repository's root in the merge request of plan-241? Six are the MCP configurations of the clients: only the Playwright version changes, from 0.0.83 to 0.0.87. The other fourteen are the installed copies of two commands and one skill, whose text now names Codex and Antigravity, and the installer's own file list. A trial in a separate copy changed exactly these 20 files.
+
+Options (label: description), verbatim:
+- "Yes, refresh (Recommended)": The installer refreshes these 20 files, and the change goes into the merge request.
+- "Not now": The root keeps the old files, and the difference stays declared in the test baseline. This does not hold back the release.
+
+**The user's answers:** recorded in Addendum 4, verbatim, after they are given.
+
+## Addendum 4 (2026-12-23; the orchestrator's record): the user's answers, and the root refresh
+
+The questions of Addendum 3 were committed as `aa812aecc0e1350865f1569eb02793fec7e95bfb` and pushed on `agent/orchestrator/plan-241` before they were asked. They were put to the user on 2026-12-23 in one dialog. A script compared the dialog with version 2 of T1016: both questions and all options are identical. The answers, option labels verbatim:
+
+| Finding | Grade | Release | The user's answer, verbatim | Question date |
+|---|---|---|---|---|
+| SEC-T660-01 | `SECURITY:MEDIUM` | v14.0.0 | "Accept for v14.0.0 (Recommended)" | 2026-12-23 |
+| SEC-T665-01 | `SECURITY:MEDIUM` | v14.0.0 | "Accept for v14.0.0 (Recommended)" | 2026-12-23 |
+
+Both acceptances cover v14.0.0 only (ADR-011). They rest on T1016, version 2 (2026-12-23). The deadline is the review on 2027-01-28, so **2027-01-27 is the last possible day for the tag**. What voids them is listed in version 1 of T1016.
+
+The release document (T1018) and the verdict (T1022) cite: "plan-241 Addendum 3, recorded in commit `aa812aec`, question put on 2026-12-23", and for the answers this addendum. This merge request is squashed, so that commit does not reach `develop`; it stays reachable through the merge request's own ref. The merge request and the squash commit are added in Addendum 5. Before the first publishing step the orchestrator compares the verdict's record with Addendum 3 and this addendum, with each finding's id, grade and question date (items 54.1 and 54.2), and stops if anything differs.
+
+The rows of both findings and item 43 in `docs/tracked-debt.md` still name v13.0.0. They are updated on the release branch, where T1021 reviews them (rule 1 of that file).
+
+**The root refresh.** The user's answer, verbatim: "Yes, refresh (Recommended)". The installer changed exactly the 20 declared files, byte for byte as in the trial, and `tests/_baselines/root-install-drift.json` is empty again.
+
+**Next:** the full suite on the final commit, the merge into `develop`, then the release branch (T1017, T1018).

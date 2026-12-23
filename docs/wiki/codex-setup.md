@@ -5,9 +5,9 @@ title: Codex Setup
 
 How to install and use emage.code with Codex (OpenAI).
 
-Last updated: 2026-12-22. Based on: `docs/decisions/ADR-019-add-codex-and-antigravity.md` (accepted on 2026-12-22), `docs/plans/plan-240-codex-antigravity.md`, the files that the generator writes under `implementation/.codex/` and `implementation/.agents/skills/`, and the vendor pages listed at the end (read on 2026-12-22).
+Last updated: 2026-12-23. Based on: `docs/decisions/ADR-019-add-codex-and-antigravity.md` (accepted on 2026-12-22), `docs/plans/plan-240-codex-antigravity.md`, `docs/artifacts/codex-smoke-test-v1.md`, the files that the generator writes under `implementation/.codex/` and `implementation/.agents/skills/`, and the vendor pages listed at the end (read on 2026-12-22).
 
-> **Status: nothing was observed in a running Codex.** This guide is written from the vendor's documentation and from the generated files. The installer part is covered by the repository's own tests (T1007). What is still open is in [Not verified](#not-verified). The guide is written for the Codex CLI; the vendor pages also name the IDE extension and the ChatGPT desktop app, and this guide does not check them.
+> **Status: only the first steps were observed in a running Codex.** On 2026-12-23 Codex CLI 0.172.0-alpha.2 on Linux found the 45 skills of an installed project and listed the ten servers. That build is a pre-release, older than version 0.179.0, whose documentation this guide follows. No session started in that test, so no agent, skill, server or command rule has run in Codex yet. Everything else in this guide is written from the vendor's documentation and from the generated files. The installer part is covered by the repository's own tests (T1007). What is still open is in [Not verified](#not-verified). The guide is written for the Codex CLI; the vendor pages also name the IDE extension and the ChatGPT desktop app, and this guide does not check them.
 
 ## What is installed
 
@@ -151,7 +151,7 @@ Codex has no tool list for one agent. An agent gets the sandbox, the approvals a
 
 Things that change the table, from the vendor pages:
 
-- Your own approval and sandbox settings apply. emage.code writes none (ADR-019 D5). **Who answers a question is your setting `approvals_reviewer`.** The CLI asks you (`user`). The desktop app by default lets a second model answer (`auto_review`). `AGENTS.md` asks for your own approval before a push, a tag or a merge, so set `approvals_reviewer = "user"` in `~/.codex/config.toml`. With `--yolo` there is no sandbox and no question, for subagents too.
+- Your own approval and sandbox settings apply. emage.code writes none (ADR-019 D5). **Who answers a question is your setting `approvals_reviewer`.** The CLI asks you (`user`). The desktop app by default lets a second model answer (`auto_review`). `AGENTS.md` asks for your own approval before a push, a tag or a merge, so set `approvals_reviewer = "user"` in `~/.codex/config.toml`. With `--yolo` there is no sandbox and no question, for subagents too. In the test of 2026-12-23 Codex could not build its sandbox on a cloud machine and started no session. If you see such an error, do not switch the sandbox off: it keeps a command from the network until the command is approved.
 - Destructive MCP tool calls always need approval when the tool advertises a destructive annotation (vendor page "Agent approvals & security").
 - The vendor documents five feature keys that a custom agent file can set to `false`: `features.shell_tool`, `features.apps`, `features.plugins`, `features.memories` and `features.request_permissions_tool`. emage.code sets `apps`, `plugins` and `request_permissions_tool` to `false` in every agent. `shell_tool` stays on, because the agents read files with it.
 - Permission profiles (beta) can deny reads of a path. They replace the older sandbox settings, so emage.code writes none, because it could loosen yours (ADR-019 D5).
@@ -196,11 +196,13 @@ From the vendor pages only.
 
 ## Not verified
 
-emage.code has not run this in Codex. Please go through this list once and report what differs.
+A line with a check mark was observed once, on 2026-12-23 with Codex CLI 0.172.0-alpha.2 on Linux. The other lines are open. Please go through them once and report what differs.
 
-- [ ] Start `codex` in the project root and trust the project. `/mcp` lists ten servers and not `hindsight` or `cwso`.
+- [x] In a trusted project `codex mcp list` lists the ten servers and not `hindsight` or `cwso`.
+- [ ] Start `codex` in the project root and trust the project. The servers start, and `/mcp` shows them.
 - [ ] A call of a `gitlab` or `memory` tool asks for approval. A call of a `brave` tool does or does not ask (the default is not stated by the vendor).
-- [ ] `/skills` lists the `emage-*` skills. `$emage-new-project` starts the workflow.
+- [x] Codex finds the 45 skills, 18 of them `emage-*`.
+- [ ] `$emage-new-project` starts the workflow.
 - [ ] Asking for `qa-engineer` by name starts that agent, and `/subagents` shows its thread.
 - [ ] `codex execpolicy check` (command in [Troubleshooting](#troubleshooting)) reports `prompt` for `git push`.
 - [ ] After `export BRAVE_API_KEY=...` the `brave` server connects. With the variable unset, note what happens.
@@ -212,7 +214,7 @@ emage.code has not run this in Codex. Please go through this list once and repor
 
 ## Vendor pages used
 
-Read on 2026-12-22. They are the source of every statement above about Codex.
+Read on 2026-12-22. They are the source of every statement above about Codex, except the status line and the two checked lines under [Not verified](#not-verified).
 
 - [MCP](https://learn.chatgpt.com/docs/extend/mcp)
 - [Configuration reference](https://learn.chatgpt.com/docs/config-file/config-reference), [Config basics](https://learn.chatgpt.com/docs/config-file/config-basic), [Advanced config](https://learn.chatgpt.com/docs/config-file/config-advanced)

@@ -40,7 +40,7 @@ PROJECTIONS = [
 EXACT_VERSION = re.compile(r"^(@[a-z0-9-]+/)?[a-z0-9._-]+@\d+\.\d+\.\d+$")
 APPROVED_NPX_PINS = {
     "gitlab": "@zereight/mcp-gitlab@3.1.2",
-    "playwright": "@playwright/mcp@0.0.83",
+    "playwright": "@playwright/mcp@0.0.87",
     "memory": "@modelcontextprotocol/server-memory@1.0.0",
     "brave": "@brave/brave-search-mcp-server@2.2.0",
     "toolradar": "toolradar-mcp@2.1.0",
@@ -65,7 +65,7 @@ BLOCKED_ORIGINS = ";".join([
     "*@*",
 ])
 PLAYWRIGHT_ARGS = [
-    "-y", "@playwright/mcp@0.0.83", "--headless", "--isolated", "--browser", "chromium",
+    "-y", "@playwright/mcp@0.0.87", "--headless", "--isolated", "--browser", "chromium",
     "--sandbox", "--block-service-workers", "--no-webmcp", "--blocked-origins", BLOCKED_ORIGINS,
 ]
 PLAYWRIGHT_ENTRY_PATHS = {
@@ -233,7 +233,7 @@ class McpPackagePinTests(unittest.TestCase):
             rel = path.relative_to(REPO_ROOT)
             for key in ("docker-mcp", "postgres-mcp", '"docker":', '"postgresql":'):
                 self.assertNotIn(key, text, f"{key} in {rel}")
-            self.assertIn("@playwright/mcp@0.0.83", text, rel)
+            self.assertIn("@playwright/mcp@0.0.87", text, rel)
             if path.parts[-2:] == (".vscode", "mcp.json"):
                 continue  # core servers (+ the two Python security servers, T690) only on the github platform
             for gone in ("server-filesystem", "server-sequential-thinking", "mcp-server-git"):
@@ -307,6 +307,7 @@ class McpPackagePinTests(unittest.TestCase):
     def test_merge_script_keeps_the_hardened_args_and_prunes_the_retired_fetch_entry(self):
         old = {"mcpServers": {
             "fetch": {"command": "npx", "args": ["-y", "mcp-fetch-server@1.1.2"]},
+            # An install from before T1023 (the previous pin): the update must move it to PLAYWRIGHT_ARGS.
             "playwright": {"command": "npx", "args": ["-y", "@playwright/mcp@0.0.83"]},
             "mine": {"command": "x", "args": []},
         }}
@@ -395,9 +396,10 @@ EXPECTED_PLAYWRIGHT_GRANTS = {
         "browser_find", "browser_select_option", "browser_handle_dialog", "browser_console_messages"},
     "demo-agent": _COMMON_READ | _INTERACT | {"browser_navigate_back", "browser_hover", "browser_resize"},
 }
-# The 25 tools `@playwright/mcp@0.0.83` registers by default (no --caps), read from a live
-# `tools/list` and from the README at tag v0.0.83 (docs/artifacts/mcp-tool-name-mapping-v1.md).
-PLAYWRIGHT_0_0_83_DEFAULT_TOOLS = {
+# The 25 tools `@playwright/mcp@0.0.87` registers by default (no --caps), read from a live `tools/list` with the
+# shipped arguments (T1023, 2026-12-23: the same 25 names as 0.0.83, which docs/artifacts/mcp-tool-name-mapping-v1.md
+# first read; a pin bump re-reads the list, checklist section 1 step 6a).
+PLAYWRIGHT_DEFAULT_TOOLS = {
     "browser_click", "browser_close", "browser_console_messages", "browser_drag", "browser_drop",
     "browser_emulate_media", "browser_evaluate", "browser_file_upload", "browser_fill_form", "browser_find",
     "browser_handle_dialog", "browser_hover", "browser_navigate", "browser_navigate_back",
@@ -465,7 +467,7 @@ class PlaywrightGrantSetTests(unittest.TestCase):
     def test_grants_are_real_tools_and_exclude_the_dangerous_ones(self):
         for slug, expected in EXPECTED_PLAYWRIGHT_GRANTS.items():
             with self.subTest(agent=slug):
-                self.assertLessEqual(expected, PLAYWRIGHT_0_0_83_DEFAULT_TOOLS)
+                self.assertLessEqual(expected, PLAYWRIGHT_DEFAULT_TOOLS)
                 self.assertFalse(expected & PLAYWRIGHT_EXCLUDED)
 
     def test_nobody_lists_the_unsafe_tool_or_a_wildcard_playwright_grant(self):
@@ -500,7 +502,7 @@ class PlaywrightGrantSetTests(unittest.TestCase):
         self.assertEqual(len(deny), 6)
         self.assertEqual(len(set(deny)), 6, "no duplicate")
         self.assertEqual(set(deny), PLAYWRIGHT_EXCLUDED)
-        self.assertLessEqual(set(deny), PLAYWRIGHT_0_0_83_DEFAULT_TOOLS)
+        self.assertLessEqual(set(deny), PLAYWRIGHT_DEFAULT_TOOLS)
         for slug, granted in EXPECTED_PLAYWRIGHT_GRANTS.items():
             self.assertFalse(granted & set(deny), f"{slug} is granted a tool that the server-level denial removes")
         # the singular is denied, the plural stays grantable
@@ -966,7 +968,7 @@ class MergeScriptPruneTests(unittest.TestCase):
         self.assertNotIn("fetch", merged)
 
     def test_user_owned_playwright_local_entry_survives_the_merge(self):
-        local = {"command": "npx", "args": ["-y", "@playwright/mcp@0.0.83", "--headless"]}
+        local = {"command": "npx", "args": ["-y", "@playwright/mcp@0.0.87", "--headless"]}
         old_fetch = {"command": "npx", "args": ["-y", "mcp-fetch-server@1.1.2"]}
         for with_sidecars in (False, True):
             result, merged = self._merge({"playwright-local": local, "fetch": old_fetch},

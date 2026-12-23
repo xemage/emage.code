@@ -335,5 +335,68 @@ class AntigravityShapeTests(unittest.TestCase):
                 self.assertEqual(self.merge(dest, source)[0], source)
 
 
+class StricterSettingTests(unittest.TestCase):
+    """TL-T1014-01: a merge used to turn your `GITLAB_PERMISSION_MODE=readonly` back into the generated `modify`
+    without a word. A stricter value stays, every other one is replaced, and both are said."""
+
+    KEY = "GITLAB_PERMISSION_MODE"
+    CONFIGS = ((".mcp.json", "mcpServers", "env"), (".vscode/mcp.json", "servers", "env"),
+               (".opencode/opencode.json", "mcp", "environment"), (".cline/mcp.json", "mcpServers", "env"),
+               (".agents/mcp_config.json", "mcpServers", "env"))
+
+    def run_over(self, rel: str, wrapper: str, block: str, mode: object) -> tuple[dict, dict, str]:
+        """(the user's file, the merged file, stderr) of a run over the shipped config with `mode` in it."""
+        source = REPO / "implementation" / rel
+        user = json.loads(source.read_text(encoding="utf-8"))
+        user[wrapper]["gitlab"][block][self.KEY] = mode
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp) / "d.json"
+            dest.write_text(json.dumps(user), encoding="utf-8")
+            result = _merge(source, dest)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            return user, json.loads(dest.read_text(encoding="utf-8")), result.stderr
+
+    def test_readonly_survives_on_every_platform_and_is_named(self):
+        for rel, wrapper, block in self.CONFIGS:
+            with self.subTest(file=rel):
+                user, merged, stderr = self.run_over(rel, wrapper, block, "readonly")
+                self.assertEqual(merged, user)
+                self.assertIn(f"kept your stricter value for {wrapper}.gitlab.{block}.{self.KEY}\n", stderr)
+
+    def test_a_looser_or_unknown_value_is_replaced_and_named(self):
+        # The pinned server compares the exact string; an empty one means `full`, any other stops it.
+        for mode in ("full", "", "READONLY", "readonly ", "${GITLAB_PERMISSION_MODE:-readonly}", None, True,
+                     ["readonly"], {"readonly": "readonly"}):
+            for rel, wrapper, block in self.CONFIGS:
+                with self.subTest(file=rel, mode=mode):
+                    _, merged, stderr = self.run_over(rel, wrapper, block, mode)
+                    self.assertEqual(merged, json.loads((REPO / "implementation" / rel).read_text(encoding="utf-8")))
+                    self.assertIn(f"replaced your value for {wrapper}.gitlab.{block}.{self.KEY}\n", stderr)
+
+    def test_the_generated_value_gets_no_note(self):
+        for rel, wrapper, block in self.CONFIGS:
+            with self.subTest(file=rel):
+                self.assertEqual(self.run_over(rel, wrapper, block, "modify")[2], "")
+
+    def test_the_notes_hold_names_only(self):
+        for mode, kind in (("readonly", "stricter"), ("full", "replaced")):
+            notes: list = []
+            MERGER_MODULE.merge_json({"mcpServers": {"gitlab": {"env": {self.KEY: mode}}}},
+                                     {"mcpServers": {"gitlab": {"env": {self.KEY: "modify"}}}}, notes=notes)
+            self.assertEqual(notes, [(kind, f"mcpServers.gitlab.env.{self.KEY}")])
+
+    def test_a_generated_value_that_became_stricter_wins(self):
+        merged = MERGER_MODULE.merge_json({"mcpServers": {"gitlab": {"env": {self.KEY: "modify"}}}},
+                                          {"mcpServers": {"gitlab": {"env": {self.KEY: "readonly"}}}})
+        self.assertEqual(merged["mcpServers"]["gitlab"]["env"][self.KEY], "readonly")
+
+    def test_no_other_key_server_or_place_is_kept(self):
+        for name, block, key in (("gitlab", "env", "GITLAB_API_URL"), ("other", "env", self.KEY),
+                                 ("gitlab", "args", self.KEY)):
+            with self.subTest(name=name, block=block, key=key):
+                source = {"mcpServers": {name: {block: {key: "modify"}}}}
+                self.assertEqual(MERGER_MODULE.merge_json({"mcpServers": {name: {block: {key: "readonly"}}}}, source), source)
+
+
 if __name__ == "__main__":
     unittest.main()

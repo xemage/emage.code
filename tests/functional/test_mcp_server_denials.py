@@ -450,7 +450,7 @@ class MergeTests(unittest.TestCase):
         self.assertEqual(self.merged_effect(merged, "browser_click"), "ask")
 
     def test_opencode_playwright_local_is_not_denied(self):
-        user = {"mcp": {"playwright-local": {"type": "local", "command": ["npx", "-y", "@playwright/mcp@0.0.83"]}}}
+        user = {"mcp": {"playwright-local": {"type": "local", "command": ["npx", "-y", "@playwright/mcp@0.0.87"]}}}
         for with_sidecar in (False, True):
             with self.subTest(sidecar=with_sidecar):
                 merged = self.merge("opencode", user, with_sidecar)
