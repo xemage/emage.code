@@ -215,3 +215,29 @@ The rows of both findings and item 43 in `docs/tracked-debt.md` still name v13.0
 **The release branch** `release/v14.0.0` starts from `develop` at `b91e1ac9`. Its first commit holds this addendum, the full briefs of the three gates and the verdict (T1019 to T1022), and three changed entries in `docs/tracked-debt.md`: the rows of SEC-T660-01 and SEC-T665-01, and item 43. They now name the user's acceptance for v14.0.0. T1021 reviews them (rule 1 of that file).
 
 **Next:** the release manager sets the version markers (T1017) and writes the release document (T1018), in this order. Then the probe tag, with the user's approval at that moment, and the three gates.
+
+## Addendum 6 (2026-12-23; the orchestrator's record): the markers and the release document, and the start of the gates
+
+**T1017** (`fec1daf1`) and **T1018** (`6bbe2a30`) are accepted. The nine markers name v14.0.0. `docs/releases/v14.0.0.md` has 35 KB; the document of v13.0.0 has 54 KB. `verify-release-docs.py --tag v14.0.0` reports only the 13 pending verdict lines.
+
+**A blocker, solved.** `check-version-consistency.py` reads a path to an older release document as a statement about the current release. Two rows under "Accepted risks" in `docs/tracked-debt.md` had such a path, so the gate, one test and the pipeline would have failed. The rows now say "that version's release document". Nothing else in them changed. T1021 reviews them with the other changes of that file.
+
+**What the orchestrator checked,** in throwaway projects and at the sources:
+
+| Statement in the document | Result |
+|---|---|
+| An update removes the old `gitlab` flags without a message, keeps `readonly` and the deny line, and names the four removed servers | Confirmed on Claude Code, from v13.0.0 to this branch |
+| On Codex a change inside the generated block is lost without a message; a table below the block stays, and the installer says what it leaves out | Confirmed |
+| `claude mcp add-json` with `"alwaysLoad": true` | Claude Code 2.1.314 writes the entry (tried with a temporary home folder). That this entry wins and loads the tools at the start is the vendor's statement |
+| A scheduled prompt cannot start a command that only the user may start | The vendor's statement |
+| The quoted messages, the 13 commands and the replacements of the five old settings | Confirmed in the code |
+| Text sizes and benchmark numbers | Measured again, and compared with the report |
+
+**One passage of the wiki was wrong.** `docs/wiki/mcp-servers.md` advised `claude mcp add --scope local` to have a server's tools from the start. That command has no option for `alwaysLoad`. The page now shows `claude mcp add-json`.
+
+**Two small points for T1022,** so that no gate has to report them again:
+
+- K-52 compares the browser's version number with Google's stable version without a date. It gets "On 2026-12-23".
+- MI-2 shows the line that blocks the three tools only in JSON. In Codex it belongs into the TOML line `env = { GITLAB_PERMISSION_MODE = "modify", GITLAB_DENIED_TOOLS_REGEX = "..." }`.
+
+**Next:** T1019, T1020 and T1021 start on the commit that holds this addendum. The probe tag is asked of the user separately. It adds no commit, so the gates and the probe see the same files.

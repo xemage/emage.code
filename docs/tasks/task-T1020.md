@@ -2,7 +2,7 @@
 
 **ID:** T1020
 **Owner:** tech-lead
-**Status:** pending
+**Status:** in_progress
 **Priority:** P0
 **Tier:** judgment
 **Depends on:** T1018

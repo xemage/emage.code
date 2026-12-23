@@ -42,9 +42,16 @@ Most require additional credentials — see [`servers.yaml`](https://gitlab.com/
 Every server in the generated `.mcp.json` carries `"alwaysLoad": false`: Claude Code sends the names of its tools and
 loads a tool's description when it is needed, also for tools that the server's author marked to load at the start
 (Context7: 2,200 tokens on every turn, measured with `/context` on 2026-12-22; plan-240, T1013). Claude Code reads the
-setting this way since v2.1.287. An update of emage.code writes `false` again. To have a
-server's tools at hand from the start, define the server under the same name in your own local scope
-(`claude mcp add --scope local`), which takes precedence over the project's file.
+setting this way since v2.1.287. An update of emage.code writes `false` again.
+
+To have a server's tools at hand from the start, add its entry with `"alwaysLoad": true` to your own settings for this
+project. Claude Code then uses your whole entry instead of the one in the project's file. For example:
+
+```bash
+claude mcp add-json context7 '{"type":"http","url":"https://mcp.context7.com/mcp","alwaysLoad":true}'
+```
+
+`claude mcp add` has no option for this setting.
 
 ## Codex and Antigravity
 

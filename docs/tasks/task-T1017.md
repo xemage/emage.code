@@ -2,12 +2,13 @@
 
 **ID:** T1017
 **Owner:** release-manager
-**Status:** in_progress
+**Status:** done
 **Priority:** P0
 **Tier:** standard
 **Depends on:** T1014, T1015, T1023, T1024, T1025
 **Affects:** —
 **Created:** 2026-12-22
+**Completed:** 2026-12-23
 **Based on:** `docs/plans/plan-241-release-v14.md` (Addenda 1 and 2); `docs/artifacts/release-next-audit-v3.md` § 12
 
 ## Objective
