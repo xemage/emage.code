@@ -24,6 +24,8 @@ scripts/install.sh --target <your-project> --platform <name>
 | Opencode | `opencode` |
 | Claude Code | `claude-code` |
 | Cline | `cline` |
+| Codex | `codex` |
+| Antigravity | `antigravity` |
 | All platforms | `all` |
 
 Update an existing install: add `--update`. `scripts/install.sh --help` lists every option.

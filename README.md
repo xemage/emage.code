@@ -61,8 +61,9 @@ Use [`implementation/`](implementation/README.md) for all development work.
 | Codex (OpenAI) | `.codex/` + `.agents/skills/` | `.toml` agents, `config.toml` (MCP servers), `.rules` command rules, skills; setup: [Codex Setup](docs/wiki/codex-setup.md) |
 | Antigravity (Google) | `.agents/` | `.md` agents (`tools` list), `.md` rules (`trigger` frontmatter), skills, `mcp_config.json`; setup: [Antigravity Setup](docs/wiki/antigravity-setup.md) |
 
-Codex and Antigravity are added by plan-240 (ADR-019, status proposed). Nothing has been
-observed in a running Codex or Antigravity yet; both setup guides end with a
+Codex and Antigravity are new in v14.0.0 (ADR-019). In a first
+test Codex found the skills and listed the servers. No session has run in it
+yet, and nobody has tried Antigravity. Both setup guides end with a
 "Not verified" check list. `cwso` and `hindsight` are not written for them, and
 the guides say how to add them to your personal configuration.
 

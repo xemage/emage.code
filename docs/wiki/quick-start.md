@@ -59,7 +59,8 @@ With `rsync` installed, trees are synchronised in place and the two `emage` sibl
 | When | What it says (quoted in part) |
 |------|-------------------------------|
 | An existing MCP/settings config is not valid JSON, or it (or its directory) cannot be replaced | `merge-mcp-json: <file> is not valid JSON (...); nothing was written. Fix or remove the file and re-run.` or `... or its directory is not writable; nothing was written. Fix the permissions and re-run.` The run stops before anything is written |
-| A rule of yours was replaced | `merge-mcp-json: note: <file>: replaced your value for permission.<key>...`: a Playwright `permission` rule of yours that the generated `deny` overrides |
+| A rule of yours was replaced | `merge-mcp-json: note: <file>: replaced your value for permission.<key>...`: a Playwright `permission` rule of yours that the generated `deny` overrides. The same words name a `GITLAB_PERMISSION_MODE` of yours that was not stricter than the generated `modify` |
+| A stricter value of yours was kept | `merge-mcp-json: note: <file>: kept your stricter value for mcpServers.gitlab.env.GITLAB_PERMISSION_MODE`: you set `readonly`, and it stays |
 | A key of yours was kept inside a generator-owned server | `merge-mcp-json: note: <file>: kept your key mcpServers.<server>.env.<KEY>` (also `environment` and `headers`) |
 | The top level of your config was not a JSON object | `... the top level of your file is not a JSON object, so the whole file was replaced by the generated config` |
 | There is no provenance sidecar, so nothing could be pruned | `merge-mcp-json: note: <file>: there is no provenance sidecar at <path>, so no retired generator entry could be pruned; kept your server(s) <names>, which the generated config does not contain. If one is a retired generator entry, remove it by hand or run scripts/merge-mcp-json.py with --force-prune-keys <name>.` |

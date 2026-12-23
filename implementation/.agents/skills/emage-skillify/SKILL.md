@@ -45,10 +45,10 @@ Two reasons the path is not a free choice:
   that the per-platform folders are projections that must not be edited by hand.
   `implementation/scripts/sync.mjs` deletes each platform output directory before regenerating it,
   so a hand-written skill there is destroyed, never reaches the source tree or
-  `implementation/registry/`, and never appears in the other three platforms.
+  `implementation/registry/`, and never appears on the other platforms.
 - **In an installed target, one platform folder is not enough.** `AGENTS.md` § Skill Workflow
-  requires agents to "check applicable skills in the active platform projection" and lists all four
-  folders. A skill written to only one of them is invisible to any agent running on the other three.
+  requires agents to "check applicable skills in the active platform projection" and lists the
+  folder of each platform. A skill written to only one of them is invisible to agents that read another.
   Where a project installed a single platform, "every folder that exists" is that one folder.
 
 ### Generate the Skill File
