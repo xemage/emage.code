@@ -317,3 +317,29 @@ The rows of both findings and item 43 in `docs/tracked-debt.md` still name v13.0
 **The review class of T1026 and T1027 is security-relevant** (ADR-018 § 2 names `scripts/`, `implementation/PREREQUISITES.md` and `docs/wiki/mcp-servers.md`). So the merge needs the review of the tech lead and one of the security engineer. T1021 reads everything from `6c333609` to the tip of the branch, and it grades three points that the tech lead left without a grade (S-1 to S-3 of the report).
 
 **Order:** the tech lead checks the changed paragraphs. Then come the first commit of T1022, the security engineer's review of the whole range, and QA's second check on that commit. The paragraph of MI-9 is the tech lead's text, so somebody else checks it before the verdict.
+
+## Addendum 9 (2026-12-24; the orchestrator's record): the second check of the tech lead, the release document after the gates, and the second round of T1021 and T1019
+
+**Second check of the tech lead** on `ae3b5e33`, `docs/artifacts/tech-lead-t1026-t1027-v2.md`: **CONDITIONAL_PASS**. The blocking finding TL-T1026-01 is closed in the three guides, and the pipeline of the branch is green on the same commit (3241582243, 7 jobs). Two small conditions were due with the first commit of T1022. Both are met:
+
+| Condition | What was missing | Done in |
+|---|---|---|
+| C-1 (TL-T1026-10) | An install for Claude Code, Opencode or GitHub Copilot deletes a command of the user with the name `prepare-release`, also without `--update` | Quick Start and README: `9d29701a`. Release document: `699e6a19` |
+| C-2 (TL-T1026-11) | TL-T1026-02 and -03 are medium, but `docs/tracked-debt.md` and the release document said that no open item is above LOW | The same two commits |
+
+The orchestrator has compared these places with the tech lead's texts. They are equal, except that the release document has one more sentence and one more half sentence in "Your own files", and both are right. So the tech lead does not check them again.
+
+**A correction of Addendum 8.** It says: "Without `--update` no file is lost." That holds for the files that were tried, but not for an own command `prepare-release`. The orchestrator has confirmed this for the three assistants, with the new installer and with that of v13.0.0: the file is gone, and no message names it.
+
+**T1022, first commit:** `699e6a19`. The release document now holds the merged texts of the gates. The release manager tried the update, the loop of MI-3, the rollback and the way forward again, and made some places clearer that were not in the list, above all for Cline. The orchestrator has read the whole document. It is shorter than that of v13.0.0 (41,226 bytes instead of 54,344). The gate verdicts, the release verdict and the result of the test tag are still open.
+
+**One more change in a guide,** made with this addendum: `docs/wiki/cline-setup.md` now also says that the new `gitlab` server does not start with an old flag such as `--read-only` (code of 3.1.2, `build/removed-config.js`). MI-2 already said it.
+
+**The second round** starts on the commit of this addendum:
+
+| Task | What | Result |
+|---|---|---|
+| T1021 | The security engineer reviews everything after `6c333609`, because the class of T1026 and T1027 is security-relevant, and grades the points that the other gates could not grade | `docs/artifacts/security-review-t1026-t1027-v1.md` |
+| T1019 | QA checks its eight findings again, installs with files of the user in every folder that the installer touches, and follows the Migration Guide from v13.0.0 word for word. It is also the independent check of MI-9, because that paragraph is the tech lead's text | `docs/artifacts/qa-gate-release-v14-v2.md` |
+
+The report of the security gate itself is still recorded here when the gate is closed.

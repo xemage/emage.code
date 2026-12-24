@@ -2,8 +2,8 @@
 
 | ID | Title | Owner | Status | Priority | Depends on | Last update |
 |----|-------|-------|--------|----------|-----------|-------------|
-| T1019 | QA gate v14.0.0 | qa-engineer | in_progress | P0 | T1018 | 2026-12-23 |
-| T1021 | Security gate v14.0.0 | security-engineer | in_progress | P0 | T1018 | 2026-12-23 |
+| T1019 | QA gate v14.0.0 | qa-engineer | in_progress | P0 | T1018 | 2026-12-24 |
+| T1021 | Security gate v14.0.0 | security-engineer | in_progress | P0 | T1018 | 2026-12-24 |
 | T1022 | Release verdict v14.0.0 | release-manager | in_progress | P0 | T1019, T1020, T1021, T1026, T1027 | 2026-12-24 |
 | T1026 | The installer keeps what a project has in `docs/`, and saves an own `AGENTS.md` or `CLAUDE.md` | orchestrator | in_review | P0 | T1020 | 2026-12-24 |
 | T1027 | The corrections of the gates in the guides outside the release document | orchestrator | in_review | P0 | T1026 | 2026-12-24 |

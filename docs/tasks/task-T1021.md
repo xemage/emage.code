@@ -26,6 +26,16 @@ On the commit that the dispatch message names. You have no shell, so the orchest
 6. **What is new since your last review.** Known attacks on Chromium since 2026-12-09 (SEC-T1024-03: if a flaw fixed after that day is used in attacks, the grade becomes HIGH and the release stops), and new advisories for the ten packages that the servers start. The orchestrator supplies CISA's list and Google's feed; the check is repeated on the day of the tag.
 7. **Secrets.** Read the result of the secret scan over the release tree.
 
+## The review of the later changes (plan-241 Addendum 9)
+
+After T1026, T1027 and the first commit of T1022 the orchestrator names the new commit. On it, everything after `6c333609`:
+
+1. T1026 and T1027: may they be merged from the security side? ADR-018 § 2 asks for this review next to that of the tech lead.
+2. Grades for the points that the other gates found and could not grade: S-1 to S-3 of `docs/artifacts/tech-lead-t1026-t1027-v1.md`, TL-T1020-01 with QA-T1019-02, TL-T1020-02 to -04, and QA-T1019-03.
+3. The changed texts about security in the release document and in the guides, and the change of `docs/tracked-debt.md` (rule 5 of that file).
+
+Output: `docs/artifacts/security-review-t1026-t1027-v1.md`, a report of its own, in the same way as below.
+
 ## Constraints
 
 - Read-only. Your report is your only output; you have no tool that writes.

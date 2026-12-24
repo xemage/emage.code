@@ -127,9 +127,9 @@ an empty value. Details: [GitLab token](mcp-servers#gitlab-token).
 Because you merge this entry by hand, check an older `gitlab` entry of yours
 when you move to `@zereight/mcp-gitlab@3.1.2`: version 3.0.0 removed
 `GITLAB_READ_ONLY_MODE`, `GITLAB_ALLOWED_GROUPS`, `USE_GITLAB_WIKI`,
-`USE_MILESTONE` and `USE_PIPELINE`, and an active removed setting stops the
-server from starting (the generated entry sets none of them and keeps
-`GITLAB_PERMISSION_MODE`). What to use instead: `implementation/PREREQUISITES.md`,
+`USE_MILESTONE` and `USE_PIPELINE`, and their flags, for example `--read-only`.
+The server does not start while one of them is active (the generated entry sets
+none of them and keeps `GITLAB_PERMISSION_MODE`). What to use instead: `implementation/PREREQUISITES.md`,
 "Server-side limits".
 
 **After an update:** `scripts/install.sh --update` changes only the files in your
