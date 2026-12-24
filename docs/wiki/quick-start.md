@@ -26,7 +26,11 @@ scripts/install.sh --target /path/to/your-project --platform claude-code
 
 Makefile shortcut: `make install TARGET=/path/to/your-project PLATFORM=claude-code`
 
-**Your own files:** an install without `--update` leaves every file that exists in `docs/` as it is, your task lists included, and adds only missing ones. `AGENTS.md` and, for Claude Code, `CLAUDE.md` belong to emage.code: every run replaces them, and changes that you made in an installed one are not kept. One that emage.code did not write is saved first (see [Files and notes the installer produces](#files-and-notes-the-installer-produces)).
+**Your own files** in an install without `--update`:
+
+- **In `docs/`** every file that exists stays as it is, your task lists included. The installer adds only missing ones.
+- **In the folders of the assistants,** for example `.claude/` or `.github/`, your other files stay too. But a file at the same path as one of ours, for example `.claude/skills/code-review/SKILL.md`, is replaced without a message; only an MCP configuration is merged. So commit your project before you install. In `.codex/` and `.agents/` the installer stops instead and names the file.
+- **`AGENTS.md` and, for Claude Code, `CLAUDE.md`** belong to emage.code: every run replaces them, and changes that you made in an installed one are not kept. One that emage.code did not write is saved first (see [Files and notes the installer produces](#files-and-notes-the-installer-produces)), but no assistant reads the copy.
 
 **Update** an existing install (requires `AGENTS.md` in the target):
 
@@ -36,7 +40,11 @@ scripts/install.sh --target /path/to/your-project --platform claude-code --updat
 
 `--update` replaces each platform tree (`.github/`, `.opencode/`, `.claude/`, `.cline/`, `.clinerules/`) and keeps the files the harness never ships: `.claude/settings.json`, `.claude/settings.local.json`, and under `.github/` the `workflows/`, `ISSUE_TEMPLATE/`, `PULL_REQUEST_TEMPLATE.md`, `PULL_REQUEST_TEMPLATE`, `CODEOWNERS`, `dependabot.yml`, `dependabot.yaml`, `FUNDING.yml` and `copilot-instructions.md`. Each platform's MCP/settings config is merged, and so is an existing one on a plain install (no `--update`): the installer never overwrites a config wholesale. In `docs/tasks/`, the two ledgers are rewritten: `T<NNN>` task rows and the prose around the table are kept, other table rows are dropped with a warning, and a copy of the ledger as it was is saved first (`<ledger>.bak`, see below). In `.codex/` and `.agents/` it replaces and removes only the files that it wrote itself ([Codex Setup](codex-setup), [Antigravity Setup](antigravity-setup)).
 
-**To add an assistant** to a project that already has emage.code, run the update with the `--platform` value of the new one. At the end run it once more for your main assistant: `AGENTS.md` names the folders of the assistant that was installed last.
+**To add an assistant** to a project that already has emage.code:
+
+1. Commit your project. If it has an older release of emage.code, update it first (see above).
+2. Run the install command with the `--platform` value of the new assistant, **without `--update`**. With `--update` the installer deletes files of your own in the folder of that assistant, for example in `.claude/` or `.github/`.
+3. Run the same command once more for your main assistant, also without `--update`: `AGENTS.md` names the folders of the assistant that was installed last.
 
 To refresh only the harness projections (platform trees, MCP configs, `AGENTS.md`, and `CLAUDE.md` for Claude Code) and touch nothing under `docs/` or `implementation/`:
 

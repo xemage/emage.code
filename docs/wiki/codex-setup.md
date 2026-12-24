@@ -17,7 +17,9 @@ cd emage.code
 scripts/install.sh --target /path/to/your-project --platform codex
 ```
 
-**If the project already has emage.code for another assistant,** run the last command with `--update`. At the end run it once more with `--update` for your main assistant: `AGENTS.md` names the folders of the assistant that was installed last. An `AGENTS.md` that emage.code did not write is saved as `AGENTS.md.before-emage-code` before it is replaced.
+**If the project already has emage.code for another assistant,** commit the project, and update it first if it has an older release of emage.code. Then run the last command as it is, without `--update`. At the end run it once more for your main assistant, also without `--update`: `AGENTS.md` names the folders of the assistant that was installed last. With `--update` this last run deletes files of your own in the folder of your main assistant, for example in `.claude/`. If Codex is not the last one, `AGENTS.md` no longer tells it to read `.codex/instructions/git-workflow.md` before it uses Git, so say that in your task.
+
+An `AGENTS.md` that emage.code did not write is saved as `AGENTS.md.before-emage-code` before it is replaced.
 
 | Path in your project | What it does |
 |----------------------|--------------|

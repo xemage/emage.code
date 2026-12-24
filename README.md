@@ -173,7 +173,12 @@ that are not `T<NNN>` task rows are dropped (with a warning), line endings
 become LF and a missing final newline is added. Prose around the table is kept.
 Every other `docs/` file is seeded when missing and otherwise left alone.
 An install without `--update` leaves every file that exists in `docs/` as it
-is, the task ledgers included, and adds only missing ones.
+is, the task ledgers included, and adds only missing ones. In the folders of
+the assistants, for example `.claude/` or `.github/`, your other files stay
+too. But a file at the same path as one of ours, for example
+`.claude/skills/code-review/SKILL.md`, is replaced without a message; only an
+MCP configuration is merged. So commit your project before you install. In
+`.codex/` and `.agents/` the installer stops instead and names the file.
 
 **`AGENTS.md` and, for Claude Code, `CLAUDE.md` belong to emage.code.** Every
 run replaces them, and changes that you made in an installed one are not kept.

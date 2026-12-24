@@ -284,3 +284,36 @@ The rows of both findings and item 43 in `docs/tracked-debt.md` still name v13.0
 **One point of Addendum 6 is withdrawn.** On Codex nobody needs the line that blocks the three GitLab tools: the entry of emage.code offers 44 tools there, and the three are not among them (tech lead; checked in `.codex/config.toml`). MI-2 says this instead of showing the line in TOML.
 
 **Order:** T1026 with its review, then T1027, then the first commit of T1022. On that commit QA checks again and the security gate reads the changes. The verdict follows after a full suite on the final commit. T1026 moves the lines of `scripts/install.sh` that MI-12 names, so T1022 reads them again (item 4).
+
+## Addendum 8 (2026-12-24; the orchestrator's record): T1026 and T1027, the review of the tech lead, and the correction of the guides
+
+**Done:** T1026 (`95f9972a`) and T1027 (`0585f367`), both on `release/v14.0.0`. On `0585f367` the pipeline of the branch is green (3241433383, 7 jobs), and the full suite passes in a clean worktree: 3313 tests, 24 of them skipped.
+
+**Review** (tech-lead), `docs/artifacts/tech-lead-t1026-t1027-v1.md`: **FAIL**, because of one piece of advice in the guides. Three of them said: add an assistant with `--update`. This deletes files of the user in the folder of that assistant, and at the end also in the folder of the main one. The installer is right and needs no change before the tag.
+
+**What the orchestrator checked, in throwaway projects:**
+
+| Statement | Result |
+|---|---|
+| `--update` deletes files of the user when an assistant is added (TL-T1026-01) | Confirmed for Claude Code, Cline and GitHub Copilot as the new assistant, and for Claude Code as the main one. Without `--update` no file is lost. Apart from the user's files the two results are the same, in the five pairs with Opencode as the main assistant |
+| A file at the same path as one of ours is replaced without a message (TL-T1026-02) | Confirmed in five folders with `--platform all`; `--dry-run` does not name it either, and v13.0.0 does the same. In `.codex/` and `.agents/` the installer stops and names the file. MCP configurations are merged |
+| Own lines in an installed `AGENTS.md` are lost without a message (TL-T1026-03) | Confirmed, with and without `--update`. For `CLAUDE.md` there is a note, but no copy |
+| `.github/actions/`, `SECURITY.md` and `renovate.json` are deleted (TL-T1026-09) | Confirmed for `--update` and for `--projections-only` |
+| Two public databases do not have the advisories of the two old servers (TL-T1026-07) | Confirmed on 2026-12-24: OSV and the GitHub Advisory Database give no result for either version |
+
+**The advice was the orchestrator's own mistake.** Its trial compared the task lists and our files. It did not look at the user's files in the folder of the main assistant after the last run.
+
+**Where each finding goes:**
+
+| Finding | Where |
+|---|---|
+| TL-T1026-01 | Quick Start and both setup guides, corrected with this addendum. MI-9 in T1022. QA's text R-1 for MI-9 advised `--update`, because the old installer emptied the task lists. T1026 has ended that, so R-1 is not used |
+| TL-T1026-02 | Quick Start and README, corrected with this addendum; Install in T1022. The message of the installer and its help text: a row in `docs/tracked-debt.md` |
+| TL-T1026-03, -04, -05, -09 | Rows in `docs/tracked-debt.md`, due at the next change of the installer |
+| TL-T1026-06 | `implementation/PREREQUISITES.md`, corrected with this addendum; MI-2 in T1022 |
+| TL-T1026-07 | `docs/wiki/mcp-servers.md`, corrected with this addendum; MI-1 in T1022. The security gate had approved the old wording, so it reads the new one |
+| TL-T1026-08 | The next paragraph |
+
+**The review class of T1026 and T1027 is security-relevant** (ADR-018 § 2 names `scripts/`, `implementation/PREREQUISITES.md` and `docs/wiki/mcp-servers.md`). So the merge needs the review of the tech lead and one of the security engineer. T1021 reads everything from `6c333609` to the tip of the branch, and it grades three points that the tech lead left without a grade (S-1 to S-3 of the report).
+
+**Order:** the tech lead checks the changed paragraphs. Then come the first commit of T1022, the security engineer's review of the whole range, and QA's second check on that commit. The paragraph of MI-9 is the tech lead's text, so somebody else checks it before the verdict.
