@@ -2,13 +2,13 @@
 
 **ID:** T1022
 **Owner:** release-manager
-**Status:** pending
+**Status:** in_progress
 **Priority:** P0
 **Tier:** judgment
 **Depends on:** T1019, T1020, T1021, T1026, T1027
 **Affects:** —
 **Created:** 2026-12-22
-**Based on:** `docs/plans/plan-241-release-v14.md` (all addenda); `docs/artifacts/qa-gate-release-v14-v1.md`; `docs/artifacts/tech-lead-release-v14-v1.md`; `docs/artifacts/security-review-t1021-release-v14-v1.md`; `docs/artifacts/security-confirmation-t1016-sec-t660-t665-v2.md`; your agent file, § Release Gate Policy; skill `validation-gates` § Verdict Rules
+**Based on:** `docs/plans/plan-241-release-v14.md` (all addenda); `docs/artifacts/qa-gate-release-v14-v1.md`; `docs/artifacts/tech-lead-release-v14-v1.md`; `docs/artifacts/tech-lead-t1026-t1027-v1.md`; `docs/artifacts/security-review-t1021-release-v14-v1.md`; `docs/artifacts/security-confirmation-t1016-sec-t660-t665-v2.md`; your agent file, § Release Gate Policy; skill `validation-gates` § Verdict Rules
 
 ## Objective
 
