@@ -29,7 +29,7 @@ Makefile shortcut: `make install TARGET=/path/to/your-project PLATFORM=claude-co
 **Your own files** in an install without `--update`:
 
 - **In `docs/`** every file that exists stays as it is, your task lists included. The installer adds only missing ones.
-- **In the folders of the assistants,** for example `.claude/` or `.github/`, your other files stay too. But a file at the same path as one of ours, for example `.claude/skills/code-review/SKILL.md`, is replaced without a message; only an MCP configuration is merged. So commit your project before you install. In `.codex/` and `.agents/` the installer stops instead and names the file.
+- **In the folders of the assistants,** for example `.claude/` or `.github/`, your other files stay too. But a file at the same path as one of ours, for example `.claude/skills/code-review/SKILL.md`, is replaced without a message, and a command of your own with the name `prepare-release` is deleted. Only an MCP configuration is merged. So commit your project before you install. In `.codex/` and `.agents/` the installer stops instead and names the file.
 - **`AGENTS.md` and, for Claude Code, `CLAUDE.md`** belong to emage.code: every run replaces them, and changes that you made in an installed one are not kept. One that emage.code did not write is saved first (see [Files and notes the installer produces](#files-and-notes-the-installer-produces)), but no assistant reads the copy.
 
 **Update** an existing install (requires `AGENTS.md` in the target):

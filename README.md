@@ -176,8 +176,9 @@ An install without `--update` leaves every file that exists in `docs/` as it
 is, the task ledgers included, and adds only missing ones. In the folders of
 the assistants, for example `.claude/` or `.github/`, your other files stay
 too. But a file at the same path as one of ours, for example
-`.claude/skills/code-review/SKILL.md`, is replaced without a message; only an
-MCP configuration is merged. So commit your project before you install. In
+`.claude/skills/code-review/SKILL.md`, is replaced without a message, and a
+command of your own with the name `prepare-release` is deleted. Only an MCP
+configuration is merged. So commit your project before you install. In
 `.codex/` and `.agents/` the installer stops instead and names the file.
 
 **`AGENTS.md` and, for Claude Code, `CLAUDE.md` belong to emage.code.** Every
