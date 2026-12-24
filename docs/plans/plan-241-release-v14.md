@@ -343,3 +343,38 @@ The orchestrator has compared these places with the tech lead's texts. They are 
 | T1019 | QA checks its eight findings again, installs with files of the user in every folder that the installer touches, and follows the Migration Guide from v13.0.0 word for word. It is also the independent check of MI-9, because that paragraph is the tech lead's text | `docs/artifacts/qa-gate-release-v14-v2.md` |
 
 The report of the security gate itself is still recorded here when the gate is closed.
+
+## Addendum 10 (2026-12-24; the orchestrator's record): the review of the security engineer, the second check of QA, and the end of T1019, T1026 and T1027
+
+**Security engineer** on `03e0f6b2`, `docs/artifacts/security-review-t1026-t1027-v1.md`: **PASS**. T1026, T1027 and the changed release document may be merged from the security side. The six new findings are LOW, and the installer needs no change before the tag. The review also grades the points that the other gates had left without a grade (its section 3). Only one of them is MEDIUM, and it is closed: the document said that the update installs the new servers, but in Cline it does not.
+
+**QA** on the same commit, `docs/artifacts/qa-gate-release-v14-v2.md`: **CONDITIONAL_PASS**. The FAIL of version 1 is lifted: in 196 of 196 trials with two installs one after the other, every file in `docs/` stayed as it was. Six new findings are sentences in the guides that were wrong or left something out, two medium and four low.
+
+**What the orchestrator checked, in throwaway projects:**
+
+| Statement | Result |
+|---|---|
+| With `rsync` a run opens a folder that the user closed (SEC-T1026-01). For the folders of the assistants the security engineer had only read this in the code | Confirmed for `.claude/`, `.github/`, `.opencode/`, `.cline/` and `.clinerules/`, with this installer and with that of v13.0.0, with and without `--update`. `.agents/` and `.codex/` stay closed |
+| `--update` deletes `.github/pull_request_template.md`, a single `ISSUE_TEMPLATE.md`, and own files in three folders of `implementation/runtime/` (QA-T1019-09) | Confirmed with both installers, and no message names them. `dependabot.yaml` stays |
+| One run leaves the other assistants of a project at the old servers (QA-T1019-11), the loop of MI-3 goes on after an error (-12), and `--projections-only` deletes own files (-14) | Confirmed |
+
+**Where each finding goes** (texts in `03ec9798`, rows in `4b6856fc` and `03ec9798`):
+
+| Finding | Where |
+|---|---|
+| SEC-T1026-01 | Known Issues of the release document; a row in `docs/tracked-debt.md` |
+| SEC-T1026-02, -03 and -04, and the rest of TL-T1020-01 | Rows in `docs/tracked-debt.md` |
+| SEC-T1026-05 | Rollback Plan, the sentence on Cline |
+| SEC-T1026-06 | Quick Start, the row on the saved copies |
+| QA-T1019-09 | Step 1 of the Migration Guide; the row TL-T1026-09 |
+| QA-T1019-10 | MI-9 and both setup guides |
+| QA-T1019-11, -12 and -13 | Step 3, the loop of MI-3, and the Rollback Plan |
+| QA-T1019-14 | Quick Start |
+
+The orchestrator took the texts from the two reports with a script and compared them word for word. Three places differ on purpose. In step 1 `dependabot.yaml` is added, because the installer keeps it. For two sentences of the security engineer QA had a better form (T-8 and T-9), with the same content. The release manager did not make these changes, so it reads the whole document before the verdict. The independent check of T1022 covers them too.
+
+**Done:** T1019, T1026 and T1027. QA's conditions C1 to C3 are met. C4 (the full suite and the pipeline on the final commit) and C5 (the test tag is deleted before the real tag) go to T1022.
+
+**After the release, one batch for the installer:** 13 rows of `docs/tracked-debt.md` wait for the next change of `scripts/install.sh`: SEC-T950-01 and -02, TD-T1027-01, TL-T1020-01, TL-T1026-02 to -05 and -09, and SEC-T1026-01 to -04.
+
+**Still open in this release:** the report of the security gate (T1021), the test tag, and the verdict (T1022).

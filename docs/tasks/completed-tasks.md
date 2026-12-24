@@ -819,3 +819,6 @@ Append-only log. Entries move here after the orchestrator marks a task `done`.
 | T1017 | Release branch and version markers v14.0.0 | release-manager | 2026-12-23 | `release/v14.0.0`, commit `fec1daf1`; plan-241 Addendum 6 |
 | T1018 | Release document v14.0.0 | release-manager | 2026-12-23 | `docs/releases/v14.0.0.md`, commit `6bbe2a30`; plan-241 Addendum 6 |
 | T1020 | Tech lead review of v14.0.0 | tech-lead | 2026-12-23 | `docs/artifacts/tech-lead-release-v14-v1.md` (CONDITIONAL_PASS; C-1, C-3 and C-4 are in T1022, C-2 in T1021) |
+| T1019 | QA gate v14.0.0 | qa-engineer | 2026-12-24 | `docs/artifacts/qa-gate-release-v14-v1.md` (FAIL) and `docs/artifacts/qa-gate-release-v14-v2.md` (CONDITIONAL_PASS; C1 to C3 are met, C4 and C5 are in T1022); plan-241 Addendum 10 |
+| T1026 | The installer keeps what a project has in `docs/`, and saves an own `AGENTS.md` or `CLAUDE.md` | orchestrator | 2026-12-24 | `scripts/install.sh`, commit `95f9972a`; `docs/artifacts/tech-lead-t1026-t1027-v2.md` (CONDITIONAL_PASS, conditions met) and `docs/artifacts/security-review-t1026-t1027-v1.md` (PASS) |
+| T1027 | The corrections of the gates in the guides outside the release document | orchestrator | 2026-12-24 | Commits `0585f367`, `ae3b5e33`, `9d29701a` and `03ec9798`; reviewed with T1026; plan-241 Addenda 8 to 10 |
