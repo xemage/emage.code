@@ -1,12 +1,29 @@
-"""Arm B agent for the Terminal-Bench delta harness (T419).
+"""Arm B agent for the Terminal-Bench delta harness (T419, repaired in T992).
 
 ``EmageCodeClaudeCode`` is a **minimal** subclass of Harbor's built-in
 ``ClaudeCode`` agent (``harbor.agents.installed.claude_code.ClaudeCode``). It
-overrides exactly one method -- ``setup()`` -- to copy this repo's
-``.claude/`` projection tree (and top-level ``.mcp.json``) into the task
-workspace (``/app``, Terminal-Bench's standard task ``WORKDIR`` -- see
-``docs/benchmarks/tb-delta-runner.md`` for how this was confirmed) before the
-stock agent's own ``setup()``/``run()`` do anything else.
+overrides exactly one method -- ``setup()`` -- to copy what emage.code installs
+into a project into the task workspace (``/app``, Terminal-Bench's standard
+task ``WORKDIR`` -- see ``docs/benchmarks/tb-delta-runner.md`` for how this was
+confirmed) before the stock agent's own ``setup()``/``run()`` do anything else.
+
+What is uploaded, and where it goes:
+
+* ``.claude/``  -> ``/app/.claude``
+* ``.mcp.json`` -> ``/app/.mcp.json``
+* ``AGENTS.md`` -> ``/app/AGENTS.md``
+* ``CLAUDE.md`` -> ``/app/CLAUDE.md``
+
+Where it comes from: the folder named by the environment variable
+``TB_DELTA_PROJECTION_ROOT``, an absolute path. ``scripts/tb-delta.sh`` sets
+it to a temporary folder (removed when the script ends) that it fills with
+``git archive`` of one commit
+(``--projection-ref``, default ``HEAD``) and from which it removes
+``.claude/settings.json``, which belongs to the user and is not installed. So
+arm B never sees uncommitted files or the user's own settings. If the variable
+is unset, or is not an absolute path to an existing folder, ``setup()`` raises
+``ValueError``; a missing file raises ``FileNotFoundError``. Nothing is
+uploaded in either case, and there is no fallback to the working tree.
 
 Nothing else is overridden. ``run()`` (the actual `claude` CLI invocation,
 its flags, its model resolution, its env-var handling) is inherited
@@ -43,16 +60,13 @@ shell hack, not a modified task Dockerfile, not a bind mount. The task's own
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from harbor.agents.installed.claude_code import ClaudeCode
 from harbor.environments.base import BaseEnvironment
 
-# This file lives at <repo-root>/scripts/tb_delta_agent.py; the projection
-# lives at <repo-root>/.claude and <repo-root>/.mcp.json.
-_REPO_ROOT = Path(__file__).resolve().parent.parent
-PROJECTION_SOURCE_DIR = _REPO_ROOT / ".claude"
-MCP_SOURCE_FILE = _REPO_ROOT / ".mcp.json"
+PROJECTION_ROOT_ENV = "TB_DELTA_PROJECTION_ROOT"
 
 # Terminal-Bench task images consistently set `WORKDIR /app` (verified across
 # the local task cache at ~/.cache/harbor/tasks/packages/terminal-bench/*/
@@ -62,12 +76,40 @@ MCP_SOURCE_FILE = _REPO_ROOT / ".mcp.json"
 # the task's own workspace, not a Harbor-internal path -- copying into it adds
 # files an agent operating in that workspace would see, exactly the
 # "workspace: bare | projection applied" difference plan-035 §2.2.1 specifies.
-WORKSPACE_PROJECTION_TARGET = "/app/.claude"
-WORKSPACE_MCP_TARGET = "/app/.mcp.json"
+WORKSPACE_DIR = "/app"
+UPLOAD_DIRS = (".claude",)
+UPLOAD_FILES = (".mcp.json", "AGENTS.md", "CLAUDE.md")
+
+
+def projection_root() -> Path:
+    """The folder to upload from; ValueError if the variable is not usable."""
+    value = os.environ.get(PROJECTION_ROOT_ENV)
+    if not value:
+        raise ValueError(
+            f"{PROJECTION_ROOT_ENV} is not set -- Arm B needs the folder that "
+            "scripts/tb-delta.sh fills with `git archive` of the projection "
+            "commit. Runner defect, not a task-level failure."
+        )
+    root = Path(value)
+    if not root.is_absolute() or not root.is_dir():
+        raise ValueError(
+            f"{PROJECTION_ROOT_ENV} must be an absolute path to an existing "
+            f"folder, got {value!r}."
+        )
+    return root
+
+
+def _check_sources(root: Path) -> None:
+    for name in UPLOAD_DIRS:
+        if not (root / name).is_dir():
+            raise FileNotFoundError(f"projection folder missing: {root / name}")
+    for name in UPLOAD_FILES:
+        if not (root / name).is_file():
+            raise FileNotFoundError(f"projection file missing: {root / name}")
 
 
 class EmageCodeClaudeCode(ClaudeCode):
-    """Stock ``claude-code`` + the emage.code projection copied into /app.
+    """Stock ``claude-code`` + what emage.code installs, copied into /app.
 
     See module docstring for what is (and is not) overridden and why.
     """
@@ -77,19 +119,14 @@ class EmageCodeClaudeCode(ClaudeCode):
         return "emage-code-claude-code"
 
     async def setup(self, environment: BaseEnvironment) -> None:
+        # Check first: a runner defect should not cost an install.
+        root = projection_root()
+        _check_sources(root)
+
         # Stock install/version-detection behavior, unmodified.
         await super().setup(environment)
 
-        if not PROJECTION_SOURCE_DIR.is_dir():
-            raise FileNotFoundError(
-                f"emage.code projection not found at {PROJECTION_SOURCE_DIR} "
-                "-- Arm B cannot run without it. This is a runner defect, "
-                "not a task-level failure; do not silently fall back to "
-                "running Arm B without the projection."
-            )
-        await environment.upload_dir(
-            PROJECTION_SOURCE_DIR, WORKSPACE_PROJECTION_TARGET
-        )
-
-        if MCP_SOURCE_FILE.is_file():
-            await environment.upload_file(MCP_SOURCE_FILE, WORKSPACE_MCP_TARGET)
+        for name in UPLOAD_DIRS:
+            await environment.upload_dir(root / name, f"{WORKSPACE_DIR}/{name}")
+        for name in UPLOAD_FILES:
+            await environment.upload_file(root / name, f"{WORKSPACE_DIR}/{name}")

@@ -73,6 +73,9 @@ SHIPPED_TOOLING = (
     "scripts/merge-task-docs.py",
     "scripts/verify-release-docs.py",
     "scripts/render_installed_agents.py",
+    "scripts/authoring-only-paths.py",
+    "scripts/install-owned-tree.py",
+    "scripts/merge-codex-toml.py",
     JS_MEASURER,
 )
 

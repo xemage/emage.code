@@ -1,6 +1,6 @@
 ---
 name: "checkpoint-protocol"
-description: "Write, compress, and manage project checkpoints for context preservation. Use when saving progress, resuming work after context loss, compressing old checkpoints, or generating resume briefs."
+description: "Write, read and keep project checkpoints for context preservation. Use when saving progress, resuming work after context loss, or generating resume briefs."
 ---
 
 # Checkpoint Protocol
@@ -21,9 +21,9 @@ independent record.
 **Failure mode**: Skipping a checkpoint at a mandatory trigger (phase
 boundary, imminent context exhaustion) risks unrecoverable context loss on
 the next session — per the Guidelines, "if unsure whether to checkpoint,
-checkpoint." Compression is irreversible, so compressing before the latest 2
-full checkpoints are safely preserved is a protocol violation, not a
-recoverable mistake.
+checkpoint." Rewriting or shortening a checkpoint that is already written
+destroys the record and is a protocol violation (one exception: § Keep and
+Read Old Checkpoints, item 1).
 
 ## Purpose
 
@@ -35,6 +35,7 @@ Preserve project context across sessions and context window boundaries. Checkpoi
 - After every 3–5 task completions
 - Before major delegation to a sub-agent
 - Before anticipated context window exhaustion
+- When a plan is finished, so that the next plan can start in a new session (every turn of a long session pays for its whole history again)
 - When explicitly requested by the orchestrator or user
 
 ## File Location
@@ -87,8 +88,7 @@ section for the canonical filename convention this skill implements.
 3. <subsequent action>
 
 ## Token Spend
-- **Estimated tokens used this session:** <number or range>
-- **Estimated remaining context:** <percentage or tokens>
+- **Measured:** <tokens or cost, and the source of the figure> | not measured
 ```
 
 ## Procedures
@@ -102,41 +102,26 @@ section for the canonical filename convention this skill implements.
 5. For "Key Decisions," review conversation history for architectural or design decisions made.
 6. Write the file to the path in § File Location, `docs/checkpoints/checkpoint-<SEQ>-<phase>.md`, per `AGENTS.md` § Checkpoint Protocol.
 
-### 2. Compress Old Checkpoints
+### 2. Keep and Read Old Checkpoints
 
-To keep the checkpoint directory manageable and reduce token cost when loading context:
+A file on disk costs nothing until it is read. So save context by reading less, not by shortening files:
 
-1. **Keep the latest 2 checkpoints in full.**
-2. For checkpoints older than the latest 2:
-   - Extract only: Progress Summary, Key Decisions, and a one-line list of completed task IDs.
-   - Rewrite the file as a compressed checkpoint.
-3. Compressed format:
+1. **Keep every checkpoint in full.** Do not edit, shorten or delete one. One exception: if a secret or personal data got into a checkpoint, tell the user at once (a secret must be revoked) and replace only that value with `[value omitted]`, through the normal merge request.
+2. Read the newest checkpoint in full.
+3. Read an older one only to answer a question that the newest leaves open. Search first, then read the section that has the answer:
 
-```markdown
-# Checkpoint <SEQ> (Compressed)
-
-**Date:** YYYY-MM-DD
-**Phase:** <phase>
-
-## Summary
-<original progress summary>
-
-## Key Decisions
-- <decision 1>
-- <decision 2>
-
-## Completed Tasks
-T001, T002, T003
+```bash
+grep -rn "<search word>" docs/checkpoints/
 ```
 
 ### 3. Generate a Resume Brief
 
 When resuming after context loss:
 
-1. Read the latest 2 full checkpoints.
-2. Read compressed summaries of all older checkpoints.
-3. Read `docs/tasks/active-tasks.md` for current task state.
-4. Read `AGENTS.md` for project conventions.
+1. Read the newest checkpoint.
+2. Read `docs/tasks/active-tasks.md` for current task state. It is the source of truth if the two differ.
+3. Read the briefs of the tasks that are in progress.
+4. Search older checkpoints only for what is still open (§ 2).
 5. Synthesize a resume brief:
 
 ```markdown
@@ -182,8 +167,7 @@ After completing T005, T006, T007 during Phase 1:
 ## Guidelines
 
 - Never skip a checkpoint at a phase boundary — this is mandatory.
-- Checkpoints are append-only until compression. Do not edit a checkpoint after the next one is written.
-- Compression is irreversible. Ensure the latest 2 are always preserved in full.
+- Do not edit a checkpoint after the next one is written.
 - Resume briefs are ephemeral — generate them on demand, do not store them.
-- Include token spend estimates to help plan future context windows.
+- Record token use only if it was measured (`AGENTS.md` § Token Governance).
 - If unsure whether to checkpoint, checkpoint. Over-checkpointing is preferable to context loss.

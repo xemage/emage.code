@@ -127,11 +127,11 @@ class TestPlatformPiIsRefusedEarly(_InstallCase):
     def test_help_and_the_unknown_platform_list_do_not_name_pi(self) -> None:
         proc = subprocess.run(["bash", str(INSTALLER), "--help"], capture_output=True, text=True, check=False)
         self.assertEqual(proc.returncode, 0)
-        self.assertIn("github | opencode | claude-code | cline | all", proc.stdout)
+        self.assertIn("github | opencode | claude-code | cline | codex | antigravity | all", proc.stdout)
         self.assertNotRegex(proc.stdout, r"(?i)(\.pi\b|\bpi\b)")
         typo = run_installer(INSTALLER, self.tmp / "typo", "--platform", "pii")
         self.assertEqual(typo.returncode, 1)
-        self.assertIn("supported: github, opencode, claude-code, cline, all.", typo.stderr)
+        self.assertIn("supported: github, opencode, claude-code, cline, codex, antigravity, all.", typo.stderr)
 
     def test_all_installs_no_pi_folder(self) -> None:
         self.assertFalse((self.fresh / ".pi").exists())
@@ -452,7 +452,7 @@ class TestPlatformGeminiIsRefusedEarly(_InstallCase):
         self.assertNotRegex(proc.stdout, r"(?i)gemini")
         typo = run_installer(INSTALLER, self.tmp / "gemini-typo", "--platform", "gemin")
         self.assertEqual(typo.returncode, 1)
-        self.assertIn("supported: github, opencode, claude-code, cline, all.", typo.stderr)
+        self.assertIn("supported: github, opencode, claude-code, cline, codex, antigravity, all.", typo.stderr)
 
     def test_all_installs_no_gemini_folder(self) -> None:
         self.assertFalse((self.fresh / ".gemini").exists())

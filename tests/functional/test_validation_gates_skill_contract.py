@@ -54,6 +54,18 @@ class TestValidationGatesSkillContract(unittest.TestCase):
                 resolved, agent_ids, f"executor {resolved} is not a real registered agent id"
             )
 
+    def test_review_depth_keeps_the_security_review(self):
+        section = _skill_text().split("### Review Depth Follows Risk\n", 1)[1].split("\n## ", 1)[0]
+        rows = {line.split("|")[1].strip(" *"): line for line in section.splitlines() if line.startswith("| **")}
+        self.assertEqual(list(rows), ["Security-relevant", "Normal", "Small"])
+        self.assertIn("Security Engineer review", rows["Security-relevant"])
+        for term in ("authentication", "secrets", "tool lists", "CI/CD", "dependencies", "security rule", "any instruction to an agent about"):
+            self.assertIn(term, rows["Security-relevant"])
+        self.assertIn("the text of agents, skills, commands and rules is behaviour", rows["Normal"])
+        self.assertIn("someone who did not write the change", rows["Small"])
+        self.assertIn("take the higher one", section)
+        self.assertIn("does not shorten the Security or Release gate", section)
+
     def test_verdict_vocabulary_matches_downstream_agents(self):
         text = _skill_text()
         for verdict in ("PASS", "CONDITIONAL_PASS", "FAIL"):

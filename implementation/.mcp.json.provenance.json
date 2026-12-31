@@ -5,8 +5,6 @@
     "context-retriever",
     "context7",
     "cwso",
-    "filesystem",
-    "git",
     "gitlab",
     "hf-mcp-server",
     "hindsight",
@@ -14,8 +12,6 @@
     "playwright",
     "poc-security-audit",
     "security-audit",
-    "sequential-thinking",
-    "supabase",
     "toolradar"
   ]
 }

@@ -14,6 +14,8 @@ The contract under test:
   every mode, so a plain install never leaves one and ``--update`` /
   ``--projections-only`` delete a copy an older install left behind -- under
   ``rsync`` and under the ``cp`` fallback.
+* ``.agents/`` and ``.codex/`` belong to the client (ADR-019 D6): the installer never writes such a path there
+  and removes only one that it recorded, so a copy of unknown origin stays (test_install_owned_tree.py).
 * An authoring checkout -- recognised, as ``/discover-skills`` does, by the
   registry file ``implementation/registry/index.json`` -- keeps them; the
   repository root is one (its parity oracle is such an install, see
@@ -39,7 +41,9 @@ INSTALLER = repo_root() / "scripts" / "install.sh"
 PLATFORMS_DIR = implementation_root() / "platforms"
 MANIFEST_NAME = ".generated-manifest.json"
 AUTHORING_MARKER = Path("implementation") / "registry" / "index.json"
-SINGLE_PLATFORMS = ("github", "opencode", "claude-code", "cline")
+ROOT_DRIFT = repo_root() / "tests" / "_baselines" / "root-install-drift.json"
+SINGLE_PLATFORMS = ("github", "opencode", "claude-code", "cline", "codex", "antigravity")
+CLIENT_OWNED_TREES = (".agents", ".codex")
 _AUDIENCE_RE = re.compile(r"^audience:\s*(\S+)\s*$", re.M)
 
 
@@ -62,6 +66,8 @@ def expected_authoring_only(manifest: dict) -> list[str]:
     commands = manifest["fileMap"].get("commands")
     if commands is None:
         return []
+    if "skillPrefix" in commands:  # a command generated as a skill
+        return sorted(f"{commands['dir']}/{commands['skillPrefix']}{name}/SKILL.md" for name in authoring_commands())
     return sorted(f"{commands['dir']}/{name}{commands['ext']}" for name in authoring_commands())
 
 
@@ -81,8 +87,14 @@ def withheld_present(target: Path) -> set[str]:
             for rel in rels if (target / tree / rel).exists()}
 
 
-def all_withheld() -> set[str]:
-    return {f"{tree}/{rel}" for tree, rels in generated_lists().items() for rel in rels}
+def all_withheld(trees: tuple[str, ...] | None = None) -> set[str]:
+    return {f"{tree}/{rel}" for tree, rels in generated_lists().items() for rel in rels
+            if trees is None or tree in trees}
+
+
+def swept_trees() -> tuple[str, ...]:
+    """The trees that the installer replaces as a whole, so that an old copy of unknown origin goes too."""
+    return tuple(tree for tree in generated_lists() if tree not in CLIENT_OWNED_TREES)
 
 
 class TestGeneratorListsAuthoringCommands(unittest.TestCase):
@@ -152,7 +164,7 @@ class _InstallFixture(unittest.TestCase):
 
     def plant_stale_copies(self, target: Path) -> None:
         """What an install before T725 left: every authoring-only command."""
-        for rel in all_withheld():
+        for rel in all_withheld(swept_trees()):
             (target / rel).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(implementation_root() / rel, target / rel)
 
@@ -205,7 +217,12 @@ class TestAuthoringCheckoutKeeps(_InstallFixture):
 
     def test_repository_root_is_an_authoring_checkout(self) -> None:
         self.assertTrue((repo_root() / AUTHORING_MARKER).is_file())
-        self.assertEqual(withheld_present(repo_root()), all_withheld())
+        # The declared drift of the root-parity gate: a tree that waits for the user's approved root refresh.
+        declared = json.loads(ROOT_DRIFT.read_text(encoding="utf-8"))["drift"]
+        # A declared path is either not in the root yet or there with other content (T1013); only the first is absent.
+        absent = {path for path in declared if not (repo_root() / path).exists()}
+        self.assertEqual(withheld_present(repo_root()), all_withheld() - absent)
+        self.assertLessEqual(all_withheld(swept_trees()), withheld_present(repo_root()))
 
 
 class TestStaleCopiesAreRemoved(_InstallFixture):
@@ -215,12 +232,12 @@ class TestStaleCopiesAreRemoved(_InstallFixture):
                 target = self.tmp / f"stale{mode}-{label}"
                 self.install(target, "--platform", "all", path=path)
                 self.plant_stale_copies(target)
-                self.assertEqual(withheld_present(target), all_withheld())
+                self.assertEqual(withheld_present(target), all_withheld(swept_trees()))
                 proc = run_installer(INSTALLER, target, "--platform", "all", mode,
                                      "--dry-run", path=path)
                 self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
                 self.assertIn("prepare-release", proc.stdout)
-                self.assertEqual(withheld_present(target), all_withheld(), "dry-run removed")
+                self.assertEqual(withheld_present(target), all_withheld(swept_trees()), "dry-run removed")
                 self.install(target, "--platform", "all", mode, path=path)
                 self.assertEqual(withheld_present(target), set())
 
@@ -437,6 +454,23 @@ class TestAuthoringOnlyListScript(unittest.TestCase):
         self.assert_refused(self.run_script(["commands/plan.md"], tree=".cline", platform="cline"),
                             "commands directory")
 
+    def test_a_command_generated_as_a_skill_must_be_a_prefixed_skill(self) -> None:
+        self.platform({"outputDir": ".agents", "fileMap": {"commands": {"dir": "skills", "skillPrefix": "emage-"}}},
+                      "antigravity")
+        good = "skills/emage-prepare-release/SKILL.md"
+        bad = ("skills/release-workflow/SKILL.md", "skills/emage-/SKILL.md", "skills/emage-x/other.md",
+               "skills/emage-x/a/SKILL.md", "skills/emage-x")
+        self.files += [good, *bad]
+        proc = self.run_script([good], tree=".agents", platform="antigravity")
+        self.assertEqual((proc.returncode, proc.stdout), (0, good + "\n"), proc.stderr)
+        for entry in bad:
+            with self.subTest(entry=entry):
+                self.assert_refused(self.run_script([entry], tree=".agents", platform="antigravity"), "commands directory")
+        for prefix in ("", 1):
+            self.platform({"outputDir": ".agents", "fileMap": {"commands": {"dir": "skills", "skillPrefix": prefix}}},
+                          "antigravity")
+            self.assert_refused(self.run_script([good], tree=".agents", platform="antigravity"), "skillPrefix")
+
     def test_an_entry_under_a_kept_name_is_refused(self) -> None:
         # A commands directory that is also a kept project-local name (GitHub's workflows/, say).
         self.platform({"outputDir": ".github", "fileMap": {"commands": {"dir": "workflows", "ext": ".yml"}}},
@@ -463,7 +497,8 @@ class TestAuthoringOnlyListScript(unittest.TestCase):
     def test_every_shipped_manifest_passes_with_the_installer_kept_names(self) -> None:
         """The kept names are the arrays install.sh passes (tree_kept_names), read from its source."""
         installer = (repo_root() / "scripts" / "install.sh").read_text(encoding="utf-8")
-        arrays = {".github": "GITHUB", ".opencode": "OPENCODE", ".claude": "CLAUDE", ".cline": "CLINE"}
+        arrays = {".github": "GITHUB", ".opencode": "OPENCODE", ".claude": "CLAUDE", ".cline": "CLINE",
+                  ".agents": "AGENTS", ".codex": "CODEX"}
         for manifest in platform_manifests():
             tree = manifest["outputDir"]
             with self.subTest(tree=tree):

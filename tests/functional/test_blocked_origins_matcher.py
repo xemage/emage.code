@@ -1,9 +1,9 @@
 """T676 (SEC-T655-07, SEC-T676-06) -- the `--blocked-origins` glob list of the `playwright` entry blocks what it claims.
 
-`@playwright/mcp@0.0.83` turns each entry into the route glob `*://<entry>/**` (`originOrHostGlob`, which for an entry
+`@playwright/mcp@0.0.87` turns each entry into the route glob `*://<entry>/**` (`originOrHostGlob`, which for an entry
 that is not a URL with an origin falls through to that form) and the route glob into a regular expression
 (`globToRegexPattern`), both in `playwright-core/lib/coreBundle.js`. This module holds a port of the second function, checked
-against the vendor function on 2026-10-22, and runs the list against URLs that must be blocked and URLs that must stay
+against the vendor function on 2026-10-22 (0.0.83) and again on 2026-12-23 (0.0.87, T1023), and runs the list against URLs that must be blocked and URLs that must stay
 allowed. When the environment variable PLAYWRIGHT_CORE_BUNDLE names a `coreBundle.js` (for example
 `<install dir>/node_modules/playwright-core/lib/coreBundle.js`) and `node` exists, the same samples also run through the
 VENDOR functions and must agree with the port; otherwise that test is skipped. Re-run it with the variable set at every
@@ -119,6 +119,12 @@ class TestBlockedOrigins(unittest.TestCase):
             self.assertEqual(len(kept), len(entries()) - 1)
             self.assertEqual(blockers(sample, kept), [], dropped)
 
+    def test_every_entry_is_plain_ascii_so_the_port_is_complete(self):
+        # The vendor matcher of 0.0.87 also matches the percent-encoded form of a space, `"`, `<`, `>` and any
+        # non-ASCII character (`encodedChars`). The port does not model that, so no entry may hold one.
+        for entry in entries():
+            self.assertRegex(entry, r"^[\x21\x23-\x3b\x3d\x3f-\x7e]+$", entry)
+
     def test_mutation_a_greedy_apex_entry_would_over_block(self):
         self.assertTrue(blockers("https://mylocaltest.me/", ["*localtest.me"]))  # the shipped exact form does not
         self.assertEqual(blockers("https://mylocaltest.me/", entries()), [])
@@ -132,6 +138,12 @@ class TestBlockedOrigins(unittest.TestCase):
         start = bundle.index("function originOrHostGlob(originOrHost)")
         origin_fn = bundle[start:bundle.index("\n}\n", start) + 3]
         escaped = 'const escapedChars = new Set(["$","^","+",".","*","(",")","|","\\\\","?","{","}","[","]"]);\n'
+        # playwright-core 1.66 (@playwright/mcp 0.0.87, T1023) added `literalToRegexPattern`, which also matches the
+        # percent-encoded form of a character in `encodedChars`; take both from the bundle when it has them.
+        if "function literalToRegexPattern(char)" in bundle:
+            start = bundle.index("function literalToRegexPattern(char)")
+            escaped += "const encodedChars = " + re.search(r"^\s*encodedChars = (.+);$", bundle, re.M).group(1) + ";\n"
+            escaped += bundle[start:bundle.index("\n}\n", start) + 3]
         script = (escaped + glob_fn + origin_fn
                   + "const [es, us] = JSON.parse(process.argv[2]);"
                   + "console.log(JSON.stringify(us.map(u => es.filter(e => new RegExp(globToRegexPattern(originOrHostGlob(e))).test(u)))));")

@@ -1,0 +1,524 @@
+{
+  "schema_version": "tb-delta-scorecard-v2",
+  "generated_at": "2026-12-22T16:50:25.101671+00:00",
+  "runner": "scripts/tb-delta.sh",
+  "dataset": "terminal-bench/terminal-bench-2",
+  "subset_ref": "docs/benchmarks/tb-subset.json",
+  "subset_frozen_at": "2026-08-13",
+  "projection_commit": "bcea392795ffd51bd327eb5727f1801f4b766c2c",
+  "k": 1,
+  "model": {
+    "name": "claude-opus-5-5",
+    "tier": "frontier"
+  },
+  "primary": {
+    "cost_ratio_b_to_a": 1.6970056676925,
+    "input_tokens_ratio_b_to_a": 1.9805034670359467,
+    "turns_ratio_b_to_a": 0.9338842975206612,
+    "n_tasks_compared": {
+      "cost": 10,
+      "input_tokens": 10,
+      "turns": 10
+    },
+    "note": "Cost first, then input tokens and turns (B divided by A, over the tasks where every trial of both arms has the number; null when there is none or A is 0)."
+  },
+  "guard": {
+    "mean_reward_b_minus_a": 0.20000000000000007,
+    "n_tasks_compared": 10,
+    "note": "A check only. With few tasks a reward difference is noise; a lower B is a reason to read single tasks."
+  },
+  "spread": {
+    "arm_a_stdev": 0.4898979485566356,
+    "arm_b_stdev": 0.4
+  },
+  "arms": {
+    "A": {
+      "agent": "claude-code",
+      "job_dir": "/home/pilot/emage.code/jobs/tb-delta-20261222T154907Z-arm-A",
+      "job_summary_stats": {
+        "n_completed_trials": 10,
+        "n_errored_trials": 1,
+        "n_running_trials": 0,
+        "n_pending_trials": 0,
+        "n_cancelled_trials": 0,
+        "n_retries": 0,
+        "evals": {
+          "claude-code__claude-opus-5-5__terminal-bench/terminal-bench-2": {
+            "n_trials": 10,
+            "n_errors": 1,
+            "metrics": [
+              {
+                "mean": 0.6
+              }
+            ],
+            "pass_at_k": {},
+            "reward_stats": {
+              "reward": {
+                "0.0": [
+                  "make-mips-interpreter__shwW8VQ",
+                  "dna-assembly__XCfLM6P",
+                  "crack-7z-hash__f87MUxa",
+                  "configure-git-webserver__gdByrip"
+                ],
+                "1.0": [
+                  "protein-assembly__XCMo2zo",
+                  "install-windows-3-11__UUXdS3i",
+                  "git-leak-recovery__XBUTo3Y",
+                  "kv-store-grpc__jJyt2KY",
+                  "pypi-server__SP6V3Ju",
+                  "fix-code-vulnerability__W9eyjiV"
+                ]
+              }
+            },
+            "exception_stats": {
+              "UnknownApiError": [
+                "crack-7z-hash__f87MUxa"
+              ]
+            }
+          }
+        },
+        "n_input_tokens": 4170998,
+        "n_cache_tokens": 3866698,
+        "n_output_tokens": 81244,
+        "cost_usd": 5.4389771499999995
+      },
+      "n_trials": 10,
+      "n_trials_with_reward": 10,
+      "errored_trials": [
+        {
+          "trial_name": "crack-7z-hash__f87MUxa",
+          "exception": {
+            "exception_type": "UnknownApiError",
+            "exception_message": "Command failed (exit 1): export PATH=\"$HOME/.local/bin:$PATH\"; harbor_claude_code_instruction_242a42e298284282ae578e0b7f289397=\"$HARBOR_CLAUDE_CODE_INSTRUCTION_242A42E298284282AE578E0B7F289397\"; unset HARBOR_CLAUDE_CODE_INSTRUCTION_242A42E298284282AE578E0B7F289397; printf \"%s\" \"$harbor_claude_code_instruction_242a42e298284282ae578e0b7f289397\" | claude --verbose --output-format=stream-json --permission-mode=bypassPermissions --print 2>&1 | tee /logs/agent/claude-code.txt\nstdout: {\"type\":\"system\",\"subtype\":\"init\",\"cwd\":\"/app\",\"session_id\":\"722a47a7-0068-44bd-a004-28b3617f8767\",\"tools\":[\"Task\",\"Bash\",\"CronCreate\",\"CronDelete\",\"CronList\",\"Edit\",\"EnterWorktree\",\"ExitWorktree\",\"ListAgents\",\"Monitor\",\"NotebookEdit\",\"Read\",\"ReportF ... [11427 chars truncated] ... adInputTokens\":13519,\"cacheCreationInputTokens\":3835,\"webSearchRequests\":0,\"costUSD\":0.021886799999999998,\"contextWindow\":1000000,\"maxOutputTokens\":128000,\"thinkingTokens\":0,\"cacheCreationEphemeral5mInputTokens\":3835,\"cacheCreationEphemeral1hInputTokens\":0,\"canonicalModel\":\"claude-opus-5-5\",\"provider\":\"firstParty\",\"costBasis\":\"list\"},\"claude-opus-5\":{\"inputTokens\":2,\"outputTokens\":0,\"cacheReadInputTokens\":13519,\"cacheCreationInputTokens\":3835,\"webSearchRequests\":0,\"costUSD\":0,\"contextWindow\":1000000,\"maxOutputTokens\":64000,\"thinkingTokens\":0,\"cacheCreationEphemeral5mInputTokens\":3835,\"cacheCreationEphemeral1hInputTokens\":0,\"canonicalModel\":\"claude-opus-5\",\"provider\":\"firstParty\",\"costBasis\":\"list\"}},\"written_at\":\"2026-12-22T16:06:41.769Z\"}\n\nstderr: None",
+            "exception_traceback": "Traceback (most recent call last):\n  File \"/home/pilot/venvs/harbor/lib/python3.12/site-packages/harbor/trial/single_step.py\", line 77, in _run_agent\n    await self._run_agent_phase(\n  File \"/home/pilot/venvs/harbor/lib/python3.12/site-packages/harbor/trial/trial.py\", line 480, in _run_agent_phase\n    await asyncio.wait_for(\n  File \"/home/pilot/.local/share/uv/python/cpython-3.12.16-linux-x86_64-gnu/lib/python3.12/asyncio/tasks.py\", line 520, in wait_for\n    return await fut\n           ^^^^^^^^^\n  File \"/home/pilot/venvs/harbor/lib/python3.12/site-packages/harbor/agents/installed/base.py\", line 175, in wrapper\n    return await fn(self, instruction, *args, **kwargs)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/pilot/venvs/harbor/lib/python3.12/site-packages/harbor/agents/installed/claude_code.py\", line 1771, in run\n    await self.exec_as_agent(\n  File \"/home/pilot/venvs/harbor/lib/python3.12/site-packages/harbor/agents/installed/base.py\", line 884, in exec_as_agent\n    return await self._exec(\n           ^^^^^^^^^^^^^^^^^\n  File \"/home/pilot/venvs/harbor/lib/python3.12/site-packages/harbor/agents/installed/base.py\", line 851, in _exec\n    raise self._classify_exec_error(command, result)\nharbor.agents.installed.base.UnknownApiError: Command failed (exit 1): export PATH=\"$HOME/.local/bin:$PATH\"; harbor_claude_code_instruction_242a42e298284282ae578e0b7f289397=\"$HARBOR_CLAUDE_CODE_INSTRUCTION_242A42E298284282AE578E0B7F289397\"; unset HARBOR_CLAUDE_CODE_INSTRUCTION_242A42E298284282AE578E0B7F289397; printf \"%s\" \"$harbor_claude_code_instruction_242a42e298284282ae578e0b7f289397\" | claude --verbose --output-format=stream-json --permission-mode=bypassPermissions --print 2>&1 | tee /logs/agent/claude-code.txt\nstdout: {\"type\":\"system\",\"subtype\":\"init\",\"cwd\":\"/app\",\"session_id\":\"722a47a7-0068-44bd-a004-28b3617f8767\",\"tools\":[\"Task\",\"Bash\",\"CronCreate\",\"CronDelete\",\"CronList\",\"Edit\",\"EnterWorktree\",\"ExitWorktree\",\"ListAgents\",\"Monitor\",\"NotebookEdit\",\"Read\",\"ReportF ... [11427 chars truncated] ... adInputTokens\":13519,\"cacheCreationInputTokens\":3835,\"webSearchRequests\":0,\"costUSD\":0.021886799999999998,\"contextWindow\":1000000,\"maxOutputTokens\":128000,\"thinkingTokens\":0,\"cacheCreationEphemeral5mInputTokens\":3835,\"cacheCreationEphemeral1hInputTokens\":0,\"canonicalModel\":\"claude-opus-5-5\",\"provider\":\"firstParty\",\"costBasis\":\"list\"},\"claude-opus-5\":{\"inputTokens\":2,\"outputTokens\":0,\"cacheReadInputTokens\":13519,\"cacheCreationInputTokens\":3835,\"webSearchRequests\":0,\"costUSD\":0,\"contextWindow\":1000000,\"maxOutputTokens\":64000,\"thinkingTokens\":0,\"cacheCreationEphemeral5mInputTokens\":3835,\"cacheCreationEphemeral1hInputTokens\":0,\"canonicalModel\":\"claude-opus-5\",\"provider\":\"firstParty\",\"costBasis\":\"list\"}},\"written_at\":\"2026-12-22T16:06:41.769Z\"}\n\nstderr: None\n",
+            "occurred_at": "2026-12-22T16:06:41.787623Z"
+          }
+        }
+      ],
+      "rewards": [
+        0.0,
+        0.0,
+        0.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        0.0,
+        1.0,
+        1.0
+      ],
+      "mean_reward": 0.6,
+      "stdev_reward": 0.4898979485566356,
+      "elapsed_seconds_per_trial": [
+        195.517592,
+        115.087992,
+        472.725003,
+        133.820143,
+        129.97403,
+        514.454217,
+        129.682843,
+        814.163529,
+        346.343514,
+        135.133265
+      ],
+      "cost_usd_total": 5.4389771499999995,
+      "n_trials_with_cost": 10,
+      "turns": 121,
+      "mcp_servers": {},
+      "trials": [
+        {
+          "task": "configure-git-webserver",
+          "reward": 0.0,
+          "seconds": 195.517592,
+          "n_input_tokens": 111464,
+          "n_cache_tokens": 105097,
+          "n_output_tokens": 2277,
+          "cost_usd": 0.09838240000000001,
+          "turns": 6,
+          "model": "claude-opus-5-5",
+          "errored": false
+        },
+        {
+          "task": "crack-7z-hash",
+          "reward": 0.0,
+          "seconds": 115.087992,
+          "n_input_tokens": 17356,
+          "n_cache_tokens": 13519,
+          "n_output_tokens": 0,
+          "cost_usd": 0.021886799999999998,
+          "turns": 2,
+          "model": "claude-opus-5-5",
+          "errored": true
+        },
+        {
+          "task": "dna-assembly",
+          "reward": 0.0,
+          "seconds": 472.725003,
+          "n_input_tokens": 1451103,
+          "n_cache_tokens": 1359223,
+          "n_output_tokens": 28342,
+          "cost_usd": 2.3213309,
+          "turns": 19,
+          "model": "claude-opus-5-5",
+          "errored": false
+        },
+        {
+          "task": "fix-code-vulnerability",
+          "reward": 1.0,
+          "seconds": 133.820143,
+          "n_input_tokens": 57936,
+          "n_cache_tokens": 51902,
+          "n_output_tokens": 576,
+          "cost_usd": 0.052064400000000004,
+          "turns": 3,
+          "model": "claude-opus-5-5",
+          "errored": false
+        },
+        {
+          "task": "git-leak-recovery",
+          "reward": 1.0,
+          "seconds": 129.97403,
+          "n_input_tokens": 129513,
+          "n_cache_tokens": 123571,
+          "n_output_tokens": 1487,
+          "cost_usd": 0.08415020000000001,
+          "turns": 7,
+          "model": "claude-opus-5-5",
+          "errored": false
+        },
+        {
+          "task": "install-windows-3-11",
+          "reward": 1.0,
+          "seconds": 514.454217,
+          "n_input_tokens": 640423,
+          "n_cache_tokens": 606137,
+          "n_output_tokens": 8903,
+          "cost_usd": 0.47066940000000007,
+          "turns": 29,
+          "model": "claude-opus-5-5",
+          "errored": false
+        },
+        {
+          "task": "kv-store-grpc",
+          "reward": 1.0,
+          "seconds": 129.682843,
+          "n_input_tokens": 73997,
+          "n_cache_tokens": 68033,
+          "n_output_tokens": 1730,
+          "cost_usd": 0.0780186,
+          "turns": 4,
+          "model": "claude-opus-5-5",
+          "errored": false
+        },
+        {
+          "task": "make-mips-interpreter",
+          "reward": 0.0,
+          "seconds": 814.163529,
+          "n_input_tokens": 1065547,
+          "n_cache_tokens": 965971,
+          "n_output_tokens": 23161,
+          "cost_usd": 1.1542481999999998,
+          "turns": 26,
+          "model": "claude-opus-5-5",
+          "errored": false
+        },
+        {
+          "task": "protein-assembly",
+          "reward": 1.0,
+          "seconds": 346.343514,
+          "n_input_tokens": 531672,
+          "n_cache_tokens": 486989,
+          "n_output_tokens": 13445,
+          "cost_usd": 1.08587005,
+          "turns": 20,
+          "model": "claude-opus-5-5",
+          "errored": false
+        },
+        {
+          "task": "pypi-server",
+          "reward": 1.0,
+          "seconds": 135.133265,
+          "n_input_tokens": 91987,
+          "n_cache_tokens": 86256,
+          "n_output_tokens": 1323,
+          "cost_usd": 0.0723562,
+          "turns": 5,
+          "model": "claude-opus-5-5",
+          "errored": false
+        }
+      ],
+      "n_input_tokens": 4170998,
+      "n_cache_tokens": 3866698,
+      "n_output_tokens": 81244
+    },
+    "B": {
+      "agent": "scripts.tb_delta_agent:EmageCodeClaudeCode",
+      "job_dir": "/home/pilot/emage.code/jobs/tb-delta-20261222T154907Z-arm-B",
+      "job_summary_stats": {
+        "n_completed_trials": 10,
+        "n_errored_trials": 0,
+        "n_running_trials": 0,
+        "n_pending_trials": 0,
+        "n_cancelled_trials": 0,
+        "n_retries": 0,
+        "evals": {
+          "emage-code-claude-code__claude-opus-5-5__terminal-bench/terminal-bench-2": {
+            "n_trials": 10,
+            "n_errors": 0,
+            "metrics": [
+              {
+                "mean": 0.8
+              }
+            ],
+            "pass_at_k": {},
+            "reward_stats": {
+              "reward": {
+                "0.0": [
+                  "make-mips-interpreter__mhVUThV",
+                  "configure-git-webserver__YmUFpW3"
+                ],
+                "1.0": [
+                  "protein-assembly__9qa3FLw",
+                  "dna-assembly__osdoBMf",
+                  "install-windows-3-11__xVE3rLf",
+                  "crack-7z-hash__7ibgYms",
+                  "git-leak-recovery__vJQk3no",
+                  "kv-store-grpc__aRfNb3k",
+                  "pypi-server__7d39EFx",
+                  "fix-code-vulnerability__qN2qC68"
+                ]
+              }
+            },
+            "exception_stats": {}
+          }
+        },
+        "n_input_tokens": 8260676,
+        "n_cache_tokens": 7654099,
+        "n_output_tokens": 89407,
+        "cost_usd": 9.22997505
+      },
+      "n_trials": 10,
+      "n_trials_with_reward": 10,
+      "errored_trials": [],
+      "rewards": [
+        0.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        0.0,
+        1.0,
+        1.0
+      ],
+      "mean_reward": 0.8,
+      "stdev_reward": 0.4,
+      "elapsed_seconds_per_trial": [
+        223.916298,
+        817.341326,
+        485.9651,
+        126.313825,
+        134.879319,
+        634.65364,
+        167.024882,
+        529.827465,
+        475.89515,
+        180.092083
+      ],
+      "cost_usd_total": 9.22997505,
+      "n_trials_with_cost": 10,
+      "turns": 113,
+      "mcp_servers": {
+        "hindsight": [
+          "failed"
+        ],
+        "cwso": [
+          "failed"
+        ],
+        "gitlab": [
+          "failed",
+          "pending"
+        ],
+        "playwright": [
+          "failed",
+          "pending"
+        ],
+        "memory": [
+          "connected",
+          "pending"
+        ],
+        "sequential-thinking": [
+          "connected",
+          "pending"
+        ],
+        "brave": [
+          "failed",
+          "pending"
+        ],
+        "context7": [
+          "connected"
+        ],
+        "hf-mcp-server": [
+          "needs-auth"
+        ],
+        "filesystem": [
+          "failed",
+          "pending"
+        ],
+        "git": [
+          "failed",
+          "pending"
+        ],
+        "supabase": [
+          "connected",
+          "pending"
+        ],
+        "toolradar": [
+          "connected",
+          "pending"
+        ],
+        "context-retriever": [
+          "failed",
+          "pending"
+        ],
+        "security-audit": [
+          "failed",
+          "pending"
+        ],
+        "poc-security-audit": [
+          "failed",
+          "pending"
+        ]
+      },
+      "trials": [
+        {
+          "task": "configure-git-webserver",
+          "reward": 0.0,
+          "seconds": 223.916298,
+          "n_input_tokens": 291995,
+          "n_cache_tokens": 256748,
+          "n_output_tokens": 2772,
+          "cost_usd": 0.28301259999999995,
+          "turns": 6,
+          "model": "claude-opus-5-5",
+          "errored": false
+        },
+        {
+          "task": "crack-7z-hash",
+          "reward": 1.0,
+          "seconds": 817.341326,
+          "n_input_tokens": 1468331,
+          "n_cache_tokens": 1387872,
+          "n_output_tokens": 6304,
+          "cost_usd": 1.6766464999999997,
+          "turns": 1,
+          "model": "claude-opus-5-5",
+          "errored": false
+        },
+        {
+          "task": "dna-assembly",
+          "reward": 1.0,
+          "seconds": 485.9651,
+          "n_input_tokens": 1095438,
+          "n_cache_tokens": 1030226,
+          "n_output_tokens": 23604,
+          "cost_usd": 1.76751,
+          "turns": 19,
+          "model": "claude-opus-5-5",
+          "errored": false
+        },
+        {
+          "task": "fix-code-vulnerability",
+          "reward": 1.0,
+          "seconds": 126.313825,
+          "n_input_tokens": 145886,
+          "n_cache_tokens": 111597,
+          "n_output_tokens": 641,
+          "cost_usd": 0.2065784,
+          "turns": 3,
+          "model": "claude-opus-5-5",
+          "errored": false
+        },
+        {
+          "task": "git-leak-recovery",
+          "reward": 1.0,
+          "seconds": 134.879319,
+          "n_input_tokens": 236587,
+          "n_cache_tokens": 203927,
+          "n_output_tokens": 1113,
+          "cost_usd": 0.22633540000000002,
+          "turns": 5,
+          "model": "claude-opus-5-5",
+          "errored": false
+        },
+        {
+          "task": "install-windows-3-11",
+          "reward": 1.0,
+          "seconds": 634.65364,
+          "n_input_tokens": 1160727,
+          "n_cache_tokens": 1110216,
+          "n_output_tokens": 7340,
+          "cost_usd": 0.6213562,
+          "turns": 26,
+          "model": "claude-opus-5-5",
+          "errored": false
+        },
+        {
+          "task": "kv-store-grpc",
+          "reward": 1.0,
+          "seconds": 167.024882,
+          "n_input_tokens": 194636,
+          "n_cache_tokens": 158667,
+          "n_output_tokens": 1803,
+          "cost_usd": 0.24763040000000003,
+          "turns": 4,
+          "model": "claude-opus-5-5",
+          "errored": false
+        },
+        {
+          "task": "make-mips-interpreter",
+          "reward": 0.0,
+          "seconds": 529.827465,
+          "n_input_tokens": 1662247,
+          "n_cache_tokens": 1563280,
+          "n_output_tokens": 22102,
+          "cost_usd": 1.249487,
+          "turns": 22,
+          "model": "claude-opus-5-5",
+          "errored": false
+        },
+        {
+          "task": "protein-assembly",
+          "reward": 1.0,
+          "seconds": 475.89515,
+          "n_input_tokens": 1761591,
+          "n_cache_tokens": 1623882,
+          "n_output_tokens": 22107,
+          "cost_usd": 2.69970175,
+          "turns": 22,
+          "model": "claude-opus-5-5",
+          "errored": false
+        },
+        {
+          "task": "pypi-server",
+          "reward": 1.0,
+          "seconds": 180.092083,
+          "n_input_tokens": 243238,
+          "n_cache_tokens": 207684,
+          "n_output_tokens": 1621,
+          "cost_usd": 0.25171679999999996,
+          "turns": 5,
+          "model": "claude-opus-5-5",
+          "errored": false
+        }
+      ],
+      "n_input_tokens": 8260676,
+      "n_cache_tokens": 7654099,
+      "n_output_tokens": 89407
+    }
+  },
+  "max_budget_seconds": 36000,
+  "max_budget_usd": 29.0,
+  "run_artifacts_dir": "/home/pilot/emage.code/docs/benchmarks/scorecards/.runs/20261222T154907Z"
+}

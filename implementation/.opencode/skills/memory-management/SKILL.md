@@ -11,7 +11,7 @@ Manage the three-tier memory hierarchy to ensure important context is persisted 
 
 ## Who This Skill Addresses
 
-This skill ships into every emage-installed project and also applies to the emage.code repository itself. In both, the root `AGENTS.md`, `CLAUDE.md` and the platform folders are **generated**, not authored: every install and every `install.sh --update` re-renders `AGENTS.md`, a Claude Code install copies `CLAUDE.md` over the existing one, and `--update` replaces the platform folders wholesale. None of them is a place to persist memory.
+This skill ships into every emage-installed project and also applies to the emage.code repository itself. In both, the root `AGENTS.md`, `CLAUDE.md` and the platform folders are **generated**, not authored: every install and every `install.sh --update` re-renders `AGENTS.md`, a Claude Code install copies `CLAUDE.md` over the existing one, and `--update` replaces the platform folders wholesale (in `.codex/` and `.agents/` only the generated files). None of them is a place to persist memory.
 
 A project that does not use this harness and maintains its own `AGENTS.md` by hand is not the reader this skill addresses.
 
@@ -33,13 +33,13 @@ A project that does not use this harness and maintains its own `AGENTS.md` by ha
 |------|---------|-------|----------|-------------|
 | **Tier 1: MCP Memory** | MCP Memory tool (`/memories/`) | Runtime | Session or persistent | Runtime facts, quick notes, working state, temporary context |
 | **Tier 2: Project documents** | Project-owned documents under `docs/` | Project | Permanent (version controlled; `install.sh` never deletes files under `docs/`) | Promoted project conventions, architectural decisions, recurring patterns |
-| **Tier 3: Checkpoints** | `docs/checkpoints/` | Phase/session | Semi-permanent (compressed over time) | Progress state, completed work, active blockers, decision history |
+| **Tier 3: Checkpoints** | `docs/checkpoints/` | Phase/session | Permanent (version controlled, never shortened) | Progress state, completed work, active blockers, decision history |
 
 ### What Tier 2 Is — and Is Not
 
 Tier 2 is content the project **authors**: a document under `docs/` that the project owns — an existing project document whose subject fits, or a new file. An architectural decision fits an ADR under `docs/decisions/` (`AGENTS.md` § Decision Log). Prefer a file the project created: a file the installer ships under `docs/` keeps local edits across `--update`, but a fresh `install.sh` run without `--update` overwrites it.
 
-Tier 2 is **not** content the harness **renders**. Never promote into the root `AGENTS.md` or `CLAUDE.md`, or anything under `.claude/`, `.github/`, `.opencode/`, `.cline/` or `.clinerules/`, including the skill files there. A promotion written there is lost at the next update. Agents still *read* `AGENTS.md` for the harness's conventions (see § Memory Retrieval Strategy); they never write memory into it.
+Tier 2 is **not** content the harness **renders**. Never promote into the root `AGENTS.md` or `CLAUDE.md`, or anything under `.claude/`, `.github/`, `.opencode/`, `.cline/` or `.clinerules/`, including the skill files there, or into a generated file under `.codex/` or `.agents/`. A promotion written there is lost at the next update. Agents still *read* `AGENTS.md` for the harness's conventions (see § Memory Retrieval Strategy); they never write memory into it.
 
 **In the emage.code repository itself**, promote into the root `docs/`, not `implementation/docs/`, which ships to every installed project. If an entry belongs in the shipped conventions (`implementation/AGENTS.md`) or in a shipped skill under `implementation/knowledge/`, do not edit those while managing memory: promote it to `docs/` and propose a separate task for the knowledge-base change.
 
@@ -54,7 +54,7 @@ MCP Memory (fast, volatile)
 Project documents under docs/ (permanent, project-owned)
     │
     ▼  progress state captured periodically
-Checkpoints (semi-permanent, compressed over time)
+Checkpoints (permanent, never shortened)
 ```
 
 ## Procedures
@@ -161,7 +161,7 @@ When an agent needs context, search in this order:
 2. **Tier 2 documents under `docs/`** — for the project's promoted conventions and decisions (ADRs under `docs/decisions/`)
 3. **`AGENTS.md`** — for the harness's conventions, roles, and standards (read-only: rendered by `install.sh`)
 4. **Latest checkpoint** — for recent progress and active state
-5. **Older checkpoints** — for historical decisions and completed work (check compressed versions first)
+5. **Older checkpoints** — for historical decisions and completed work (search first, then read the section you need)
 
 ## Examples
 

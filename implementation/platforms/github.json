@@ -32,7 +32,5 @@
     "outputFile": "../.vscode/mcp.json",
     "format": "vscode"
   },
-  "extras": [
-    { "from": "_extras/github/hooks/post-edit-reminder.json", "to": "hooks/post-edit-reminder.json" }
-  ]
+  "extras": []
 }

@@ -1,9 +1,12 @@
 ---
 description: "Start a proof-of-concept project focused on hypothesis validation and rapid delivery."
 argument-hint: "Describe the hypothesis and what you need to prove..."
+disable-model-invocation: true
 ---
 
 I want to start a proof-of-concept project.
+
+Read the `poc-guidelines` rule first (`poc-orchestrator` agent § Rule File names its path).
 
 ## Phase 0: Lightweight Plan
 
@@ -41,8 +44,8 @@ Please coordinate the PoC team and focus on:
 14. After each PoC gate, publish a compact checkpoint summary:
 	- `[CHECKPOINT] id=<poc_gate> | done=[...] | in_flight=[...] | blocked=[...] | decisions=[...] | artifact_refs=[...] | next=[...]`
 	- Write checkpoint per `AGENTS.md` § Checkpoint Protocol: store at `docs/checkpoints/checkpoint-<SEQ>-<phase>.md`, with `<phase>` naming the PoC gate
-15. Apply strict PoC token envelope and model routing by risk/complexity
-16. Include spend telemetry (`used`, `remaining`, `projected_total`) in each PoC checkpoint
+15. Keep to the timebox, and choose the model class by task tier (`model-routing-policy` rule)
+16. Record the measured token use in each PoC checkpoint, or "not measured" (`AGENTS.md` § Token Governance)
 
 ## Rails
 

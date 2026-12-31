@@ -76,7 +76,7 @@ class ServersYamlTests(unittest.TestCase):
 
     def test_the_launcher_pin_is_unchanged(self):
         gitlab = _shipped_gitlab()
-        self.assertEqual((gitlab["command"], gitlab["args"]), ("npx", ["-y", "@zereight/mcp-gitlab@2.2.5"]))
+        self.assertEqual((gitlab["command"], gitlab["args"]), ("npx", ["-y", "@zereight/mcp-gitlab@3.1.2"]))
 
     def test_only_the_two_credential_entries_carry_a_default(self):
         servers = yaml.safe_load(SERVERS_YAML.read_text(encoding="utf-8"))["servers"]
@@ -129,7 +129,9 @@ def _scratch_root(servers_text: str) -> Path:
     tmp = Path(tempfile.mkdtemp(prefix="t665-sync-"))
     (tmp / "platforms").mkdir()
     for path in (IMPL / "platforms").glob("*.json"):
-        shutil.copy(path, tmp / "platforms" / path.name)
+        # Codex refuses the fixtures' renamed variables (A from AAA); test_codex_antigravity_projection.py pins that.
+        if path.stem != "codex":
+            shutil.copy(path, tmp / "platforms" / path.name)
     shutil.copytree(IMPL / "_extras", tmp / "_extras")
     for kind in ("mcp", "agents", "commands", "instructions", "skills"):
         (tmp / "knowledge" / kind).mkdir(parents=True)
@@ -201,7 +203,7 @@ class GeneratorDefaultTests(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         claude = json.loads((root / ".mcp.json").read_text(encoding="utf-8"))["mcpServers"]["probe"]
         self.assertEqual(claude, {"type": "http", "url": "${URLVAR:-}",
-                                  "headers": {"Authorization": "Bearer ${TOK:-}"}})
+                                  "headers": {"Authorization": "Bearer ${TOK:-}"}, "alwaysLoad": False})
         # the default is claude-code only: another platform renders the bare placeholder
         opencode = json.loads((root / ".opencode" / "opencode.json").read_text(encoding="utf-8"))["mcp"]["probe"]
         self.assertEqual(opencode["url"], "{env:URLVAR}")
@@ -610,7 +612,7 @@ class DocumentationTests(unittest.TestCase):
         migration = re.search(r"^2\. (.+)$", _section(self.prereq_token, "#### Migration from v8.0.0"), re.M).group(1)
         self.assertIn("must live **outside every project directory and is never committed**", step3)
         self.assertIn("Immutable Security Constraint 1", step3)
-        self.assertIn("`filesystem` server", step3)
+        self.assertIn("every agent and server that can read the project", step3)
         self.assertIn("drop the `.env` and use file mode", step3)
         self.assertIn("only outside every project directory and never committed", migration)
 
@@ -651,8 +653,6 @@ class DocumentationTests(unittest.TestCase):
             "PREREQUISITES.md": self.prereq,
             "mcp-servers.md": self.wiki,
             "quick-start.md": (REPO / "docs" / "wiki" / "quick-start.md").read_text(encoding="utf-8"),
-            "AGENTS.md": (REPO / "AGENTS.md").read_text(encoding="utf-8"),
-            "implementation/AGENTS.md": (IMPL / "AGENTS.md").read_text(encoding="utf-8"),
             "SECURITY.md": (IMPL / "SECURITY.md").read_text(encoding="utf-8"),
         }
         for name, text in docs.items():

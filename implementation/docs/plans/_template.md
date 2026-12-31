@@ -46,14 +46,9 @@ T004 → test-report-v1.md   (consumed by: T005)
 |------|-----------|--------|-----------|
 |      |           |        |           |
 
-## Token budget
+## Limits
 
-| Phase | Budget | Spent | Remaining |
-|-------|--------|-------|-----------|
-| Planning | 80k | — | — |
-| Architecture | 80k | — | — |
-| Implementation | 120k | — | — |
-| QA / Security / Release | 60k | — | — |
+- Cost or token limit set by the user, with its unit: none
 
 ## Approval
 

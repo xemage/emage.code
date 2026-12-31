@@ -19,6 +19,8 @@ printed when every check passes, so a bad list can never be read as a shorter on
   ``files``, lie directly in the platform's commands directory (``fileMap.commands.dir``; a
   platform without one may list nothing) and have no component that is a KEPT_NAME (the
   installer's rsync ``--exclude=<name>`` matches a kept name at any depth; SEC-T938-01).
+  Where commands are generated as skills (``fileMap.commands.skillPrefix``, T1007) the entry
+  must be ``<dir>/<prefix><name>/SKILL.md`` instead: the same folder holds the real skills.
 """
 from __future__ import annotations
 
@@ -56,7 +58,8 @@ def _string_list(data: dict, key: str, manifest: str) -> list[str]:
     return value
 
 
-def _commands_dir(data: dict, platforms_dir: str, tree: str, manifest: str) -> str | None:
+def _command_pattern(data: dict, platforms_dir: str, tree: str, manifest: str) -> re.Pattern | None:
+    """The shape of a command's path in the tree, or None for a platform without commands."""
     platform = data.get("platform")
     if not isinstance(platform, str) or not PLATFORM.fullmatch(platform):
         raise ListError(f"{manifest}: platform is not a plain platform name (authoringOnly check)")
@@ -67,18 +70,25 @@ def _commands_dir(data: dict, platforms_dir: str, tree: str, manifest: str) -> s
     file_map = spec.get("fileMap")
     commands = file_map.get("commands") if isinstance(file_map, dict) else None
     directory = commands.get("dir") if isinstance(commands, dict) else None
-    return directory if isinstance(directory, str) and directory else None
+    if not isinstance(directory, str) or not directory:
+        return None
+    prefix = commands.get("skillPrefix")
+    if prefix is None:
+        return re.compile(re.escape(directory) + "/[^/]*")
+    if not isinstance(prefix, str) or not prefix:
+        raise ListError(f"{manifest}: skillPrefix of platforms/{platform}.json is not a name "
+                        "(authoringOnly check)")
+    return re.compile(f"{re.escape(directory)}/{re.escape(prefix)}[^/]+/SKILL\\.md")
 
 
-def _check_entry(rel: str, files: set[str], commands_dir: str | None, kept: set[str]) -> str | None:
+def _check_entry(rel: str, files: set[str], command: re.Pattern | None, kept: set[str]) -> str | None:
     """The reason entry ``rel`` is refused, or None."""
     parts = rel.split("/")
     if not SAFE.fullmatch(rel) or "." in parts or ".." in parts:
         return "is not a plain relative path"
     if rel not in files:
         return "is not listed in files"
-    prefix = f"{commands_dir}/" if commands_dir else None
-    if prefix is None or not rel.startswith(prefix) or "/" in rel[len(prefix):]:
+    if command is None or not command.fullmatch(rel):
         return "is not a file directly in the platform's commands directory"
     # install_tree_into passes each kept name as rsync --exclude=<name>, which matches the last
     # component at any depth, so every component is checked, not only the first (SEC-T938-01).
@@ -91,9 +101,9 @@ def authoring_only_paths(manifest: str, platforms_dir: str, tree: str, kept: set
     data = _load_object(manifest, manifest)
     entries = _string_list(data, "authoringOnly", manifest)
     files = set(_string_list(data, "files", manifest))
-    commands_dir = _commands_dir(data, platforms_dir, tree, manifest)
+    command = _command_pattern(data, platforms_dir, tree, manifest)
     for rel in entries:
-        reason = _check_entry(rel, files, commands_dir, kept)
+        reason = _check_entry(rel, files, command, kept)
         if reason:
             raise ListError(f"{manifest}: authoringOnly entry {rel!r} {reason}")
     return entries

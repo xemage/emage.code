@@ -17,7 +17,7 @@ By participating you agree to follow the collaboration and review expectations d
 |------------------|--------|--------|
 | Update an agent, skill, command, instruction, or MCP server | `implementation/knowledge/**` | re-run sync (see "Working with implementation") |
 | Update workspace conventions | `AGENTS.md` (root) and `implementation/AGENTS.md` | — |
-| **Never** edit by hand | `.github/`, `.opencode/`, `.claude/`, `.cline/`, `.clinerules/` (generated under `implementation/`) | these are generated |
+| **Never** edit by hand | `.github/`, `.opencode/`, `.claude/`, `.cline/`, `.clinerules/`, `.codex/`, `.agents/` (generated under `implementation/`) | these are generated |
 
 ## Workflow
 
@@ -66,7 +66,7 @@ Refs #<issue>
 ## Sync engine — required before every commit
 
 The platform folders (`.github/`, `.opencode/`, `.claude/`,
-`.cline/`, `.clinerules/`) are **generated**. CI fails if they drift from `knowledge/`.
+`.cline/`, `.clinerules/`, `.codex/`, `.agents/`) are **generated**. CI fails if they drift from `knowledge/`.
 
 From the repository root:
 
@@ -90,6 +90,12 @@ node implementation/scripts/verify.mjs --root implementation
 If you change docs, update the wiki sources in `docs/wiki/` as well and ensure
 the release docs gate still passes.
 
+## Measured use, not estimates
+
+- `python3 scripts/session_meter.py --match T982` prints one line per agent of the newest Claude Code
+  session: turns, context, tokens, estimated cost and time. Copy that line into the plan's Outcome; do not
+  ask an agent to estimate its own use.
+
 ## Merge request checklist
 
 - [ ] Branch is up to date with `develop`
@@ -100,6 +106,8 @@ the release docs gate still passes.
 - [ ] No secrets / tokens / PII anywhere in the diff
 - [ ] If you added or changed an agent / skill / instruction, the change is
       reflected in `implementation/knowledge/` and projections are regenerated
+- [ ] Review class chosen from the changed files (docs/decisions/ADR-018-review-depth-by-risk.md)
+- [ ] docs/tracked-debt.md updated if this change opens or closes an item, or fires the trigger of one ("On trigger" rows: search the file for the paths you changed)
 
 We use **squash-and-merge** for feature branches and delete the source branch
 on merge.
@@ -118,6 +126,11 @@ on merge.
 3. Verify the generated `<name>/` folder
 4. Add a row to the README "Supported platforms" table
 5. Document any platform-specific quirks in a new ADR under `docs/decisions/`
+6. Add a setup guide under `docs/wiki/` (for example [Codex Setup](docs/wiki/codex-setup.md) and
+   [Antigravity Setup](docs/wiki/antigravity-setup.md)) that says what the client enforces and what is only an
+   instruction, and that marks every statement not yet observed in a running client as not verified
+7. If the platform's folder is the client's own (as `.codex/` and `.agents/` are), the installer must delete only
+   files it wrote (ADR-019 D6) instead of replacing the folder
 
 Most platforms are fully manifest-driven and need no script changes. If the
 platform's subagent `tools` frontmatter or MCP config shape doesn't match an
@@ -327,18 +340,36 @@ configuration would outrank the `-c` keys or holds another value (SEC-T920-04; i
 `"${CI_PROJECT_URL}.git"`, never the clone URL, and prints no path, key or value). It also fails closed when
 any of `GIT_SSL_CAINFO`, `GIT_SSL_CAPATH`, `GIT_SSL_NO_VERIFY`, `GIT_SSL_CERT`, `GIT_SSL_KEY` or
 `GIT_SSL_CERT_PASSWORD_PROTECTED` is set, even empty (git reads them after its configuration), and when an
-`http.sslVerify` or `http.<url>.sslVerify` in any scope is not `true` (T933, SEC-T932-01). `scripts/publish-release.py`
+`http.sslVerify` or `http.<url>.sslVerify` in any scope is not `true` (T933, SEC-T932-01). It also fails closed
+when `GIT_SSL_VERSION` or `GIT_SSL_CIPHER_LIST` is set, even empty, and when any `http.sslVersion`,
+`http.sslCipherList` or URL-specific form of them exists in any scope, whatever its value (T979, SEC-T934-01;
+the names are those of git-config(1), where an empty variable makes git ignore the key); it tests the variable's
+name only and discards the keys' output. `scripts/publish-release.py`
 makes the same URL-specific and `sslVerify` checks in Python before its fetches (T933, SEC-T920-04); it already
 withholds `GIT_SSL_*` from git. Whether the `dind` runner
 of `unit-tests` provides `CI_SERVER_TLS_CA_FILE` is proven only by its pipeline; if it does not, the job
 fails and the fix is on that runner, not a fallback to the image's store. The runner's own clone, which
 pins `http.<host>.sslCAInfo` to the same file itself, gets an empty `http.sslCAPath` from the `default:`
 `hooks: pre_get_sources_script` (SEC-T920-03), so libcurl does not add its compiled-in CA directory; no
-job may set its own `hooks` or `inherit`. `tests/functional/test_ci_hash_pins.py` pins these lines, the
-exact `python:3.12-alpine` digest (SEC-T918-03; also for a registry-prefixed form, T933), every network git line of the
-branch jobs (the listed network subcommands of `NETWORK_GIT_SUBCOMMANDS`, T933), and the sha256 of every `*.py` or `*.sh` file the pinned jobs call, in any directory, and
+job may set its own `hooks` or `inherit`. The same hook's last line is one silent, fail-closed check (T979,
+SEC-T932-03, the user's decision of 2026-12-08): the job stops before the clone unless git resolves
+`http.sslCAInfo` for the token-free `"${CI_PROJECT_URL}.git"` to exactly `CI_SERVER_TLS_CA_FILE`, that file is
+a regular, non-empty file, and neither `GIT_SSL_CAINFO` nor `GIT_SSL_CAPATH` is set (even empty). It prints nothing
+and changes no trust. A runner whose clone is not pinned to its CA file this way, a shell executor included
+(which writes the key to another file), fails every job there; the fix is on the runner.
+`tests/functional/test_ci_hash_pins.py` pins these lines (the hook's lines also against an allowlist of shapes), the
+exact `python:3.12-alpine` digest (SEC-T918-03; also for a registry-prefixed form, T933), the lines of the
+branch jobs that name git with one of the network subcommands listed in `NETWORK_GIT_SUBCOMMANDS` (T933; T979 added
+`fetch-pack`, `http-fetch`, `send-pack`, `http-push` and the dashed `git-fetch` form), and the sha256 of every `*.py` or `*.sh` file the pinned jobs call, in any directory, and
 of `tests/fixtures/ca-chains/SHA256SUMS` (SEC-T918-01, -02): a change to one of those files fails that
-test until its hash is updated there, and that update is reviewed by the Security Engineer.
+test until its hash is updated there, and that update is reviewed by the Security Engineer. The network git and
+script checks are tripwires over closed sets, not proofs (SEC-T934-02). The git check does not match a git alias
+defined outside the line, a split, quoted or computed word (`g''it fetch`, `"$G" fetch`, `eval`), git plumbing or
+helpers outside the list (`upload-pack`, `remote-https`), a lazy fetch from a promisor remote, or another program that
+reaches the network (`curl`, `wget`, Python). The script check sees only `*.py` and `*.sh` paths, so not a
+`python -m` module, a `.js` or `.mjs` file, or the tests that `tests/run.py` discovers. In the three tag jobs every
+line is pinned exactly anyway. In the branch jobs only the fetch lines are, so a form outside these sets passes there,
+and review of `.gitlab-ci.yml` is the control.
 
 **`wiki-sync` trusts the same kind of file (T927, TD-T923-02).** The `wiki-sync` job sends `WIKI_TOKEN`
 in `PRIVATE-TOKEN`, so it runs `python3 -I scripts/sync-wiki.py --ca-file "${CI_SERVER_TLS_CA_FILE}" --expected-host gitlab.com`.

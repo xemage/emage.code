@@ -1,6 +1,7 @@
 ---
 description: "Start a new software project from an idea. Triggers the full orchestration workflow: planning, architecture, setup, development, testing, and deployment."
 argument-hint: "Describe your project idea in detail..."
+disable-model-invocation: true
 ---
 
 I have a new project idea. Please orchestrate the full team to turn this into a real software product:
@@ -38,8 +39,8 @@ I have a new project idea. Please orchestrate the full team to turn this into a 
 14. After each phase, publish a compact checkpoint summary:
 	- `[CHECKPOINT] id=<phase_or_gate> | done=[...] | in_flight=[...] | blocked=[...] | decisions=[...] | artifact_refs=[...] | next=[...]`
 	- Write checkpoint per `AGENTS.md` § Checkpoint Protocol: store at `docs/checkpoints/checkpoint-<SEQ>-<phase>.md`, with `<phase>` naming the phase
-15. Apply per-phase token budgets, model routing by complexity, and caching of repeated references
-16. Include spend telemetry (`used`, `projected`, `variance`) in each phase checkpoint
+15. Choose the model class by task tier (`model-routing-policy` rule) and refer to documents instead of repeating them
+16. Record the measured token use in each phase checkpoint, or "not measured" (`AGENTS.md` § Token Governance)
 
 ## Phase 5: Validation & Artifacts
 

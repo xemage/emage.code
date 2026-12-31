@@ -1,0 +1,244 @@
+{
+  "schema_version": "tb-delta-scorecard-v2",
+  "generated_at": "2026-12-22T07:23:50.533474+00:00",
+  "runner": "scripts/tb-delta.sh",
+  "dataset": "terminal-bench/terminal-bench-2",
+  "subset_ref": "docs/benchmarks/tb-subset.json",
+  "subset_frozen_at": "2026-08-13",
+  "projection_commit": "68416c8608c5c784f3fe9714ac4b61f697844579",
+  "k": 1,
+  "model": {
+    "name": "claude-haiku-5-5",
+    "tier": "economy"
+  },
+  "primary": {
+    "cost_ratio_b_to_a": 0.6616119627558407,
+    "input_tokens_ratio_b_to_a": 0.7707581455324028,
+    "turns_ratio_b_to_a": 0.8292682926829268,
+    "n_tasks_compared": {
+      "cost": 2,
+      "input_tokens": 2,
+      "turns": 2
+    },
+    "note": "Cost first, then input tokens and turns (B divided by A, over the tasks where every trial of both arms has the number; null when there is none or A is 0)."
+  },
+  "guard": {
+    "mean_reward_b_minus_a": 0.5,
+    "n_tasks_compared": 2,
+    "note": "A check only. With few tasks a reward difference is noise; a lower B is a reason to read single tasks."
+  },
+  "spread": {
+    "arm_a_stdev": 0.5,
+    "arm_b_stdev": 0.0
+  },
+  "arms": {
+    "A": {
+      "agent": "claude-code",
+      "job_dir": "/home/pilot/emage.code/jobs/tb-delta-20261222T064710Z-arm-A",
+      "job_summary_stats": {
+        "n_completed_trials": 2,
+        "n_errored_trials": 0,
+        "n_running_trials": 0,
+        "n_pending_trials": 0,
+        "n_cancelled_trials": 0,
+        "n_retries": 0,
+        "evals": {
+          "claude-code__claude-haiku-5-5__terminal-bench/terminal-bench-2": {
+            "n_trials": 2,
+            "n_errors": 0,
+            "metrics": [
+              {
+                "mean": 0.5
+              }
+            ],
+            "pass_at_k": {},
+            "reward_stats": {
+              "reward": {
+                "0.0": [
+                  "make-mips-interpreter__wveNUD9"
+                ],
+                "1.0": [
+                  "git-leak-recovery__c5niJCW"
+                ]
+              }
+            },
+            "exception_stats": {}
+          }
+        },
+        "n_input_tokens": 3485162,
+        "n_cache_tokens": 3342379,
+        "n_output_tokens": 108311,
+        "cost_usd": 0.30327493499999997
+      },
+      "n_trials": 2,
+      "n_trials_with_reward": 2,
+      "errored_trials": [],
+      "rewards": [
+        1.0,
+        0.0
+      ],
+      "mean_reward": 0.5,
+      "stdev_reward": 0.5,
+      "elapsed_seconds_per_trial": [
+        141.896695,
+        876.607408
+      ],
+      "cost_usd_total": 0.30327493499999997,
+      "n_trials_with_cost": 2,
+      "turns": 41,
+      "mcp_servers": {},
+      "trials": [
+        {
+          "task": "git-leak-recovery",
+          "reward": 1.0,
+          "seconds": 141.896695,
+          "n_input_tokens": 99799,
+          "n_cache_tokens": 92226,
+          "n_output_tokens": 3140,
+          "cost_usd": 0.003438635,
+          "turns": 5,
+          "model": "claude-haiku-5-5",
+          "errored": false
+        },
+        {
+          "task": "make-mips-interpreter",
+          "reward": 0.0,
+          "seconds": 876.607408,
+          "n_input_tokens": 3385363,
+          "n_cache_tokens": 3250153,
+          "n_output_tokens": 105171,
+          "cost_usd": 0.29983629999999994,
+          "turns": 36,
+          "model": "claude-haiku-5-5",
+          "errored": false
+        }
+      ],
+      "n_input_tokens": 3485162,
+      "n_cache_tokens": 3342379,
+      "n_output_tokens": 108311
+    },
+    "B": {
+      "agent": "scripts.tb_delta_agent:EmageCodeClaudeCode",
+      "job_dir": "/home/pilot/emage.code/jobs/tb-delta-20261222T064710Z-arm-B",
+      "job_summary_stats": {
+        "n_completed_trials": 2,
+        "n_errored_trials": 0,
+        "n_running_trials": 0,
+        "n_pending_trials": 0,
+        "n_cancelled_trials": 0,
+        "n_retries": 0,
+        "evals": {
+          "emage-code-claude-code__claude-haiku-5-5__terminal-bench/terminal-bench-2": {
+            "n_trials": 2,
+            "n_errors": 0,
+            "metrics": [
+              {
+                "mean": 1.0
+              }
+            ],
+            "pass_at_k": {},
+            "reward_stats": {
+              "reward": {
+                "1.0": [
+                  "make-mips-interpreter__xyq3TPE",
+                  "git-leak-recovery__rhPyXyp"
+                ]
+              }
+            },
+            "exception_stats": {}
+          }
+        },
+        "n_input_tokens": 2686217,
+        "n_cache_tokens": 2512606,
+        "n_output_tokens": 83285,
+        "cost_usd": 0.200650325
+      },
+      "n_trials": 2,
+      "n_trials_with_reward": 2,
+      "errored_trials": [],
+      "rewards": [
+        1.0,
+        1.0
+      ],
+      "mean_reward": 1.0,
+      "stdev_reward": 0.0,
+      "elapsed_seconds_per_trial": [
+        152.507877,
+        512.316662
+      ],
+      "cost_usd_total": 0.200650325,
+      "n_trials_with_cost": 2,
+      "turns": 34,
+      "mcp_servers": {
+        "hindsight": [
+          "failed"
+        ],
+        "cwso": [
+          "failed"
+        ],
+        "gitlab": [
+          "pending"
+        ],
+        "playwright": [
+          "pending"
+        ],
+        "memory": [
+          "pending"
+        ],
+        "brave": [
+          "pending"
+        ],
+        "context7": [
+          "connected"
+        ],
+        "hf-mcp-server": [
+          "needs-auth"
+        ],
+        "toolradar": [
+          "pending"
+        ],
+        "context-retriever": [
+          "pending"
+        ],
+        "security-audit": [
+          "pending"
+        ],
+        "poc-security-audit": [
+          "pending"
+        ]
+      },
+      "trials": [
+        {
+          "task": "git-leak-recovery",
+          "reward": 1.0,
+          "seconds": 152.507877,
+          "n_input_tokens": 313024,
+          "n_cache_tokens": 285283,
+          "n_output_tokens": 4714,
+          "cost_usd": 0.008677055,
+          "turns": 9,
+          "model": "claude-haiku-5-5",
+          "errored": false
+        },
+        {
+          "task": "make-mips-interpreter",
+          "reward": 1.0,
+          "seconds": 512.316662,
+          "n_input_tokens": 2373193,
+          "n_cache_tokens": 2227323,
+          "n_output_tokens": 78571,
+          "cost_usd": 0.19197327,
+          "turns": 25,
+          "model": "claude-haiku-5-5",
+          "errored": false
+        }
+      ],
+      "n_input_tokens": 2686217,
+      "n_cache_tokens": 2512606,
+      "n_output_tokens": 83285
+    }
+  },
+  "max_budget_seconds": 7200,
+  "max_budget_usd": 2.0,
+  "run_artifacts_dir": "/home/pilot/emage.code/docs/benchmarks/scorecards/.runs/20261222T064710Z"
+}

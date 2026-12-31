@@ -41,14 +41,12 @@ One paragraph: what phase produced, whether it met its acceptance criteria.
 |----|------|----------|-------|----------|--------|
 
 ## Token usage
-| Phase | Budget | Spent | % |
-|-------|--------|-------|---|
-|       |        |       |   |
+Measured: <tokens or cost, and the source of the figure> | not measured
 
 ## Next steps
 - Phase: …
 - Tasks: T0xx, T0yy
 - Inputs to delegate forward: <artifact-vN>, this checkpoint.
 
-## Compression note
+## Handoff note
 This checkpoint is the canonical handoff for the next phase. Subsequent agents receive **only**: this checkpoint + their task brief + referenced artifact versions.

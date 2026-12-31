@@ -1,0 +1,245 @@
+diff --git a/docs/checkpoints/_template.md b/docs/checkpoints/_template.md
+index c276d084..08f61355 100644
+--- a/docs/checkpoints/_template.md
++++ b/docs/checkpoints/_template.md
+@@ -48,5 +48,5 @@ Measured: <tokens or cost, and the source of the figure> | not measured
+ - Tasks: T0xx, T0yy
+ - Inputs to delegate forward: <artifact-vN>, this checkpoint.
+ 
+-## Compression note
++## Handoff note
+ This checkpoint is the canonical handoff for the next phase. Subsequent agents receive **only**: this checkpoint + their task brief + referenced artifact versions.
+diff --git a/docs/wiki/commands-and-skills-overview.md b/docs/wiki/commands-and-skills-overview.md
+index ffc4b1ae..0f16aba3 100644
+--- a/docs/wiki/commands-and-skills-overview.md
++++ b/docs/wiki/commands-and-skills-overview.md
+@@ -51,7 +51,7 @@ referenced by id.
+ | Skill | Referenced by | Role |
+ |-------|---------------|------|
+ | `task-management` | `AGENTS.md`'s Task Protocol section; `orchestrator.md`'s Task Management section | Defines the full task-ledger lifecycle: creation preconditions, the 7-column `active-tasks.md`/5-column `completed-tasks.md` schemas, the never-hold-a-terminal-row invariant, and the atomic 4-step "Complete a Task" procedure only the orchestrator may perform. |
+-| `checkpoint-protocol` | `AGENTS.md`'s Checkpoint Protocol section | Defines when a checkpoint must be written (phase boundaries, every 3-5 task completions, before anticipated context exhaustion), the `checkpoint-<SEQ>-<phase>.md` filename convention, and the compression/resume-brief procedures that let work continue across a context reset. |
++| `checkpoint-protocol` | `AGENTS.md`'s Checkpoint Protocol section | Defines when a checkpoint must be written (phase boundaries, every 3-5 task completions, before anticipated context exhaustion), the `checkpoint-<SEQ>-<phase>.md` filename convention, and how to keep, search and resume from checkpoints after a context reset. |
+ | `receiving-code-review` | `AGENTS.md`'s mandatory Skill Workflow table ("code review feedback to implement") | Defines the READ/UNDERSTAND/VERIFY/EVALUATE/RESPOND/IMPLEMENT response pattern an agent must follow before acting on review feedback, and the Forbidden Patterns (implementing before understanding, marking resolved without re-running tests) that count as a violation. |
+ | `systematic-debugging` | `AGENTS.md`'s mandatory Skill Workflow table ("any bug, test failure, unexpected behavior") | Defines the four-phase (Investigate / Hypothesize / Experiment / Fix-and-Verify) root-cause process and the Iron Rule forbidding any fix before root cause is confirmed, plus the escalation path (`technical`/`major` blocker) when two structured cycles don't resolve it. |
+ | `verification-before-completion` | `AGENTS.md`'s mandatory Skill Workflow table ("marking work done, commit, MR, release") | Defines the Iron Rule that no completion claim may be made without fresh command-output evidence, the Claim → Evidence map, and the standard emage.code verification commands (`check.py`, `verify.mjs`, `tests/run.py`, `verify-release-docs.py`) every claim is checked against. |
+diff --git a/implementation/docs/checkpoints/_template.md b/implementation/docs/checkpoints/_template.md
+index ba7f086b..0a39d60a 100644
+--- a/implementation/docs/checkpoints/_template.md
++++ b/implementation/docs/checkpoints/_template.md
+@@ -34,5 +34,5 @@ Measured: <tokens or cost, and the source of the figure> | not measured
+ - Tasks: T0xx, T0yy
+ - Inputs to delegate forward: <artifact-vN>, this checkpoint.
+ 
+-## Compression note
++## Handoff note
+ This checkpoint is the canonical handoff for the next phase. Subsequent agents receive **only**: this checkpoint + their task brief + referenced artifact versions.
+diff --git a/implementation/knowledge/skills/checkpoint-protocol/SKILL.md b/implementation/knowledge/skills/checkpoint-protocol/SKILL.md
+index 32e3307d..e02fc9dd 100644
+--- a/implementation/knowledge/skills/checkpoint-protocol/SKILL.md
++++ b/implementation/knowledge/skills/checkpoint-protocol/SKILL.md
+@@ -1,6 +1,6 @@
+ ---
+ name: checkpoint-protocol
+-description: "Write, compress, and manage project checkpoints for context preservation. Use when saving progress, resuming work after context loss, compressing old checkpoints, or generating resume briefs."
++description: "Write, read and keep project checkpoints for context preservation. Use when saving progress, resuming work after context loss, or generating resume briefs."
+ maturity: stable
+ ---
+ 
+@@ -22,9 +22,9 @@ independent record.
+ **Failure mode**: Skipping a checkpoint at a mandatory trigger (phase
+ boundary, imminent context exhaustion) risks unrecoverable context loss on
+ the next session — per the Guidelines, "if unsure whether to checkpoint,
+-checkpoint." Compression is irreversible, so compressing before the latest 2
+-full checkpoints are safely preserved is a protocol violation, not a
+-recoverable mistake.
++checkpoint." Rewriting or shortening a checkpoint that is already written
++destroys the record and is a protocol violation (one exception: § Keep and
++Read Old Checkpoints, item 1).
+ 
+ ## Purpose
+ 
+@@ -88,8 +88,7 @@ section for the canonical filename convention this skill implements.
+ 3. <subsequent action>
+ 
+ ## Token Spend
+-- **Estimated tokens used this session:** <number or range>
+-- **Estimated remaining context:** <percentage or tokens>
++- **Measured:** <tokens or cost, and the source of the figure> | not measured
+ ```
+ 
+ ## Procedures
+@@ -103,41 +102,26 @@ section for the canonical filename convention this skill implements.
+ 5. For "Key Decisions," review conversation history for architectural or design decisions made.
+ 6. Write the file to the path in § File Location, `docs/checkpoints/checkpoint-<SEQ>-<phase>.md`, per `AGENTS.md` § Checkpoint Protocol.
+ 
+-### 2. Compress Old Checkpoints
++### 2. Keep and Read Old Checkpoints
+ 
+-To keep the checkpoint directory manageable and reduce token cost when loading context:
++A file on disk costs nothing until it is read. So save context by reading less, not by shortening files:
+ 
+-1. **Keep the latest 2 checkpoints in full.**
+-2. For checkpoints older than the latest 2:
+-   - Extract only: Progress Summary, Key Decisions, and a one-line list of completed task IDs.
+-   - Rewrite the file as a compressed checkpoint.
+-3. Compressed format:
++1. **Keep every checkpoint in full.** Do not edit, shorten or delete one. One exception: if a secret or personal data got into a checkpoint, tell the user at once (a secret must be revoked) and replace only that value with `[value omitted]`, through the normal merge request.
++2. Read the newest checkpoint in full.
++3. Read an older one only to answer a question that the newest leaves open. Search first, then read the section that has the answer:
+ 
+-```markdown
+-# Checkpoint <SEQ> (Compressed)
+-
+-**Date:** YYYY-MM-DD
+-**Phase:** <phase>
+-
+-## Summary
+-<original progress summary>
+-
+-## Key Decisions
+-- <decision 1>
+-- <decision 2>
+-
+-## Completed Tasks
+-T001, T002, T003
++```bash
++grep -rn "<search word>" docs/checkpoints/
+ ```
+ 
+ ### 3. Generate a Resume Brief
+ 
+ When resuming after context loss:
+ 
+-1. Read the latest 2 full checkpoints.
+-2. Read compressed summaries of all older checkpoints.
+-3. Read `docs/tasks/active-tasks.md` for current task state.
+-4. Read `AGENTS.md` for project conventions.
++1. Read the newest checkpoint.
++2. Read `docs/tasks/active-tasks.md` for current task state. It is the source of truth if the two differ.
++3. Read the briefs of the tasks that are in progress.
++4. Search older checkpoints only for what is still open (§ 2).
+ 5. Synthesize a resume brief:
+ 
+ ```markdown
+@@ -183,8 +167,7 @@ After completing T005, T006, T007 during Phase 1:
+ ## Guidelines
+ 
+ - Never skip a checkpoint at a phase boundary — this is mandatory.
+-- Checkpoints are append-only until compression. Do not edit a checkpoint after the next one is written.
+-- Compression is irreversible. Ensure the latest 2 are always preserved in full.
++- Do not edit a checkpoint after the next one is written.
+ - Resume briefs are ephemeral — generate them on demand, do not store them.
+-- Include token spend estimates to help plan future context windows.
++- Record token use only if it was measured (`AGENTS.md` § Token Governance).
+ - If unsure whether to checkpoint, checkpoint. Over-checkpointing is preferable to context loss.
+diff --git a/implementation/knowledge/skills/context-window-management/SKILL.md b/implementation/knowledge/skills/context-window-management/SKILL.md
+index 02573875..d90494a4 100644
+--- a/implementation/knowledge/skills/context-window-management/SKILL.md
++++ b/implementation/knowledge/skills/context-window-management/SKILL.md
+@@ -28,43 +28,11 @@ After each phase or gate, publish:
+ 
+ ## Protocol-Aware Enhancements
+ 
+-### Checkpoint Compression Rules
++### What Enters a Delegation
+ 
+-To prevent unbounded context growth over long-running workflows, apply the following checkpoint compression strategy:
+-
+-**Retention policy:**
+-- **Latest 2 checkpoints:** Keep in full, uncompressed form.
+-- **Older checkpoints:** Compress to a single-line summary preserving only:
+-  - Checkpoint ID
+-  - Key decisions made
+-  - Unresolved blockers carried forward
+-  - Artifact versions produced
+-
+-**Compressed checkpoint format:**
+-```
+-[CHECKPOINT-SUMMARY] id={id} | decisions=[{key decisions}] | blockers_carried=[{ids}] | artifacts=[{refs}] | status=compressed
+-```
+-
+-**Example progression:**
+-```
+-# Full (kept — latest 2)
+-[CHECKPOINT] id=phase-2-integration | done=[auth-api, db-schema] | in_flight=[frontend-routing] | blocked=[] | decisions=[use-jwt-v2] | artifact_refs=[api-contract-v3] | next=[integration-test]
+-
+-[CHECKPOINT] id=phase-2-testing | done=[integration-test] | in_flight=[e2e-smoke] | blocked=[blocker-perf-01] | decisions=[defer-caching] | artifact_refs=[test-plan-v2] | next=[qa-gate]
+-
+-# Compressed (older)
+-[CHECKPOINT-SUMMARY] id=phase-1-planning | decisions=[monorepo, postgres, REST] | blockers_carried=[] | artifacts=[architecture-v1, api-contract-v1] | status=compressed
+-[CHECKPOINT-SUMMARY] id=phase-1-review | decisions=[approved-arch-v1] | blockers_carried=[] | artifacts=[architecture-v1] | status=compressed
+-```
+-
+-### Checkpoint Protocol Skill Reference
+-
+-For full checkpoint lifecycle management (creation, validation, gate integration), reference the **checkpoint protocol** skill. This skill (context-window-management) focuses specifically on compression and token efficiency of checkpoint data.
+-
+-Cross-reference: When creating or consuming checkpoints, defer to the checkpoint protocol for:
+-- Required checkpoint fields and validation rules
+-- Gate-checkpoint linkage (which gates trigger checkpoints)
+-- Checkpoint archival and retrieval procedures
++- The newest checkpoint and the task brief. Not the conversation, and not older checkpoints.
++- For older facts, the path and the search word, so that the agent reads them only if it needs them.
++- Checkpoint files stay in full on disk (skill `checkpoint-protocol` § Keep and Read Old Checkpoints). Nothing here allows shortening them.
+ 
+ ### Skill References Over Inline Policy
+ 
+@@ -75,7 +43,7 @@ To minimize context window consumption, follow this principle:
+ Instead of copying policy rules into a delegation or checkpoint, use a skill reference:
+ 
+ ```
+-[SKILL-REF] skill=context-window-management | section=checkpoint-compression-rules
++[SKILL-REF] skill=context-window-management | section=what-enters-a-delegation
+ [SKILL-REF] skill=code-review | section=verdict-format
+ [SKILL-REF] skill=cost-token-governance | section=measured-use
+ ```
+diff --git a/implementation/knowledge/skills/memory-management/SKILL.md b/implementation/knowledge/skills/memory-management/SKILL.md
+index 8a32df62..683a694c 100644
+--- a/implementation/knowledge/skills/memory-management/SKILL.md
++++ b/implementation/knowledge/skills/memory-management/SKILL.md
+@@ -34,7 +34,7 @@ A project that does not use this harness and maintains its own `AGENTS.md` by ha
+ |------|---------|-------|----------|-------------|
+ | **Tier 1: MCP Memory** | MCP Memory tool (`/memories/`) | Runtime | Session or persistent | Runtime facts, quick notes, working state, temporary context |
+ | **Tier 2: Project documents** | Project-owned documents under `docs/` | Project | Permanent (version controlled; `install.sh` never deletes files under `docs/`) | Promoted project conventions, architectural decisions, recurring patterns |
+-| **Tier 3: Checkpoints** | `docs/checkpoints/` | Phase/session | Semi-permanent (compressed over time) | Progress state, completed work, active blockers, decision history |
++| **Tier 3: Checkpoints** | `docs/checkpoints/` | Phase/session | Permanent (version controlled, never shortened) | Progress state, completed work, active blockers, decision history |
+ 
+ ### What Tier 2 Is — and Is Not
+ 
+@@ -55,7 +55,7 @@ MCP Memory (fast, volatile)
+ Project documents under docs/ (permanent, project-owned)
+     │
+     ▼  progress state captured periodically
+-Checkpoints (semi-permanent, compressed over time)
++Checkpoints (permanent, never shortened)
+ ```
+ 
+ ## Procedures
+@@ -162,7 +162,7 @@ When an agent needs context, search in this order:
+ 2. **Tier 2 documents under `docs/`** — for the project's promoted conventions and decisions (ADRs under `docs/decisions/`)
+ 3. **`AGENTS.md`** — for the harness's conventions, roles, and standards (read-only: rendered by `install.sh`)
+ 4. **Latest checkpoint** — for recent progress and active state
+-5. **Older checkpoints** — for historical decisions and completed work (check compressed versions first)
++5. **Older checkpoints** — for historical decisions and completed work (search first, then read the section you need)
+ 
+ ## Examples
+ 
+diff --git a/tests/functional/test_rule_scopes.py b/tests/functional/test_rule_scopes.py
+index cba97c25..59ace5c4 100644
+--- a/tests/functional/test_rule_scopes.py
++++ b/tests/functional/test_rule_scopes.py
+@@ -162,5 +162,14 @@ class TokenUseTests(unittest.TestCase):
+                 self.assertNotRegex(text, r"(?i)phase budget|budget variance|token envelope")
+ 
+ 
++class CheckpointTests(unittest.TestCase):
++    def test_no_source_tells_an_agent_to_shorten_a_written_checkpoint(self):
++        text = body(SKILLS / "checkpoint-protocol" / "SKILL.md")
++        self.assertIn("**Keep every checkpoint in full.**", text)
++        for path in sorted(knowledge_root().rglob("*.md")):
++            with self.subTest(file=path.name):
++                self.assertNotRegex(path.read_text(encoding="utf-8"), r"(?i)compress(ed|ion)?\b[^\n]{0,40}checkpoint|checkpoints?[^\n]{0,40}compress")
++
++
+ if __name__ == "__main__":
+     unittest.main()

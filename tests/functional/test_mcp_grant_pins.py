@@ -3,11 +3,11 @@
 `test_mcp_package_pins.py` pins the Playwright grants (`PlaywrightGrantSetTests`) and the named GitLab sets
 (`GitLabGrantSetTests`). This file adds what was left open:
 
-- the grants of every other server (`memory`, `sequential-thinking`, `security-audit`, `poc-security-audit`,
+- the grants of every other server (`memory`, `security-audit`, `poc-security-audit`,
   `context-retriever`), exactly, per agent, and that each named tool exists on the server that registers it;
 - the roles that the security guidelines call read-only hold no MCP tool that writes, and the set of agents that
   can write through MCP at all is pinned, so a write tool added to one more agent fails here;
-- the GitLab registry snapshot (275 names of `@zereight/mcp-gitlab@2.2.5`) classified by verb: every granted
+- the GitLab registry snapshot (291 names of `@zereight/mcp-gitlab@3.1.2`; 275 of 2.2.5 before T976) classified by verb: every granted
   mutating tool is a pinned write, and the forbidden-name pattern covers every other mutating tool;
 - the counts and name lists that the four documents state, read from the sentence that states them and compared
   with the agent sources.
@@ -32,7 +32,7 @@ from tests.functional.test_mcp_package_pins import (
     EXPECTED_PLAYWRIGHT_GRANTS,
     GITLAB_EXPECTED_WRITES,
     GITLAB_FORBIDDEN_NAME,
-    PLAYWRIGHT_0_0_83_DEFAULT_TOOLS,
+    PLAYWRIGHT_DEFAULT_TOOLS,
     PLAYWRIGHT_EXCLUDED,
 )
 
@@ -44,20 +44,17 @@ SNAPSHOT = REPO / "tests" / "_baselines" / "gitlab-mcp-tool-names.json"
 DOCS = {
     "wiki": REPO / "docs" / "wiki" / "mcp-servers.md",
     "prerequisites": IMPL / "PREREQUISITES.md",
-    "agents-root": REPO / "AGENTS.md",
-    "agents-impl": IMPL / "AGENTS.md",
 }
-GITLAB_PARAGRAPH_DOCS = ("wiki", "agents-root", "agents-impl")
+GITLAB_PARAGRAPH_DOCS = ("wiki",)  # T984: both AGENTS.md files only point to the wiki page
 
 # --- SEC-T657-07: the grants of the servers that are neither GitLab nor Playwright, pinned per agent ----------------
 SECURITY_AUDIT = {f"mcp__security-audit__{t}" for t in
                   ("run_npm_audit", "run_pip_audit", "run_dotnet_list_vulnerable", "grep_content")}
 POC_SECURITY_AUDIT = {f"mcp__poc-security-audit__{t}" for t in ("scan_secrets", "ref_containment")}
 EXPECTED_OTHER_MCP_GRANTS = {
-    # team memory and decomposition: the two orchestrators hold the whole `memory` and `sequential-thinking` servers
-    "orchestrator": {"mcp__memory", "mcp__sequential-thinking"},
-    "poc-orchestrator": {"mcp__memory", "mcp__sequential-thinking"},
-    "solution-architect": {"mcp__sequential-thinking"},
+    # team memory: the two orchestrators hold the whole `memory` server
+    "orchestrator": {"mcp__memory"},
+    "poc-orchestrator": {"mcp__memory"},
     "security-engineer": set(SECURITY_AUDIT),
     "poc-security-engineer": {"mcp__security-audit__grep_content"} | POC_SECURITY_AUDIT,
     "context-retriever": {"mcp__context-retriever__retrieve"},
@@ -80,16 +77,19 @@ WRITE_CAPABLE_AGENTS = {
     "frontend-developer", "poc-qa-engineer", "demo-agent",                                  # page interaction
 }
 # Whole servers with no persistent side effect; every other whole-server grant is treated as a write grant.
-NO_EFFECT_SERVERS = {"sequential-thinking"}
+NO_EFFECT_SERVERS: set[str] = set()
 PLAYWRIGHT_INTERACTIVE = {"browser_click", "browser_type", "browser_fill_form", "browser_press_key",
                           "browser_select_option", "browser_handle_dialog"}
 
 # --- SEC-T660-06: the registry snapshot classified by verb -------------------------------------------------------
-READ_VERBS = {"get", "list", "search", "whoami", "my", "health", "verify", "validate", "wait", "orbit", "discover", "mr"}
+# T976 (3.1.2): `help` is read (the server answers with its own workflow guide text, no GitLab call); `rebase` and
+# `reorder` are mutating (`rebase_merge_request`, `reorder_issue`).
+READ_VERBS = {"get", "list", "search", "whoami", "my", "health", "verify", "validate", "wait", "orbit", "discover", "mr",
+              "help"}
 MUTATING_VERBS = {
     "approve", "bulk", "cancel", "confirm", "convert", "create", "delete", "dismiss", "download", "edit", "erase",
     "execute", "fork", "gitlab", "mark", "merge", "move", "play", "promote", "protect", "publish", "purge", "push",
-    "resolve", "retry", "stop", "take", "trigger", "unapprove", "unprotect", "update", "upload",
+    "rebase", "reorder", "resolve", "retry", "stop", "take", "trigger", "unapprove", "unprotect", "update", "upload",
 }
 
 
@@ -226,7 +226,7 @@ class ReadOnlyRoleTests(unittest.TestCase):
         self.assertEqual(write_mcp_tokens(["mcp__playwright__browser_click"]), ["mcp__playwright__browser_click"])
         self.assertEqual(write_mcp_tokens(["mcp__playwright__browser_snapshot"]), [])
         self.assertEqual(write_mcp_tokens(["mcp__unknown__thing"]), ["mcp__unknown__thing"])
-        self.assertEqual(write_mcp_tokens(["mcp__sequential-thinking", "read", "edit"]), [])
+        self.assertEqual(write_mcp_tokens(["read", "edit"]), [])
 
 
 class GrantMutationTests(unittest.TestCase):
@@ -271,7 +271,7 @@ class GrantMutationTests(unittest.TestCase):
 
 
 class GitLabRegistryClassificationTests(unittest.TestCase):
-    """SEC-T660-06: the verb classes of the 275-name snapshot, not a hand-picked sample, decide what is a write."""
+    """SEC-T660-06: the verb classes of the 291-name snapshot (3.1.2), not a hand-picked sample, decide what is a write."""
 
     def setUp(self):
         self.names = json.loads(SNAPSHOT.read_text(encoding="utf-8"))["tools"]
@@ -419,7 +419,7 @@ class DocumentedGitLabCountMutationTests(unittest.TestCase):
                 for old, new in (("scrum-master (24 tools", "scrum-master (23 tools"),
                                  ("qa-engineer (19 tools", "qa-engineer (20 tools"),  # T688: 20 became 19
                                  ("poc-devops-engineer (6 tools", "poc-devops-engineer (7 tools"),
-                                 ("registers 275 tools", "registers 274 tools"),
+                                 ("registers 291 tools", "registers 290 tools"),
                                  ("Six of the seven roles hold `execute`", "Five of the seven roles hold `execute`"),
                                  ("seven agents hold named tools only", "eight agents hold named tools only")):
                     self.assertIn(old, text)
@@ -469,7 +469,7 @@ def playwright_count_findings(text: str) -> list[str]:
                   r"(\d+) and (\d+) of them\)", text)
     if not m:
         return ["the wiki sentence about the default Playwright tools is missing"]
-    want = (len(PLAYWRIGHT_0_0_83_DEFAULT_TOOLS) - len(PLAYWRIGHT_EXCLUDED), len(PLAYWRIGHT_0_0_83_DEFAULT_TOOLS), min(sizes), max(sizes))
+    want = (len(PLAYWRIGHT_DEFAULT_TOOLS) - len(PLAYWRIGHT_EXCLUDED), len(PLAYWRIGHT_DEFAULT_TOOLS), min(sizes), max(sizes))
     if tuple(int(g) for g in m.groups()) != want:
         found.append(f"the wiki says {m.groups()}, the pinned sets give {want}")
     return found
@@ -504,15 +504,15 @@ class DocumentedTokenPlacementTests(unittest.TestCase):
             with self.subTest(doc=key):
                 self.assertEqual(token_placement_findings(key, DOCS[key].read_text(encoding="utf-8")), [])
 
-    def test_the_two_agents_files_state_the_profile_export_caveat(self):
-        for key in ("agents-root", "agents-impl"):
+    def test_the_wiki_paragraph_states_the_profile_export_caveat(self):
+        for key in GITLAB_PARAGRAPH_DOCS:
             with self.subTest(doc=key):
                 paragraph = gitlab_paragraph(DOCS[key].read_text(encoding="utf-8")) or ""
                 self.assertIn("the harness does not assume disk encryption", paragraph)
-                self.assertIn("an exported token in a shell profile file is a plaintext secret at rest too", paragraph)
+                self.assertIn("An exported token in a shell profile file is a plaintext secret at rest too", paragraph)
 
     def test_dropping_the_placement_or_splitting_the_paragraph_is_noticed(self):
-        text = DOCS["agents-root"].read_text(encoding="utf-8")
+        text = DOCS["wiki"].read_text(encoding="utf-8")
         dropped = text.replace("kept in memory (`$XDG_RUNTIME_DIR`, else `/dev/shm`), not at rest on disk", "", 1)
         self.assertTrue(token_placement_findings("mutant", dropped))
         split = text.replace("Use a least-privilege token", "\nGitLab grants: Use a least-privilege token", 1)
@@ -539,7 +539,7 @@ class DocumentedPlaywrightAndOpencodeCountTests(unittest.TestCase):
             self.assertIn(old, self.wiki)
             self.assertTrue(playwright_count_findings(self.wiki.replace(old, new, 1)), new)
         carried, holders = len(self.servers), len(actual_gitlab_counts(self.tokens))
-        for old, new in (("the 16 servers the Opencode manifest carries", "the 17 servers the Opencode manifest carries"),
+        for old, new in (("the 12 servers the Opencode manifest carries", "the 13 servers the Opencode manifest carries"),
                          ("For `gitlab` that is 21 of the 28 agents", "For `gitlab` that is 22 of the 28 agents")):
             self.assertIn(old, self.wiki)
             self.assertTrue(server_and_agent_count_findings(self.wiki.replace(old, new, 1), carried, len(self.tokens), holders), new)

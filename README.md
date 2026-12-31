@@ -11,7 +11,7 @@
 emage.code brings a **structured multi-agent development team** to your
 favourite AI assistant. Every project follows the same protocol:
 
-Latest release: v13.0.0
+Latest release: v14.0.0
 
 - **Plan → Approve → Execute** lifecycle, never silent execution
 - **DAG-based task management** with explicit dependencies
@@ -32,7 +32,7 @@ emage.code/
 │   ├── scripts/               ← sync, verify, check, packaging, registry
 │   ├── cookbooks/             ← managed-agent definitions
 │   ├── triggers/              ← trigger specs and examples
-│   └── .github/ … .cline/     ← generated platform outputs (do not edit by hand)
+│   └── .github/ … .agents/    ← generated platform outputs (do not edit by hand)
 ├── scripts/
 │   └── install.sh             ← one-command install into your project
 ├── docs/                      ← runtime workspace state + wiki sources
@@ -55,9 +55,17 @@ Use [`implementation/`](implementation/README.md) for all development work.
 | Platform | Output folder | Format |
 |----------|---------------|--------|
 | GitHub Copilot (VS Code) | `.github/` + `.vscode/mcp.json` | `.agent.md`, `.prompt.md`, `.instructions.md` |
-| Opencode | `.opencode/` | `.md` (object `tools`), `opencode.json` |
+| Opencode | `.opencode/` | `.md` (`permission` map), `opencode.json` |
 | Claude Code | `.claude/` + `.mcp.json` | `.md` (string `tools`), subagents + skills + rules |
 | Cline | `.clinerules/` (root) + `.cline/skills/` + `.cline/mcp.json` | `.md` rules (`paths` frontmatter) + skills; MCP config is a staging file, not auto-applied |
+| Codex (OpenAI) | `.codex/` + `.agents/skills/` | `.toml` agents, `config.toml` (MCP servers), `.rules` command rules, skills; setup: [Codex Setup](docs/wiki/codex-setup.md) |
+| Antigravity (Google) | `.agents/` | `.md` agents (`tools` list), `.md` rules (`trigger` frontmatter), skills, `mcp_config.json`; setup: [Antigravity Setup](docs/wiki/antigravity-setup.md) |
+
+Codex and Antigravity are new in v14.0.0 (ADR-019). In a first
+test Codex found the skills and listed the servers. No session has run in it
+yet, and nobody has tried Antigravity. Both setup guides end with a
+"Not verified" check list. `cwso` and `hindsight` are not written for them, and
+the guides say how to add them to your personal configuration.
 
 Cursor support was removed in v9.0.0 (see the release notes).
 
@@ -87,10 +95,13 @@ MCP shape doesn't match an existing mode (see `implementation/scripts/sync.mjs`)
 Install the current release with the installer script:
 
 ```bash
-git clone https://gitlab.com/em-age/emage.code.git
+git clone --branch main https://gitlab.com/em-age/emage.code.git
 cd emage.code
 scripts/install.sh --target /path/to/your-project --platform claude-code
 ```
+
+`main` holds the last release. Without `--branch main` you get `develop`, the
+development version.
 
 | Platform | `--platform` value |
 |----------|-------------------|
@@ -98,6 +109,8 @@ scripts/install.sh --target /path/to/your-project --platform claude-code
 | Opencode | `opencode` |
 | Claude Code | `claude-code` |
 | Cline | `cline` |
+| Codex (OpenAI) | `codex` |
+| Antigravity (Google) | `antigravity` |
 | All platforms | `all` |
 
 Makefile shortcut: `make install TARGET=/path/to/your-project PLATFORM=claude-code`
@@ -115,8 +128,9 @@ merged, not overwritten, in every mode: on `--update`, on `--projections-only`
 and on a plain install over an existing config. Any existing top-level key the generator doesn't
 know about (e.g. a hand-added MCP server entry, or a top-level `inputs`
 prompt block) is preserved, while every generator-known key is refreshed to
-the current generated content, recursing into nested objects (so hand-added
-fields inside a known server's config are preserved too). See
+the current generated content, except a stricter `GITLAB_PERMISSION_MODE` of
+yours, recursing into nested objects (so hand-added fields inside a known
+server's config are preserved too). See
 `scripts/merge-mcp-json.py` for the exact algorithm. A config that is not valid
 JSON, or that cannot be replaced, is refused up front, naming the file, before
 anything is written; the installer prints a one-line note on stderr for each
@@ -125,9 +139,18 @@ platform's directory tree (`.github/`, `.opencode/`, `.claude/`,
 `.cline/`, `.clinerules/`) is replaced on `--update`, with
 files that no longer exist upstream deleted: hand-written files inside those
 trees are lost, so keep project-specific content in `docs/`. Only each
-platform's one MCP/settings file gets the merge treatment above. The temporary
-files and backups that the installer can leave next to your files, and every
-note it prints, are listed in the wiki:
+platform's one MCP/settings file gets the merge treatment above.
+
+`.codex/` and `.agents/` are the exception (ADR-019 D6; covered by the repository's tests, not observed in a client): they
+are clients' own folders, so the installer records each file it writes and
+removes only files of that record. It does not change or delete a file of yours
+there (one that is byte for byte the same as ours counts as ours), it stops before the first write if one of your files has the path of a
+file it would write, and in `.codex/config.toml` it owns one marked block only.
+`.agents/mcp_config.json` (`antigravity`) is merged like the other JSON configs.
+Details: [Codex Setup](docs/wiki/codex-setup.md#update) and
+[Antigravity Setup](docs/wiki/antigravity-setup.md#update). The temporary
+files and backups that the installer can leave next to your files, and the
+notes it prints, are listed in the wiki:
 [Quick Start](docs/wiki/quick-start.md#files-and-notes-the-installer-produces).
 
 **Client-owned files are spared.** `--update` does not write, merge or delete
@@ -149,6 +172,19 @@ In `docs/tasks/`, each existing task ledger (`active-tasks.md`,
 that are not `T<NNN>` task rows are dropped (with a warning), line endings
 become LF and a missing final newline is added. Prose around the table is kept.
 Every other `docs/` file is seeded when missing and otherwise left alone.
+An install without `--update` leaves every file that exists in `docs/` as it
+is, the task ledgers included, and adds only missing ones. In the folders of
+the assistants, for example `.claude/` or `.github/`, your other files stay
+too. But a file at the same path as one of ours, for example
+`.claude/skills/code-review/SKILL.md`, is replaced without a message, and a
+command of your own with the name `prepare-release` is deleted. Only an MCP
+configuration is merged. So commit your project before you install. In
+`.codex/` and `.agents/` the installer stops instead and names the file.
+
+**`AGENTS.md` and, for Claude Code, `CLAUDE.md` belong to emage.code.** Every
+run replaces them, and changes that you made in an installed one are not kept.
+One that emage.code did not write is saved first, with a note, as
+`AGENTS.md.before-emage-code` or `CLAUDE.md.before-emage-code`.
 
 **Refresh only the harness projections** with `--projections-only`:
 
@@ -174,7 +210,7 @@ refused in every mode.
 The `poc-security-audit` MCP server backs the PoC security review. It exposes
 exactly two tools, `scan_secrets` and `ref_containment`; a clean result means
 "no match for the fixed rule set at the scanned refs", not "no secrets". Its
-config is generated for Claude Code, Opencode, Cline and
+config is generated for Claude Code, Opencode, Codex, Antigravity, Cline and
 GitHub Copilot (`.vscode/mcp.json`, with `"cwd": "${workspaceFolder}"`). The
 agent's rule is that a scan which did not complete is `FAIL`, never `PASS`.
 Setup, once per project, after a
@@ -230,7 +266,7 @@ already-reviewed retirement gap on an already-installed project with no prior
 history — it is opt-in only, never invoked automatically by `--update`, and
 prunes exactly the named keys and nothing else.
 
-Per-release install steps live in [`docs/releases/v13.0.0.md`](docs/releases/v13.0.0.md)
+Per-release install steps live in [`docs/releases/v14.0.0.md`](docs/releases/v14.0.0.md)
 and are embedded in [GitLab Releases](https://gitlab.com/em-age/emage.code/-/releases).
 
 ## Quick start
@@ -245,6 +281,14 @@ After install, set the MCP env vars the generated `mcp.json` references
 /discover-skills "start new project"
 /new-project "My SaaS application"
 ```
+
+On Codex and Antigravity each command is a skill named `emage-<command>`: start
+with `$emage-new-project` in Codex and `/emage-new-project` in Antigravity.
+Codex forwards the variable names it lists in `config.toml`. Antigravity's
+workspace file carries no variable name, and `HINDSIGHT_MCP_URL` and the `CWSO_*`
+variables do not apply to either platform. Read [Codex Setup](docs/wiki/codex-setup.md)
+and [Antigravity Setup](docs/wiki/antigravity-setup.md) first: both clients need
+the project to be trusted before they use the servers.
 
 Detailed guides:
 
@@ -373,7 +417,7 @@ BENCH_STRESS=1 python3 tests/run.py --suite performance -v
 
 ## Contributing
 
-1. Edit canonical knowledge under [`implementation/knowledge/`](implementation/knowledge/) — **never** the generated `.github/`, `.opencode/`, `.claude/`, `.cline/`, `.clinerules/` folders.
+1. Edit canonical knowledge under [`implementation/knowledge/`](implementation/knowledge/) — **never** the generated `.github/`, `.opencode/`, `.claude/`, `.cline/`, `.clinerules/`, `.codex/`, `.agents/` folders.
 2. Run the sync engine from the repo root:
    ```bash
    make sync

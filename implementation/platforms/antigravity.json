@@ -1,0 +1,41 @@
+{
+  "$schema": "./_manifest.schema.json",
+  "platform": "antigravity",
+  "displayName": "Antigravity",
+  "outputDir": ".agents",
+  "fileMap": {
+    "agents":       { "dir": "agents", "ext": ".md" },
+    "commands":     { "dir": "skills", "ext": ".md", "skillPrefix": "emage-" },
+    "instructions": { "dir": "rules",  "ext": ".md" },
+    "skills":       { "dir": "skills", "preserveTree": true }
+  },
+  "frontmatter": {
+    "agents": {
+      "tools": "list",
+      "mcpToolNames": "omit",
+      "nameFromSlug": true,
+      "clientNote": true,
+      "keepKeys": ["name", "description", "tools"],
+      "toolMap": {
+        "read": "read_file, send_message",
+        "search": "",
+        "edit": "write_file, edit_file",
+        "execute": "run_command",
+        "agent": "invoke_subagent",
+        "web": "search_web",
+        "todo": ""
+      },
+      "addToAll": { "subagent": true, "mainAgent": false, "excludeDefaultComponents": true, "inheritMcp": false },
+      "addToOrchestrators": { "mainAgent": true },
+      "orchestratorNames": ["orchestrator", "poc-orchestrator"]
+    },
+    "commands": { "keepKeys": ["name", "description"] },
+    "instructions": { "trigger": true, "keepKeys": ["trigger", "description", "globs"] },
+    "skills": { "keepKeys": ["name", "description"] }
+  },
+  "mcp": {
+    "tags": ["core", "extended"],
+    "outputFile": "mcp_config.json",
+    "format": "antigravity"
+  }
+}

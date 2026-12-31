@@ -39,13 +39,10 @@ PROJECTIONS = [
 
 EXACT_VERSION = re.compile(r"^(@[a-z0-9-]+/)?[a-z0-9._-]+@\d+\.\d+\.\d+$")
 APPROVED_NPX_PINS = {
-    "gitlab": "@zereight/mcp-gitlab@2.2.5",
-    "playwright": "@playwright/mcp@0.0.83",
+    "gitlab": "@zereight/mcp-gitlab@3.1.2",
+    "playwright": "@playwright/mcp@0.0.87",
     "memory": "@modelcontextprotocol/server-memory@1.0.0",
-    "sequential-thinking": "@modelcontextprotocol/server-sequential-thinking@1.0.0",
     "brave": "@brave/brave-search-mcp-server@2.2.0",
-    "filesystem": "@modelcontextprotocol/server-filesystem@2.4.0",
-    "supabase": "@supabase/mcp-server-supabase@0.13.0",
     "toolradar": "toolradar-mcp@2.1.0",
 }
 
@@ -68,7 +65,7 @@ BLOCKED_ORIGINS = ";".join([
     "*@*",
 ])
 PLAYWRIGHT_ARGS = [
-    "-y", "@playwright/mcp@0.0.83", "--headless", "--isolated", "--browser", "chromium",
+    "-y", "@playwright/mcp@0.0.87", "--headless", "--isolated", "--browser", "chromium",
     "--sandbox", "--block-service-workers", "--no-webmcp", "--blocked-origins", BLOCKED_ORIGINS,
 ]
 PLAYWRIGHT_ENTRY_PATHS = {
@@ -82,6 +79,8 @@ REMOVED_OR_NONEXISTENT = (
     "@github/mcp-github",
     "@modelcontextprotocol/mcp-git",
     "@supabase/mcp\"",
+    "@supabase/mcp-server-supabase",
+    "SUPABASE_ACCESS_TOKEN",
     "@latest",
     "mcp-fetch-server",
     "docker-mcp",
@@ -111,10 +110,11 @@ class McpPackagePinTests(unittest.TestCase):
             self.assertEqual(entry["args"][0], "-y", key)
         self.assertEqual(seen, set(APPROVED_NPX_PINS))
 
-    def test_git_is_a_pinned_uvx_launch(self):
-        git = self.servers["git"]
-        self.assertEqual(git["command"], "uvx")
-        self.assertRegex(git["args"][0], r"^mcp-server-git@\d+\.\d+\.\d+$")
+    def test_the_three_redundant_servers_are_removed(self):
+        # T991 (user decision 2026-12-20): every assistant has its own file, git and planning tools
+        for name in ("filesystem", "git", "sequential-thinking"):
+            self.assertNotIn(name, self.servers)
+        self.assertEqual([k for k, v in self.servers.items() if v.get("command") == "uvx"], [])
 
     def test_github_server_is_removed_from_the_shipped_registry(self):
         # v9.0.0 (user decision 2026-10-22, T676): the harness ships no GitHub MCP container. The entry, its
@@ -208,17 +208,11 @@ class McpPackagePinTests(unittest.TestCase):
             mutate(entry)
             self.assertFalse(self._brave_launch_ok(entry), i)
 
-    def test_filesystem_and_git_take_the_launch_directory_as_dot(self):
-        self.assertEqual(self.servers["filesystem"]["args"][-1], ".")
-        self.assertEqual(self.servers["filesystem"]["args"].count("."), 1)
-        git_args = self.servers["git"]["args"]
-        self.assertEqual(git_args[1:], ["--repository", "."])
-
-    def test_supabase_is_read_only_with_token_from_env_not_argv(self):
-        sb = self.servers["supabase"]
-        self.assertIn("--read-only", sb["args"])
-        self.assertFalse([a for a in sb["args"] if "access-token" in a])
-        self.assertTrue(sb["env"]["SUPABASE_ACCESS_TOKEN"]["secret"])
+    def test_the_supabase_server_is_removed(self):
+        # T1004 (user decision 2026-12-21, plan-239): the harness ships no Supabase MCP server.
+        self.assertNotIn("supabase", self.servers)
+        for server in self.servers.values():
+            self.assertNotIn("SUPABASE_ACCESS_TOKEN", server.get("env", {}))
 
     def test_docker_and_postgresql_entries_are_removed(self):
         self.assertNotIn("docker", self.servers)
@@ -239,13 +233,11 @@ class McpPackagePinTests(unittest.TestCase):
             rel = path.relative_to(REPO_ROOT)
             for key in ("docker-mcp", "postgres-mcp", '"docker":', '"postgresql":'):
                 self.assertNotIn(key, text, f"{key} in {rel}")
-            self.assertIn("@playwright/mcp@0.0.83", text, rel)
+            self.assertIn("@playwright/mcp@0.0.87", text, rel)
             if path.parts[-2:] == (".vscode", "mcp.json"):
                 continue  # core servers (+ the two Python security servers, T690) only on the github platform
-            self.assertIn("@modelcontextprotocol/server-filesystem@2.4.0", text, rel)
-            self.assertIn("mcp-server-git@2026.10.10", text, rel)
-            self.assertIn("--repository", text, rel)
-            self.assertIn("--read-only", text, rel)
+            for gone in ("server-filesystem", "server-sequential-thinking", "mcp-server-git"):
+                self.assertNotIn(gone, text, rel)
             self.assertNotIn("github-mcp-server", text, rel)
             self.assertNotIn("GITHUB_PERSONAL_ACCESS_TOKEN", text, rel)
 
@@ -315,6 +307,7 @@ class McpPackagePinTests(unittest.TestCase):
     def test_merge_script_keeps_the_hardened_args_and_prunes_the_retired_fetch_entry(self):
         old = {"mcpServers": {
             "fetch": {"command": "npx", "args": ["-y", "mcp-fetch-server@1.1.2"]},
+            # An install from before T1023 (the previous pin): the update must move it to PLAYWRIGHT_ARGS.
             "playwright": {"command": "npx", "args": ["-y", "@playwright/mcp@0.0.83"]},
             "mine": {"command": "x", "args": []},
         }}
@@ -403,9 +396,10 @@ EXPECTED_PLAYWRIGHT_GRANTS = {
         "browser_find", "browser_select_option", "browser_handle_dialog", "browser_console_messages"},
     "demo-agent": _COMMON_READ | _INTERACT | {"browser_navigate_back", "browser_hover", "browser_resize"},
 }
-# The 25 tools `@playwright/mcp@0.0.83` registers by default (no --caps), read from a live
-# `tools/list` and from the README at tag v0.0.83 (docs/artifacts/mcp-tool-name-mapping-v1.md).
-PLAYWRIGHT_0_0_83_DEFAULT_TOOLS = {
+# The 25 tools `@playwright/mcp@0.0.87` registers by default (no --caps), read from a live `tools/list` with the
+# shipped arguments (T1023, 2026-12-23: the same 25 names as 0.0.83, which docs/artifacts/mcp-tool-name-mapping-v1.md
+# first read; a pin bump re-reads the list, checklist section 1 step 6a).
+PLAYWRIGHT_DEFAULT_TOOLS = {
     "browser_click", "browser_close", "browser_console_messages", "browser_drag", "browser_drop",
     "browser_emulate_media", "browser_evaluate", "browser_file_upload", "browser_fill_form", "browser_find",
     "browser_handle_dialog", "browser_hover", "browser_navigate", "browser_navigate_back",
@@ -473,7 +467,7 @@ class PlaywrightGrantSetTests(unittest.TestCase):
     def test_grants_are_real_tools_and_exclude_the_dangerous_ones(self):
         for slug, expected in EXPECTED_PLAYWRIGHT_GRANTS.items():
             with self.subTest(agent=slug):
-                self.assertLessEqual(expected, PLAYWRIGHT_0_0_83_DEFAULT_TOOLS)
+                self.assertLessEqual(expected, PLAYWRIGHT_DEFAULT_TOOLS)
                 self.assertFalse(expected & PLAYWRIGHT_EXCLUDED)
 
     def test_nobody_lists_the_unsafe_tool_or_a_wildcard_playwright_grant(self):
@@ -508,7 +502,7 @@ class PlaywrightGrantSetTests(unittest.TestCase):
         self.assertEqual(len(deny), 6)
         self.assertEqual(len(set(deny)), 6, "no duplicate")
         self.assertEqual(set(deny), PLAYWRIGHT_EXCLUDED)
-        self.assertLessEqual(set(deny), PLAYWRIGHT_0_0_83_DEFAULT_TOOLS)
+        self.assertLessEqual(set(deny), PLAYWRIGHT_DEFAULT_TOOLS)
         for slug, granted in EXPECTED_PLAYWRIGHT_GRANTS.items():
             self.assertFalse(granted & set(deny), f"{slug} is granted a tool that the server-level denial removes")
         # the singular is denied, the plural stays grantable
@@ -529,8 +523,10 @@ class PlaywrightGrantSetTests(unittest.TestCase):
 
 # T660/T666/T667 (SEC-T657-02, SEC-T660-04): who holds which GitLab tool. NO agent holds the whole `gitlab`
 # server any more; the seven holders below hold the named tools, taken from the 275 tools that
-# `@zereight/mcp-gitlab@2.2.5` registers (`build/tools/registry.js` of the npm tarball;
-# docs/artifacts/security-review-t657-tool-name-mapping-v1.md).
+# `@zereight/mcp-gitlab@2.2.5` registered (`build/tools/registry.js` of the npm tarball;
+# docs/artifacts/security-review-t657-tool-name-mapping-v1.md). T976 (SEC-T973-01) re-read every one of them in
+# the 291 tools of the pinned 3.1.2: same names, same reads and writes, no name removed
+# (docs/artifacts/gitlab-mcp-3-1-2-named-tool-review-v1.md).
 # `discover_tools` is in all seven: the server's default `core` toolset omits milestones, label writes, issue
 # links, pipelines, the CI lint tools, tags and releases, and only `discover_tools` (or GITLAB_TOOLSETS) exposes
 # them. It changes the session's tool list and no GitLab data.
@@ -614,11 +610,14 @@ GITLAB_FORBIDDEN_NAME = re.compile(
     r"update_merge_request|publish|rebase|revert|mark_|stop_|"
     # T688 (SEC-T660-02): the last 1000 lines of a raw job trace, which can hold unmasked secrets
     r"job_(output|trace|log)|job_artifact|"
-    # T673 (SEC-T660-06): the remaining mutating classes of the 275-name registry. Reactions, draft notes, work items,
+    # T673 (SEC-T660-06): the remaining mutating classes of the 275-name registry (2.2.5; 291 names since 3.1.2, T976). Reactions, draft notes, work items,
     # timeline events, group milestones, issue-note and issue-description edits, release and snippet updates, schedule
     # ownership, proxy settings and type conversion. Verb-prefixed where a read of the same noun exists.
     r"convert_|_draft_note|emoji_reaction|timeline_event|(create|update|delete)_work_item|group_milestone|"
-    r"take_ownership|dependency_proxy|update_issue_(note|description)|update_release|update_snippet")
+    r"take_ownership|dependency_proxy|update_issue_(note|description)|update_release|update_snippet|"
+    # T976 (SEC-T973-01): the mutating tools that 3.1.2 adds (291 names). A file patch, an issue reorder and the
+    # iteration and cadence writes; `rebase_merge_request` and `update_protected_branch` are covered above.
+    r"update_file_patch|reorder_issue|(create|update)_group_iteration")
 GITLAB_WHOLE_SERVER_FORMS = ("mcp__gitlab", "mcp__gitlab__*", "gitlab/*", "gitlab_*")
 
 
@@ -827,7 +826,7 @@ class GitLabGrantSetTests(unittest.TestCase):
         servers = (REPO_ROOT / "implementation" / "knowledge" / "mcp" / "servers.yaml").read_text(encoding="utf-8")
         self.assertIn(f'"{snap["package"]}@{snap["version"]}"', servers, "the snapshot is for the pinned version")
         known = set(snap["tools"])
-        self.assertEqual(len(known), 275)
+        self.assertEqual(len(known), 291)  # 3.1.2 (T976); 275 at 2.2.5
         self.assertEqual(snap["tools"], sorted(known))
         for slug, names in EXPECTED_GITLAB_GRANTS.items():
             with self.subTest(agent=slug):
@@ -841,6 +840,7 @@ class GitLabGrantDocumentationTests(unittest.TestCase):
         "agents-impl": REPO_ROOT / "implementation" / "AGENTS.md",
         "wiki": REPO_ROOT / "docs" / "wiki" / "mcp-servers.md",
     }
+    PARAGRAPH_DOCS = {"wiki": DOCS["wiki"]}  # T984: both AGENTS.md files only point to the wiki page
     NAMES = {  # as the documents write the roles in the counts sentence
         "scrum-master": "scrum-master", "qa-engineer": "qa-engineer", "orchestrator": "orchestrator",
         "poc-orchestrator": "poc-orchestrator", "devops-engineer": "devops-engineer",
@@ -866,7 +866,7 @@ class GitLabGrantDocumentationTests(unittest.TestCase):
                     self.assertIn(name, rows[0])
 
     def test_the_counts_in_the_paragraph_equal_the_lists(self):
-        for label, path in self.DOCS.items():
+        for label, path in self.PARAGRAPH_DOCS.items():
             text = self._paragraph(path)
             with self.subTest(doc=label):
                 self.assertIn("no agent holds the whole `gitlab` server", text.lower())
@@ -879,7 +879,7 @@ class GitLabGrantDocumentationTests(unittest.TestCase):
     def test_no_agent_reads_raw_job_output_is_stated_and_anchored(self):
         """T688 (SEC-T660-02): the sentence 'only qa-engineer reads raw job output' became 'no agent reads raw job
         output (T688, ...)'; the live documents name the tool nowhere as something a role reads."""
-        for label, path in self.DOCS.items():
+        for label, path in self.PARAGRAPH_DOCS.items():
             text = self._paragraph(path)
             with self.subTest(doc=label):
                 # SEC-T688-01: the claim is about the tool lists of these seven roles, not about every route
@@ -908,7 +908,7 @@ class GitLabGrantDocumentationTests(unittest.TestCase):
 
     def test_the_paragraph_states_a_policy_not_an_enforcement(self):
         """SEC-T667-05: no over-claim; the PAT scope reconciliation is left to T665."""
-        for label, path in self.DOCS.items():
+        for label, path in self.PARAGRAPH_DOCS.items():
             text = self._paragraph(path)
             with self.subTest(doc=label):
                 self.assertIn("a tool-list narrowing and a policy, not an enforcement", text)
@@ -968,7 +968,7 @@ class MergeScriptPruneTests(unittest.TestCase):
         self.assertNotIn("fetch", merged)
 
     def test_user_owned_playwright_local_entry_survives_the_merge(self):
-        local = {"command": "npx", "args": ["-y", "@playwright/mcp@0.0.83", "--headless"]}
+        local = {"command": "npx", "args": ["-y", "@playwright/mcp@0.0.87", "--headless"]}
         old_fetch = {"command": "npx", "args": ["-y", "mcp-fetch-server@1.1.2"]}
         for with_sidecars in (False, True):
             result, merged = self._merge({"playwright-local": local, "fetch": old_fetch},

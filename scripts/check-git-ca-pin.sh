@@ -23,8 +23,13 @@
 #      configuration, so they would replace the -c pins or switch verification off. Only the name is tested;
 #   7. every http.sslVerify and http.<url>.sslVerify, in any scope, is true (T933, SEC-T932-01). A key without a value
 #      counts as true, as it does for git.
-# The messages name no path, URL, key or value: a configuration key can hold a URL with credentials. Items 6 and 7 name
-# the variable or the key family only, never a value.
+#   8. neither GIT_SSL_VERSION nor GIT_SSL_CIPHER_LIST is set, even to an empty value, and no http.sslVersion,
+#      http.sslCipherList, http.<url>.sslVersion or http.<url>.sslCipherList exists in any scope, whatever its value
+#      (T979, SEC-T934-01): they would set the TLS version or the cipher list of the fetches, and git reads the two
+#      variables after its configuration (git-config(1), "http.sslVersion" and "http.sslCipherList"; an empty
+#      variable makes git ignore the key). Only the name is tested; the keys' output is discarded.
+# The messages name no path, URL, key or value: a configuration key can hold a URL with credentials. Items 6, 7 and 8
+# name the variable or the key family only, never a value.
 set -u
 
 fail() {
@@ -56,6 +61,9 @@ esac
 [ -z "${GIT_SSL_KEY+x}" ] || fail "GIT_SSL_KEY is set; a GIT_SSL_* variable may not change the TLS settings of the fetches"
 [ -z "${GIT_SSL_CERT_PASSWORD_PROTECTED+x}" ] ||
     fail "GIT_SSL_CERT_PASSWORD_PROTECTED is set; a GIT_SSL_* variable may not change the TLS settings of the fetches"
+# Item 8, the variables: the name alone, as in item 6.
+[ -z "${GIT_SSL_VERSION+x}" ] || fail "GIT_SSL_VERSION is set; it would change the TLS version of the fetches"
+[ -z "${GIT_SSL_CIPHER_LIST+x}" ] || fail "GIT_SSL_CIPHER_LIST is set; it would change the cipher list of the fetches"
 
 pinned_git() {
     git -c http.sslCAInfo="$ca_file" -c http.sslCAPath="$ca_dir" "$@"
@@ -101,4 +109,10 @@ if [ -n "$verify" ]; then
         done
     } || fail "an http.sslVerify or http.<url>.sslVerify key is not true"
 fi
+
+# Item 8, the keys: any http.sslVersion or http.sslCipherList, URL-specific or not, in any scope; the output, which
+# would hold the value and maybe a URL, goes to /dev/null. Exit 1 is "no such key"; anything else fails closed.
+status=0
+pinned_git config --get-regexp '^http\.(.+\.)?ssl(version|cipherlist)$' >/dev/null 2>&1 || status=$?
+[ "$status" -eq 1 ] || fail "an http.sslVersion, http.sslCipherList or URL-specific form of them is set, or git config failed"
 exit 0

@@ -21,7 +21,7 @@ emage.code v2 is built on **six layers**, each with a clear responsibility.
 │                           MCP `memory` server (knowledge graph)│
 ├──────────────────────────────────────────────────────────────┤
 │  6. MCP servers           gitlab, playwright, memory, brave,  │
-│                           sequential-thinking, context7, ...  │
+│                           context7, hindsight, ...            │
 └──────────────────────────────────────────────────────────────┘
 ```
 
@@ -36,7 +36,9 @@ implementation/knowledge/   (canonical)
         ├──► .github/   (GitHub Copilot)
         ├──► .opencode/ (Opencode)
         ├──► .claude/   (Claude Code)
-        └──► .cline/ + .clinerules/ (Cline)
+        ├──► .cline/ + .clinerules/ (Cline)
+        ├──► .codex/                (Codex; reads the skills of .agents/)
+        └──► .agents/               (Antigravity)
 ```
 
 Each platform has a manifest (`implementation/platforms/<name>.json`) describing:

@@ -1,7 +1,8 @@
 # `scripts/tb-delta.sh` — two-arm Terminal-Bench delta runner + budget guard
 
 **Refs:** T419 (primary), T408 (budget guard, implemented alongside per plan-035's own
-sequencing note). Based on `docs/plans/plan-035-roadmap-v7-ground-up.md` §2.2.1, `docs/benchmarks/tb-subset.json`
+sequencing note), T992 (repair of what arm B uploads, cost first, money cap; see "T992 repair"
+below). Based on `docs/plans/plan-035-roadmap-v7-ground-up.md` §2.2.1, `docs/benchmarks/tb-subset.json`
 (T418, frozen), `docs/checkpoints/checkpoint-017-t417-harbor-oracle-smoke-complete.md`.
 
 This document is the load-bearing audit trail for T419's non-negotiable acceptance criterion:
@@ -16,7 +17,7 @@ be able to do so from this file alone, plus `scripts/tb-delta.sh` and `scripts/t
 | Harbor `--agent` value | `claude-code` (Harbor built-in, unmodified) | `scripts.tb_delta_agent:EmageCodeClaudeCode` (custom import path) |
 | Model | same (`-m`, shared flag array) | same |
 | Dataset / task selection / timeouts / resources / `-k` | same (shared flag array) | same |
-| Workspace | bare task container | emage.code projection (`.claude/`, `.mcp.json`) copied into `/app` before the agent runs |
+| Workspace | bare task container | what emage.code installs (`.claude/`, `.mcp.json`, `AGENTS.md`, `CLAUDE.md`), taken from one commit, copied into `/app` before the agent runs (T992; before T992 only `.claude/` and `.mcp.json`, from the working tree) |
 
 `score(B) − score(A)` is intended to isolate emage.code's contribution, per plan-035 §2.2.1.
 
@@ -66,10 +67,12 @@ research practice), specifically:
   (`harbor/trial/trial.py::_upload_injected_skills`); available to any agent's `setup()`, not
   gated behind the skill-injection CLI flow.
 
-`scripts/tb_delta_agent.py::EmageCodeClaudeCode` is a **~15-line, single-method override**:
+`scripts/tb_delta_agent.py::EmageCodeClaudeCode` is a **single-method override**:
 `setup()` calls `super().setup(environment)` (unchanged install/version-detection behavior),
-then `environment.upload_dir(<repo>/.claude, "/app/.claude")` and
-`environment.upload_file(<repo>/.mcp.json, "/app/.mcp.json")`. `run()` is not overridden at all
+then `environment.upload_dir(<projection>/.claude, "/app/.claude")` and
+`environment.upload_file(...)` for `.mcp.json`, `AGENTS.md` and `CLAUDE.md` into `/app/`.
+`<projection>` is the folder named by `TB_DELTA_PROJECTION_ROOT` (T992, see below), not the
+repository checkout. `run()` is not overridden at all
 — it is inherited byte-for-byte from `ClaudeCode`. The task's own `environment/Dockerfile` is
 never read or modified by this module; only files are added to the workspace *after* the
 container is already built from the task's own unmodified image.
@@ -143,8 +146,13 @@ T408's acceptance criteria:
 
 | Tier | Default model | Override |
 |---|---|---|
-| `economy` (default) | `claude-haiku-4-5-20251001` (env override: `TB_DELTA_ECONOMY_MODEL`) | `--model <name>` |
-| `frontier` (explicit opt-in via `--model-tier frontier`) | `claude-sonnet-4-5-20250929` (env override: `TB_DELTA_FRONTIER_MODEL`) | `--model <name>` |
+| `economy` (default) | `claude-haiku-5-5` (env override: `TB_DELTA_ECONOMY_MODEL`) | `--model <name>` |
+| `frontier` (explicit opt-in via `--model-tier frontier`) | `claude-opus-5-5` (env override: `TB_DELTA_FRONTIER_MODEL`) | `--model <name>` |
+
+**T992 (2026-12-20):** the defaults above replace `claude-haiku-4-5-20251001` and
+`claude-sonnet-4-5-20250929`, which were outdated. The next paragraph is the history of the
+earlier default and is kept as it was written. Check the live model catalog before a paid run;
+the two ids were not checked against it by T992 (no API call).
 
 **Correction (2026-08-13, re-verification pass):** the economy default originally shipped in this
 task as `claude-3-5-haiku-20241022`. A real end-to-end smoke test against that default failed
@@ -171,21 +179,80 @@ measurement.
 
 `scripts/tb-delta.sh` runs a **real** pre-flight probe before committing to the full plan:
 
-1. Arm A's first task, `-k 1`, `-n 1` (i.e. exactly one real trial) — this is "a small number of
+1. Arm A's first task (or the task named by `--probe-task`, see below), `-k 1`, `-n 1` (i.e. exactly one real trial) — this is "a small number of
    completed task-runs" per task-T408.md, not a simulation.
 2. Measures its actual wall-clock elapsed time.
 3. Extrapolates: `projected_total = probe_elapsed + probe_elapsed * (total_trials_planned - 1)`,
    where `total_trials_planned = 2 (arms) * k * n_tasks`.
 4. If `projected_total > --max-budget-seconds` (default 1800s / 30 min, env override
    `TB_DELTA_MAX_BUDGET_SECONDS`), the script **aborts immediately** (exit code 2) — Arm A's
-   remaining trials and all of Arm B never run. If not, the script proceeds to run Arm A and Arm
-   B to completion.
+   remaining trials and all of Arm B never run. If not, the script runs Arm A and, if the money
+   check after it passes, Arm B.
+
+**Money cap (T992, `--max-budget-usd N`, default 60, env `TB_DELTA_MAX_BUDGET_USD`).** The time
+cap above says nothing about cost, so a second cap was added, in two places:
+
+1. After the probe: probe cost (summed `agent_result.cost_usd`) x planned trials
+   (`2 * k * n_tasks`). Over the cap: exit code 2, as for the time cap. The result is in the
+   `probe_cost_usd`, `projected_total_usd`, `aborted_by_time` and `aborted_by_usd` fields of
+   `budget-guard.json`.
+2. After arm A (also with `--reuse-arm-a`): cost of arm A divided by the number of its trials
+   that have a cost, times the planned trials of both arms (`2 * k * n_tasks`); with every trial
+   priced this is cost of A x 2. A sum with missing numbers would be too low, so when at least
+   one trial of arm A has no cost the script logs how many and projects from the others. Over
+   the cap: exit code 2, and arm B does not run.
+
+If the probe, or arm A, reports no cost at all (`cost_usd` null, 0 or not valid in every trial), the script
+stops with exit code 1 and says so, because the cap cannot be checked. `--skip-guard` skips the
+probe only; the check after arm A still runs.
+
+**What the cap does not cover.** It is a check between runs, not a limit inside a run:
+
+- The probe is paid before the first check, arm A before the second. With `--skip-guard` all of
+  arm A is paid before any check.
+- Arm B is planned at the cost of arm A, and its real cost is not checked. In the smoke test
+  below B cost 3.8 times A.
+- The cost of the probe itself is not part of either projection.
+- A trial without a cost, for example after a timeout, is planned at the mean of the others. Such
+  trials can be the expensive ones.
+- The cost is the figure that Claude Code reports in a log the container can write to. It is not
+  the bill.
+- `--max-budget-seconds` is checked only after the probe, so not with `--reuse-arm-a` or
+  `--skip-guard`.
+
+A real limit is a spending limit at the provider, on a key used only for this run.
+
+**The probe task (T1011, `--probe-task NAME`).** The probe always costs the first task times the
+planned trials. In the pilot of plan-239 an expensive first task made the first money
+check stop a run that would have been affordable. `--probe-task NAME` runs another task of the run as the probe.
+
+- `NAME` must be one of the tasks of the run (`-t` or the first `-l` of the subset); otherwise the
+  script exits 1 before harbor is called and before anything is spent. It must be a plain name
+  (letters, digits, `.`, `_`, `-`). With `--config-only` it is checked too.
+- The set and the order of the tasks do not change; arm A, arm B and the scorecard run the same
+  tasks as without the option. Only the probe trial differs; `budget-guard.json` records it as
+  `probe_task`. Default: the first task, as before.
+- It is refused (exit 1) with `--reuse-arm-a` and with `--skip-guard`: no probe runs there.
+- **A cheap probe makes the first money check weak.** The projection is the probe cost times the
+  planned trials; with a probe cheaper than the typical task it passes a run that costs far more
+  (a trial that ends after a refusal, like `crack-7z-hash` in the pilot, costs a few cents).
+  Choose a probe of about the typical cost. What remains is the check after arm A (it uses the real cost
+  of A) and the spending limit at the provider; the second check does not stop arm A, which is already
+  paid.
+- Test runs: the environment variable `TB_DELTA_SCORECARD_DIR` moves the scorecard and `.runs/`
+  folder (default `docs/benchmarks/scorecards`).
+
+The numbers are checked first: `--max-budget-usd` must be a number greater than 0 (`60`, `12.5`),
+`--max-budget-seconds`, `-k`, `-l` and `--n-concurrent` whole numbers of at least 1; the
+environment variables `TB_DELTA_MAX_BUDGET_USD` and `TB_DELTA_MAX_BUDGET_SECONDS` too. Anything
+else (`60USD`, `abc`) exits with code 1 before harbor is looked for; an unchecked value would
+make `awk` compare strings and the cap would not stop anything.
 
 The extrapolation is intentionally crude (linear scaling from a single real data point) — this
-is a hard safety cap for a shared host, not a statistical estimator. The full projection
+is a stop between runs for a shared host, not a statistical estimator. The full projection
 (probe task, elapsed seconds, trials planned/remaining, cap, and the abort decision) is written
-to `docs/benchmarks/scorecards/.runs/<run-id>/budget-guard.json` on every invocation, whether or
-not it aborts.
+to `docs/benchmarks/scorecards/.runs/<run-id>/budget-guard.json` when the probe has run and reported a cost, whether or
+not the guard aborts.
 
 ### Demonstrated abort (criterion 3)
 
@@ -258,7 +325,7 @@ failure, and not itself evidence of anything at k=1 (see the scorecard's own `de
 job at k>=3). The full scorecard is at
 `docs/benchmarks/scorecards/tb-delta-scorecard-20260813T190348Z.json`.
 
-**Arm B's `.claude/settings.json` trust warning, checked directly:** Arm B's agent transcript
+**Arm B's `.claude/settings.json` trust warning, checked directly (historical; since T992 the user's `settings.json` is no longer uploaded, so this warning is not expected any more):** Arm B's agent transcript
 (`jobs/tb-delta-20260813T190348Z-arm-B/overfull-hbox__4e84c4R/agent/claude-code.txt`) does emit
 *"Ignoring 36 permissions.allow entries from .claude/settings.json: this workspace has not been
 trusted..."* once, at session init. Checked whether this actually blocked anything: the same
@@ -297,6 +364,8 @@ Preconditions:
 - `ANTHROPIC_API_KEY` (or `CLAUDE_CODE_OAUTH_TOKEN`) set in the environment `harbor run` is
   invoked from — `ClaudeCode` reads it from the host process's environment and passes it into
   the container (`harbor/agents/installed/claude_code.py::run()`).
+- `git` on `PATH` and a clean commit to take arm B's files from (`--projection-ref`, default
+  `HEAD`; uncommitted changes are not uploaded).
 - Run from the repo root (or anywhere; the script resolves paths relative to its own location)
   with `docs/benchmarks/tb-subset.json` present (T418, frozen).
 
@@ -315,40 +384,64 @@ scripts/tb-delta.sh --config-only -l 2
 # A named task instead of the subset's first N:
 scripts/tb-delta.sh -k 1 -t overfull-hbox --max-budget-seconds 1800
 
+# The budget probe runs another task of the run than the first one (T1011):
+scripts/tb-delta.sh -k 1 -t make-mips-interpreter -t overfull-hbox --probe-task overfull-hbox
+
 # Frontier-tier override (NOT authorized at scale by this task — see scope boundary):
 scripts/tb-delta.sh --model-tier frontier -k 1 -l 1 --max-budget-seconds 1800
+
+# Three variants in two calls (T992): A with v13.0.0, then develop against the same A:
+scripts/tb-delta.sh -l 10 --model-tier frontier --projection-ref v13.0.0 --max-budget-usd 60
+scripts/tb-delta.sh -l 10 --model-tier frontier --projection-ref develop \
+    --reuse-arm-a jobs/tb-delta-<first-run-id>-arm-A --max-budget-usd 60
 ```
 
-Full flag reference: `scripts/tb-delta.sh --help`.
+The cap is checked per call, on a projection. The second call counts the reused arm A again (the guard compares
+about 2 x cost of A, that is A already spent plus a planned C of the same size) and does not
+count the real cost of B. For a total limit L, set the cap of the second call by hand to
+cost of A + (L - cost of A - cost of B), which is L - cost of B, with the real costs of the
+first call. Checked against the guard: it lets the call run when 2 x cost of A is not above the cap, and
+that product stands for A (already spent) plus C (planned at the size of A). With the cap at
+L - cost of B this means A + C is not above L - cost of B, that is A + B + C is not above L.
+The arithmetic fits as long as C costs about what A cost; the guard does not know C.
+The probe of the first call is not in this arithmetic: subtract its cost from L first.
 
-## Scorecard JSON schema
+The reused folder must be comparable. Before anything runs, `scripts/tb_delta_scorecard.py
+--check-arm` (function `check_arm`) checks that every trial has the model of this call (a
+missing model field counts as a problem), that the set of task names equals the selected tasks
+(without the `terminal-bench/` prefix) and that each task has `k` trials, and that the agent of every trial (`agent_info.name`) is `claude-code`, so an arm B folder is refused; otherwise exit code 1.
+
+Full flag reference: `scripts/tb-delta.sh --help`. The first paid pilot (plan-239) is run from `docs/benchmarks/tb-delta-pilot-runbook-v1.md`.
+
+## Scorecard JSON schema (v2, T992)
 
 `scripts/tb-delta.sh` writes `docs/benchmarks/scorecards/tb-delta-scorecard-<run-id>.json` on
-every successfully-completed run (not on a budget-guard abort or a config-diff failure). This
-is a **self-documented interim schema**, defined ahead of `scripts/scorecard.py` (T413, Layer 1,
-not yet built at authoring time), which is meant to share a common scorecard format per
-plan-035. **A reconciliation pass against T413's actual shape is expected once it lands** — see
-this file's "Follow-up" section below; this is tracked, not silently absorbed.
+every successfully-completed run (not on a budget-guard abort or a config-diff failure). The
+file is built by `scripts/tb_delta_scorecard.py` (functions `read_trial`, `summarize_arm`,
+`compare`, `main`); the Python block that used to be in the shell script is gone. This is still
+a **self-documented interim schema**, defined ahead of `scripts/scorecard.py` (T413, Layer 1);
+a reconciliation pass is tracked in the follow-up section. Scorecards written before T992 carry
+`"schema_version": "tb-delta-scorecard-v1"` and are not changed.
 
 Top-level fields:
 
 | Field | Meaning |
 |---|---|
-| `schema_version` | `"tb-delta-scorecard-v1"` |
-| `schema_note` | Self-documentation string, repeats this reconciliation note inline |
+| `schema_version` | `"tb-delta-scorecard-v2"` |
 | `generated_at` | ISO-8601 UTC timestamp |
 | `runner` | `"scripts/tb-delta.sh"` |
 | `dataset` | `"terminal-bench/terminal-bench-2"` |
 | `subset_ref` | `"docs/benchmarks/tb-subset.json"` |
 | `subset_frozen_at` | The subset's own `frozen_at` date (T418) |
+| `projection_commit` | Full hash of the commit that arm B's `.claude/`, `.mcp.json`, `AGENTS.md` and `CLAUDE.md` came from (`--projection-ref`) |
 | `k` | Attempts per task per arm (Harbor's `-k`) |
 | `model` | `{name, tier}` |
+| `primary` | Cost first: `cost_ratio_b_to_a`, `input_tokens_ratio_b_to_a`, `turns_ratio_b_to_a`, plus `n_tasks_compared` (`{cost, input_tokens, turns}`) and a note. Each ratio is the sum over B divided by the sum over A, taken only over the tasks for which every trial of BOTH arms has that number; `null` when there is no such task or the divisor is 0. A trial without a number would otherwise make one arm look cheaper (A = 1.0, 1.0 and B = 1.5, null gives 1.5 over one task, not 0.75) |
+| `guard` | `mean_reward_b_minus_a` (mean over the same kind of common tasks; `null` if there is none), `n_tasks_compared` (a number) and a note. A check, not a result: a few tasks cannot show a score difference |
+| `spread.arm_a_stdev` / `spread.arm_b_stdev` | Population stdev of per-trial rewards within each arm; 0.0 at k=1 by definition |
 | `arms.A` / `arms.B` | Per-arm result block (see below) |
-| `delta.mean_reward_b_minus_a` | `score(B) - score(A)`, or `null` if either arm has no rewards |
-| `delta.note` | Interpretation pointer (plan-035 §2.2.1 / §2.4 null-delta block) |
-| `spread.arm_a_stdev` / `spread.arm_b_stdev` | Population stdev of per-trial rewards within each arm; **0.0 at k=1 by definition, not a meaningful variance measurement** — the field exists per criterion 1 even when not yet meaningful |
-| `max_budget_seconds` | The cap this run was executed under |
-| `run_artifacts_dir` | Path to this run's `config-diff.json`, `budget-guard.json`, and raw `--print-config`/`harbor run` logs |
+| `max_budget_seconds` / `max_budget_usd` | The caps this run was executed under |
+| `run_artifacts_dir` | Path to this run's `config-diff.json`, `budget-guard.json` and raw logs (the projection copy is temporary and not kept; `projection_commit` is the record) |
 
 Per-arm block (`arms.A` / `arms.B`):
 
@@ -356,15 +449,68 @@ Per-arm block (`arms.A` / `arms.B`):
 |---|---|
 | `agent` | The `--agent` value used |
 | `job_dir` | Harbor's own job output directory |
-| `job_summary_stats` | Harbor's own job-level `stats` block (n_completed/errored trials, etc.) verbatim |
-| `n_trials` | Trial-level `result.json` files found under `job_dir` |
-| `n_trials_with_reward` | Of those, how many had a parseable reward |
-| `errored_trials` | `[{trial_name, exception}]` for any trial with `exception_info` set |
-| `rewards` | Raw per-trial reward list |
-| `mean_reward` | `null` if no trial produced a reward |
-| `stdev_reward` | Population stdev; `0.0` at `n<=1` |
+| `job_summary_stats` | Harbor's own job-level `stats` block verbatim (`null` if the job has no `result.json`) |
+| `n_trials` / `n_trials_with_reward` | Trial `result.json` files found / of those with a reward |
+| `errored_trials` | `[{trial_name, exception, ended_by_refusal}]` for any trial with `exception_info` set. The exception text is copied verbatim and can hold container output: read it before you commit a scorecard. `ended_by_refusal` (T1011) is `true` when the trial ended because the model's safeguards declined (Harbor reports that as `UnknownApiError`, which looks like an infrastructure error), `false` for any other error and `null` when the trial has no log. Scorecards written before T1011 have no such key |
+| `n_trials_with_refusal` / `n_trials_ended_by_refusal` | Trials with `model_refused` true / with `ended_by_refusal` true (T1011) |
+| `rewards`, `mean_reward`, `stdev_reward` | Per-trial rewards, their mean (`null` if none) and population stdev |
 | `elapsed_seconds_per_trial` | Per-trial wall-clock durations |
-| `cost_usd_total` | Summed `agent_result.cost_usd` across trials, `null` if never reported |
+| `cost_usd_total` / `n_trials_with_cost` | Summed `agent_result.cost_usd` (`null` if no trial reported one) and how many trials had one. A sum with gaps is too low; the money guard counts only trials with a cost above 0 |
+| `trials` | One row per trial: `task`, `reward`, `seconds`, the four token and cost fields, `turns`, `model` (`config.agent.model_name`, `null` if absent), `errored` and the refusal fields below (T1011). `compare` and `check_arm` work from these rows |
+| `trials[].model_refused` | `true` when the log has a `system` line with the subtype `model_refusal_fallback` or `model_refusal_no_fallback`, or a `result` line whose `stop_reason` is `refusal` or whose `terminal_reason` contains `refusal`; `false` otherwise; `null` without a log (never `false` for a missing log) |
+| `trials[].ended_by_refusal` | `true` when the last `result` line is such a refusal, or a refusal without fallback was seen and the trial has no `result` line or the last one has `is_error` true; `false` when the trial went on (for example with an older model) or ended another way; `null` without a log |
+| `trials[].models_answered` | Sorted model names from `message.model` of the `assistant` lines (`<synthetic>` is not a model; at most 20). Helper models that appear only in the `modelUsage` of the `result` line are left out: they did not answer the task. A name that does not match `[a-z0-9][a-z0-9._:-]{0,63}` (optionally with a `[1m]` suffix) is listed as `(invalid)`. `null` without a log |
+| `n_input_tokens`, `n_cache_tokens`, `n_output_tokens` | Sums of the `agent_result` fields of the same name (`n_input_tokens` includes cache); `null` if never reported |
+| `turns` | Sum over the trials of the turns of each trial's `agent/claude-code.txt`; `null` if no trial has the log. Per trial the `num_turns` of **all** `result` lines are added (T1011). Before, only the last `result` line counted: after a refusal and a fallback model the log holds more than one, and the pilot recorded 1 turn for a trial with 26. A `result` line whose `num_turns` is not a plain number makes the trial's turns `null`, not a smaller number. Each `result` line counts its own turns: the pilot's log of `crack-7z-hash` held 26 and then 1 |
+| `mcp_servers` | MCP server name to the list of statuses seen at session start across trials (for example `["connected"]` or `["connected", "failed"]`); empty without logs |
+
+**The log is untrusted text from a container (T1011).** It is read with limits: lines of at most
+10,000,000 characters (a longer one is read in pieces) and at most 1,000,000 lines; a malformed line is
+skipped; a log with more lines than that is read only up to the limit, so its later `result` line is not
+seen. Model names are checked against a strict pattern, server names and statuses against a label
+pattern, numbers against a range; free text from the log is never copied into the scorecard. The new
+fields are additive: a reader of an older scorecard sees no `model_refused`, `ended_by_refusal` or
+`models_answered` key and must treat that as unknown, not as `false`.
+
+`mcp_servers` exists because the harness package says a project `.mcp.json` needs explicit
+approval; the field is the only record of whether arm B's servers started at all.
+
+## T992 repair
+
+Why: the arm B of the earlier runs was not a valid comparison. It uploaded only `.claude/` and
+`.mcp.json` (not `AGENTS.md` and `CLAUDE.md`, the largest part of the instructions), it
+uploaded the working tree as it was on disk including the user's uncommitted
+`.claude/settings.json`, nothing recorded whether the MCP servers started, and the result
+reported cost only as a side note. Based on `docs/plans/plan-237-lean-harness.md` (merge
+request C) and `docs/artifacts/harness-review-freehand-v1.md` § 5 and § 6. Old reports are
+history and are not changed.
+
+What changed:
+
+- `scripts/tb-delta.sh` runs `git archive <commit> .claude .mcp.json AGENTS.md CLAUDE.md` into
+  a temporary folder (`mktemp -d`, removed by an `EXIT` trap that keeps the exit code; not into
+  `docs/benchmarks/scorecards/.runs/`, which is tracked in git), deletes `.claude/settings.json`
+  there (it belongs to the user, not to the installer), exports `TB_DELTA_PROJECTION_ROOT` and
+  writes the full commit hash into the scorecard. `--projection-ref REF` picks the commit (default `HEAD`). This happens on every
+  invocation, `--config-only` included.
+- `scripts/tb_delta_agent.py` reads the folder from `TB_DELTA_PROJECTION_ROOT` (unset, relative
+  or not a folder: `ValueError` naming the variable; a missing file: `FileNotFoundError`; both
+  before anything is installed or uploaded) and uploads `.claude/` to `/app/.claude` and
+  `.mcp.json`, `AGENTS.md`, `CLAUDE.md` to `/app/`.
+- `--reuse-arm-a JOBDIR` skips the probe and the run of arm A and uses a finished job folder,
+  after checking that it is comparable (see "Three variants in two calls").
+- `--max-budget-usd` (see the budget guard section), with fail-closed checks of all numbers.
+- `compare` uses only tasks that have the number in both arms (see the schema table).
+- Model defaults moved to `claude-haiku-5-5` and `claude-opus-5-5`.
+- The scorecard moved to `scripts/tb_delta_scorecard.py`, schema v2.
+
+Tests (no Harbor, container or network): `tests/functional/test_tb_delta_scorecard.py` and
+`tests/functional/test_tb_delta_agent.py`. The prediction for the first paid comparison is
+written down before any run in `docs/benchmarks/tb-delta-prereg-v1.md`. No benchmark run was
+started by T992.
+
+Not checked by T992: that Claude Code finds and approves `/app/.mcp.json` (that is what the
+`mcp_servers` field will show on the first run), and the live model catalog.
 
 ## Follow-up (tracked, not blocking)
 

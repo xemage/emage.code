@@ -1,0 +1,92 @@
+diff --git a/implementation/knowledge/agents/orchestrator.md b/implementation/knowledge/agents/orchestrator.md
+index cbc6891d..fc5287e5 100644
+--- a/implementation/knowledge/agents/orchestrator.md
++++ b/implementation/knowledge/agents/orchestrator.md
+@@ -148,6 +148,7 @@ Write a checkpoint (`docs/checkpoints/checkpoint-<SEQ>-<phase>.md`) when:
+ - Transitioning between phases (planning → architecture → implementation → qa → release)
+ - Before delegating to a new agent after a long sequence
+ - When the context window is nearly full, or a limit that the user set is close
++- When a plan is finished: then suggest that the user starts the next plan in a new session, which reads this checkpoint and the new plan instead of the whole history
+ 
+ Checkpoint includes:
+ - Completed tasks with artifact list
+@@ -190,7 +191,10 @@ Invoke quality gates at defined points:
+ - Delegate to `@security-engineer`: "Review architecture for security concerns. Produce VERDICT."
+ 
+ **IMPLEMENTATION GATE** (after each implementation task completes, before it merges; skill `validation-gates` § Gate Types):
+-- Delegate to `@tech-lead`: "Review implementation against architecture-v1.md. Produce VERDICT."
++- Choose the review class from the changed files (skill `validation-gates` § Review Depth Follows Risk).
++- Normal and security-relevant: delegate to `@tech-lead`: "Review implementation against architecture-v1.md. Produce VERDICT."
++- Security-relevant: also delegate to `@security-engineer`: "Review this change against the OWASP Top 10. Produce VERDICT."
++- Small: someone who did not write the change reads the whole diff, runs the tests and notes the class, the commit and the result in the plan.
+ 
+ **INTEGRATION GATE** (after parallel work merges):
+ - Delegate to `@qa-engineer`: "Verify API contracts match between frontend and backend. Produce VERDICT."
+@@ -234,7 +238,7 @@ When the user provides a project idea, follow this process:
+    - **@backend-developer** — API endpoints, business logic, services
+    - **@frontend-developer** — UI components, pages, client-side logic
+    - **@database-engineer** — Complex queries, stored procedures
+-3. After each completion, run the **Implementation Gate**: delegate to **@tech-lead** for code review (see § Validation Gates)
++3. After each completion, run the **Implementation Gate** at the depth its review class asks for (see § Validation Gates)
+ 4. Run **Integration Gate** after all parallel work completes
+ 
+ ### Phase 4: Quality Assurance
+diff --git a/implementation/knowledge/skills/checkpoint-protocol/SKILL.md b/implementation/knowledge/skills/checkpoint-protocol/SKILL.md
+index e02fc9dd..0a0039d6 100644
+--- a/implementation/knowledge/skills/checkpoint-protocol/SKILL.md
++++ b/implementation/knowledge/skills/checkpoint-protocol/SKILL.md
+@@ -36,6 +36,7 @@ Preserve project context across sessions and context window boundaries. Checkpoi
+ - After every 3–5 task completions
+ - Before major delegation to a sub-agent
+ - Before anticipated context window exhaustion
++- When a plan is finished, so that the next plan can start in a new session (every turn of a long session pays for its whole history again)
+ - When explicitly requested by the orchestrator or user
+ 
+ ## File Location
+diff --git a/implementation/knowledge/skills/validation-gates/SKILL.md b/implementation/knowledge/skills/validation-gates/SKILL.md
+index 6cef9e93..3cdf8755 100644
+--- a/implementation/knowledge/skills/validation-gates/SKILL.md
++++ b/implementation/knowledge/skills/validation-gates/SKILL.md
+@@ -28,6 +28,19 @@ Enforce quality checkpoints at critical project milestones. Each gate produces a
+ | **Security** | Security Agent | Before any release | Vulnerabilities, auth flaws, data exposure, OWASP Top 10 |
+ | **Release** | Release Manager | Before deployment | All gates passed, docs complete, migration guides ready |
+ 
++### Review Depth Follows Risk
++
++Before the Implementation gate, choose the review class from the list of changed files:
++
++| Class | The change touches | Review before the merge |
++|-------|--------------------|-------------------------|
++| **Security-relevant** | authentication, authorization, sessions, input validation, output encoding, database queries, file uploads, outbound requests, cryptography, secrets, personal data, security headers, security logging; agent permissions or tool lists, MCP servers; CI/CD, containers, infrastructure, installers, release scripts; dependencies or lockfiles; a security rule, or any instruction to an agent about permissions, reviews, gates, approvals, branches, merges, releases or secrets; a document that is the main place of a security statement; a test or baseline that guards any of these | Implementation gate (Tech Lead) and a Security Engineer review with the OWASP Top 10 checklist (`security-guidelines` § Security Review Workflow) |
++| **Normal** | anything else that changes behaviour; the text of agents, skills, commands and rules is behaviour | Implementation gate (Tech Lead) |
++| **Small** | only documentation for people, comments, formatting or tests, nothing from the first row, and one revert undoes it | One recorded check by someone who did not write the change (the orchestrator, or another agent if the orchestrator wrote it): read the whole diff, run the tests, confirm that no file belongs to the first row, note the class, the commit and the result in the plan |
++
++- One file from the first row makes the whole change security-relevant. If the class is unclear, take the higher one.
++- The class changes only the review of one merge request. It does not shorten the Security or Release gate, and it does not change who may accept a finding.
++
+ ## Verdict Format
+ 
+ Every gate MUST produce a verdict in this format:
+diff --git a/tests/functional/test_validation_gates_skill_contract.py b/tests/functional/test_validation_gates_skill_contract.py
+index 3ccf6d75..40e9a4ea 100644
+--- a/tests/functional/test_validation_gates_skill_contract.py
++++ b/tests/functional/test_validation_gates_skill_contract.py
+@@ -54,6 +54,18 @@ class TestValidationGatesSkillContract(unittest.TestCase):
+                 resolved, agent_ids, f"executor {resolved} is not a real registered agent id"
+             )
+ 
++    def test_review_depth_keeps_the_security_review(self):
++        section = _skill_text().split("### Review Depth Follows Risk\n", 1)[1].split("\n## ", 1)[0]
++        rows = {line.split("|")[1].strip(" *"): line for line in section.splitlines() if line.startswith("| **")}
++        self.assertEqual(list(rows), ["Security-relevant", "Normal", "Small"])
++        self.assertIn("Security Engineer review", rows["Security-relevant"])
++        for term in ("authentication", "secrets", "tool lists", "CI/CD", "dependencies", "security rule", "any instruction to an agent about"):
++            self.assertIn(term, rows["Security-relevant"])
++        self.assertIn("the text of agents, skills, commands and rules is behaviour", rows["Normal"])
++        self.assertIn("someone who did not write the change", rows["Small"])
++        self.assertIn("take the higher one", section)
++        self.assertIn("does not shorten the Security or Release gate", section)
++
+     def test_verdict_vocabulary_matches_downstream_agents(self):
+         text = _skill_text()
+         for verdict in ("PASS", "CONDITIONAL_PASS", "FAIL"):

@@ -6,6 +6,8 @@ argument-hint: "Describe what has been built and what hypothesis should be evalu
 
 Evaluate the current PoC and determine whether it validates the stated hypothesis.
 
+Read the `poc-guidelines` rule first (`poc-orchestrator` agent § Rule File names its path).
+
 ## Evaluation Framework
 
 Please return:

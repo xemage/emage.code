@@ -1,9 +1,9 @@
 # emage.code implementation
 
 Canonical knowledge and platform projections for the current release stream
-(**v13.0.0**).
+(**v14.0.0**).
 
-Latest release: v13.0.0
+Latest release: v14.0.0
 
 ## Install
 
@@ -26,6 +26,13 @@ scripts/install.sh --target <your-project> --platform claude-code --update
 `PULL_REQUEST_TEMPLATE`, `CODEOWNERS`, `dependabot.yml`, `dependabot.yaml`,
 `FUNDING.yml` and `copilot-instructions.md`; each platform's MCP/settings config
 is merged (a plain install over an existing config merges it too).
+
+For the platforms `codex` and `antigravity`, the folders `.codex/` and `.agents/`
+are not replaced as a whole (ADR-019 D6; covered by the repository's tests, not observed in a client): the installer removes
+only files it wrote, never changes a file of yours there, and stops before the
+first write if one of your files has the path of a file it would write. Setup
+and limits: [Codex Setup](../docs/wiki/codex-setup.md),
+[Antigravity Setup](../docs/wiki/antigravity-setup.md).
 
 **Refresh only the harness projections** (platform trees, MCP configs,
 `AGENTS.md`, and `CLAUDE.md` for Claude Code), leaving `docs/` and
@@ -58,7 +65,7 @@ cp -r implementation/runtime/memory   implementation/runtime/security \
       implementation/runtime/handoff  <your-project>/implementation/runtime/
 ```
 
-Per-release notes: [`docs/releases/v13.0.0.md`](../docs/releases/v13.0.0.md).
+Per-release notes: [`docs/releases/v14.0.0.md`](../docs/releases/v14.0.0.md).
 
 ## Validation commands
 
@@ -78,7 +85,7 @@ Or: `make verify` and `make sync`. Thin wrappers: `scripts/sync.sh`, `scripts/ve
 | `knowledge/` | Canonical agents, commands, skills, instructions, MCP registry |
 | `platforms/` | Per-platform manifest JSON |
 | `cookbooks/`, `triggers/`, `runtime/` | Schema-first workflows |
-| `.github/`, `.claude/`, … | **Generated** — run `make sync` after editing `knowledge/` |
+| `.github/`, `.claude/`, `.codex/`, `.agents/`, … | **Generated** — run `make sync` after editing `knowledge/` |
 
 ## Package workflow
 

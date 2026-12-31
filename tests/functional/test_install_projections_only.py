@@ -150,7 +150,10 @@ def make_stale_root(fresh: Path, root: Path) -> None:
     (root / "docs/tasks/validate-tasks.py").unlink()  # --update would re-seed it
     (root / "implementation/runtime/security/__init__.py").write_text("# local edit\n")
     for rel in STALE_EDITS:
-        _write(root, rel, "Docs (docs) -> commit directly to develop\n")
+        # AGENTS.md and CLAUDE.md of an older release still begin like ours; a file that does not is the
+        # project's own, and the installer would save a copy of it (T1026).
+        kept = (root / rel).read_text(encoding="utf-8") if rel in ("AGENTS.md", "CLAUDE.md") else ""
+        _write(root, rel, kept + "Docs (docs) -> commit directly to develop\n")
     for rel in REMOVED_UPSTREAM:
         _write(root, rel, "removed upstream\n")
     (root / DELETED_SHIPPED).unlink()
@@ -332,11 +335,12 @@ class TestProjectionsOnlyContract(_FreshInstallFixture):
         self.assertEqual([p for p in target.rglob("*")], [])
 
     def test_merge_owned_config_set_is_complete(self) -> None:
-        """Guard against a vacuous classifier: all four MCP configs are found."""
+        """Guard against a vacuous classifier: every merged JSON configuration is found. The Codex TOML
+        has no sidecar in a target; test_install_codex_antigravity.py covers it."""
         self.assertEqual(
             {c for c in self.merge_owned if not c.endswith(parity.SIDECAR_SUFFIX)},
             {".mcp.json", ".vscode/mcp.json",
-             ".opencode/opencode.json", ".cline/mcp.json"},
+             ".opencode/opencode.json", ".cline/mcp.json", ".agents/mcp_config.json"},
         )
 
     def test_help_documents_the_contract(self) -> None:

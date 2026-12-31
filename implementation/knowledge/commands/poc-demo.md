@@ -3,10 +3,13 @@ description: "Package the current PoC into a stakeholder-ready demo flow."
 agent: "poc-orchestrator"
 argument-hint: "Describe the audience and what outcome the demo should prove..."
 maturity: stable
+disable-model-invocation: true
 audience: both
 ---
 
 Prepare a polished PoC demo package for stakeholder review.
+
+Read the `poc-guidelines` rule first (`poc-orchestrator` agent § Rule File names its path).
 
 ## Demo Package
 

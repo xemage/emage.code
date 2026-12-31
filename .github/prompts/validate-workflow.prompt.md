@@ -14,7 +14,7 @@ Run a workflow validation pass for the AI development team configuration.
    - API contract parity
    - QA defect routing closure
    - Security-to-release blocking consistency
-4. Command regression checks:
+4. Command regression checks (read the command file; on Claude Code only the user can start most of them):
    - `new-project`, `new-poc`, `evaluate-poc`, `code-review`, `prepare-release` (authoring repository only), `team-status`
 
 ## Validation Gate References

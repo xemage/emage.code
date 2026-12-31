@@ -4,7 +4,7 @@
       "command": "npx",
       "args": [
         "-y",
-        "@zereight/mcp-gitlab@2.2.5"
+        "@zereight/mcp-gitlab@3.1.2"
       ],
       "env": {
         "GITLAB_PERSONAL_ACCESS_TOKEN": "${env:GITLAB_PERSONAL_ACCESS_TOKEN}",
@@ -17,7 +17,7 @@
       "command": "npx",
       "args": [
         "-y",
-        "@playwright/mcp@0.0.83",
+        "@playwright/mcp@0.0.87",
         "--headless",
         "--isolated",
         "--browser",
@@ -34,13 +34,6 @@
       "args": [
         "-y",
         "@modelcontextprotocol/server-memory@1.0.0"
-      ]
-    },
-    "sequential-thinking": {
-      "command": "npx",
-      "args": [
-        "-y",
-        "@modelcontextprotocol/server-sequential-thinking@1.0.0"
       ]
     },
     "brave": {
@@ -103,33 +96,6 @@
         "--allowed-root",
         "."
       ]
-    },
-    "filesystem": {
-      "command": "npx",
-      "args": [
-        "-y",
-        "@modelcontextprotocol/server-filesystem@2.4.0",
-        "."
-      ]
-    },
-    "git": {
-      "command": "uvx",
-      "args": [
-        "mcp-server-git@2026.10.10",
-        "--repository",
-        "."
-      ]
-    },
-    "supabase": {
-      "command": "npx",
-      "args": [
-        "-y",
-        "@supabase/mcp-server-supabase@0.13.0",
-        "--read-only"
-      ],
-      "env": {
-        "SUPABASE_ACCESS_TOKEN": "${env:SUPABASE_ACCESS_TOKEN}"
-      }
     },
     "toolradar": {
       "command": "npx",

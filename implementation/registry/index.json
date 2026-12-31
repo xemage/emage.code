@@ -1,10 +1,12 @@
 {
   "schemaVersion": "3.0.0",
-  "generatedAt": "2026-12-09T17:16:29+01:00",
+  "generatedAt": "2026-12-23T14:05:28+01:00",
   "sourceRoot": "implementation/knowledge",
   "platforms": [
+    "antigravity",
     "claude-code",
     "cline",
+    "codex",
     "github",
     "opencode"
   ],
@@ -18,14 +20,18 @@
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -40,14 +46,18 @@
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -62,14 +72,18 @@
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -84,14 +98,18 @@
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -106,14 +124,18 @@
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -128,14 +150,18 @@
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -150,14 +176,18 @@
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -172,14 +202,18 @@
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -194,14 +228,18 @@
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -216,14 +254,18 @@
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -234,18 +276,22 @@
       "category": "agent",
       "name": "Orchestrator",
       "path": "agents/orchestrator.md",
-      "checksum": "9b1a71b9639faa1008c013877b51c1dd8e843760a915c108c37b1c9c0e29f5ba",
+      "checksum": "f523a495a64dcdddb7f6a5b09f94b4228f6124e8c81e83a59b9f5e97c9dade7f",
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -260,14 +306,18 @@
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -278,18 +328,22 @@
       "category": "agent",
       "name": "PoC Orchestrator",
       "path": "agents/poc-orchestrator.md",
-      "checksum": "eef3650fed061b0535d748fcc55f433edaf6ff5b709000d4e256e5ff122dd9cc",
+      "checksum": "2fbc0a44ae4b1259822680c35ab0a4c6b863d90408f3d4a92f3121894800f870",
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -304,14 +358,18 @@
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -326,14 +384,18 @@
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -348,14 +410,18 @@
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -370,14 +436,18 @@
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -392,14 +462,18 @@
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -410,18 +484,22 @@
       "category": "agent",
       "name": "Release Manager",
       "path": "agents/release-manager.md",
-      "checksum": "32638770920569bca8f1ef089e8c1e7f9d2173e569b517e3c10df57ceb14d2fd",
+      "checksum": "41229ea2373350f31bf2e145b0de4be59f8e9ac2e1f6ac5f1d53bda82433d8b9",
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -436,14 +514,18 @@
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -458,14 +540,18 @@
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -480,14 +566,18 @@
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -498,18 +588,22 @@
       "category": "agent",
       "name": "Solution Architect",
       "path": "agents/solution-architect.md",
-      "checksum": "2b9797582ae3455ee67d96b5e0f8ebb8259887dbf14728e118b98901c34bd93b",
+      "checksum": "bd7d40ab030ffb0c42d90a5b1cda66d4bc346cf54cbd348d071d58102f0f0e7d",
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -524,14 +618,18 @@
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -546,14 +644,18 @@
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -568,14 +670,18 @@
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -590,14 +696,18 @@
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -612,14 +722,18 @@
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -630,18 +744,22 @@
       "category": "command",
       "name": "batch",
       "path": "commands/batch.md",
-      "checksum": "6c8107e39e3120321c2cd25f43ec58eafa8f9ec361855e7214159b1127de0c43",
+      "checksum": "500fff18f6c9ea4f32c8eaf888173d0007f5d97af2956ad063399b045a92e380",
       "maturity": "experimental",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -652,18 +770,22 @@
       "category": "command",
       "name": "bug-report",
       "path": "commands/bug-report.md",
-      "checksum": "adc2151ce6458a6d580edc82ec6b950e9c7d33c2fd4f9cf0a7f073c4bac46cdb",
+      "checksum": "1cf996997274be10506315ba312cb390e13dd2cd73222c4416410133692b8d60",
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -674,18 +796,22 @@
       "category": "command",
       "name": "code-review",
       "path": "commands/code-review.md",
-      "checksum": "4f9f72d5e7ce48f740ecc89864818d961f122b6b6a8c3c475a04ba5d50909a0a",
+      "checksum": "1ef58404ef26dc31e96ca420318e35831f0f08c06b3134c391b1928cdc172c0a",
       "maturity": "experimental",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -696,18 +822,22 @@
       "category": "command",
       "name": "consolidate-memory",
       "path": "commands/consolidate-memory.md",
-      "checksum": "7a3fa85ec02dfdac30a9c8963ae8aa0d8e90b653997dacc35f61ac01a64e3afb",
+      "checksum": "a2c372f28202b6a062d290b634a96e8800c83d1aca5f066f6213d118f0cc7cf6",
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -718,18 +848,22 @@
       "category": "command",
       "name": "discover-skills",
       "path": "commands/discover-skills.md",
-      "checksum": "2d6dabc00bdf7afbce20066533b958bfbf5b548bb74a554b9d2cd8814e39b222",
+      "checksum": "28bf6d07744c1eff0217df1ee728a015123c98ae83299e8f3a282560efcab122",
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -740,18 +874,22 @@
       "category": "command",
       "name": "evaluate-poc",
       "path": "commands/evaluate-poc.md",
-      "checksum": "da1e5360df11013b28e0f523e9159efd53c9e2be38f147bdd6f1208d5d9d1cfd",
+      "checksum": "50d0977372172933d52f9887a34ce832fc4639cbe1a81615c515c2c539391b71",
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -762,18 +900,22 @@
       "category": "command",
       "name": "handoff",
       "path": "commands/handoff.md",
-      "checksum": "b013fbb33852ad5ddcb5e1f13568de4b8f30e7bc58bb95cc73d507bbcb2d5fab",
+      "checksum": "b2f750910fb2bfb38da9e415d2fca8aa2de103cee73d3371fcc2423ec2cfc73a",
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -784,18 +926,22 @@
       "category": "command",
       "name": "new-feature",
       "path": "commands/new-feature.md",
-      "checksum": "4f3b6ae2d3d06f46ac2f156bb125e1ae68f28fb3a6542e3b8e9d5e2a4e54fd7b",
+      "checksum": "5116a1c8498ee2ac83511d4bb65a566e2f9be7a9551c1415375dda8f273ab9aa",
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -806,18 +952,22 @@
       "category": "command",
       "name": "new-poc",
       "path": "commands/new-poc.md",
-      "checksum": "f7e78b9d1efe641748f70bb96272f67ef584c4fcf18fb3f21641ddfbbbef6407",
+      "checksum": "d041c9a080ced400cd9af91c456ba7200cbcd3bb3b6531dfe48df5ccd593bb2a",
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -828,18 +978,22 @@
       "category": "command",
       "name": "new-project",
       "path": "commands/new-project.md",
-      "checksum": "df7bd82f2375c4955bf4fc3d787cdbc7a3fb58df0d724567d2646360c500e8ac",
+      "checksum": "932d667cf85c273c4c4a596a6e569344e90bcadc27a93a9a000b7aaf588c75ba",
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -850,18 +1004,22 @@
       "category": "command",
       "name": "plan",
       "path": "commands/plan.md",
-      "checksum": "87f8a151bd66387448a94672a6f60c9369abfeb8a75e70bcc620cb015478477a",
+      "checksum": "227e43d7f5b21e821102f4918da08dd6249c0a35e6bce55de99accad62f5070d",
       "maturity": "experimental",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -872,18 +1030,22 @@
       "category": "command",
       "name": "poc-demo",
       "path": "commands/poc-demo.md",
-      "checksum": "caea41d44f60f0874ffe1386285fa74f6a34087da87496124e5095cc163b8651",
+      "checksum": "3d826451eacb0c1502a46a8b14b97c18d3ce6652177c9a71eef38f95b855ae0e",
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -894,18 +1056,22 @@
       "category": "command",
       "name": "prepare-release",
       "path": "commands/prepare-release.md",
-      "checksum": "553a958b142bcc6829fb8ef5366b4749de56ef37b6e2ff9bc4eb7eb49104cbf2",
+      "checksum": "10d6cbed46963b9b360810b9e5d266a52b6b5bdb39cde9ffb64c0d11ec68336a",
       "maturity": "experimental",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -920,14 +1086,18 @@
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -938,18 +1108,22 @@
       "category": "command",
       "name": "skillify",
       "path": "commands/skillify.md",
-      "checksum": "168d82a24b4bcd56e17626916faba347ff5f84640bb09de3dcc710abcf75d740",
+      "checksum": "9a2dee79bc5cccb361a9495b3604f011937af19c2c6afdc71c672d5bd6588914",
       "maturity": "experimental",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -960,18 +1134,22 @@
       "category": "command",
       "name": "sprint-status",
       "path": "commands/sprint-status.md",
-      "checksum": "4c6c433c2554e9297f0a6faf36dca57071fb65bdcd9e7ebd5c189961fda51231",
+      "checksum": "0a2632aacb36056322ed5cb4cb3f9eeb1b00d9530c402e9b6c242d20cb1a8ec5",
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -982,18 +1160,22 @@
       "category": "command",
       "name": "team-status",
       "path": "commands/team-status.md",
-      "checksum": "15272e77577df00baa835bbbe834f68b91c06344561c39e12c38b58a9bc8d3ee",
+      "checksum": "d8671237e16f2021638009d68076cb9cfe5b8e4d4fae03189f16b7ad4446826a",
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -1008,14 +1190,18 @@
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -1026,18 +1212,22 @@
       "category": "command",
       "name": "validate-workflow",
       "path": "commands/validate-workflow.md",
-      "checksum": "f2494747cf1d880b1387c4e18fc57775d2fa9c4857ceb78d0302a5b95af98b00",
+      "checksum": "18394b979c4f0e2a46384f23756b1cff8659d317f587ea2db691bedd36a4254e",
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -1052,14 +1242,18 @@
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -1070,18 +1264,22 @@
       "category": "instruction",
       "name": "git-workflow",
       "path": "instructions/git-workflow.md",
-      "checksum": "dbb921a329700f910b687c3bd55b0f43585b4d74862fb44bdbca8c63e9e15e3d",
+      "checksum": "7751c788be7c97df948c7f1debed66f557b460de086c8c63eaf6681b1e6b2398",
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -1096,14 +1294,18 @@
       "maturity": "experimental",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -1118,14 +1320,18 @@
       "maturity": "experimental",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -1136,18 +1342,22 @@
       "category": "instruction",
       "name": "poc-guidelines",
       "path": "instructions/poc-guidelines.md",
-      "checksum": "32ab9d2c5287018a02d6ddcf711fcbe4461c4a32f40dcb8f507cc664f1e4f548",
+      "checksum": "793475374dc34d9eddddee4adbf2b5de25288870a5ec641bfc28bc11db7f8813",
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -1158,18 +1368,22 @@
       "category": "instruction",
       "name": "security-guidelines",
       "path": "instructions/security-guidelines.md",
-      "checksum": "8db64490a473170577102e9052a663e5d23f605a7317f83b4d3c9079e487a983",
+      "checksum": "7e6945f6308fee74492323df868168b83557b593264065ae0dc70bcb6da6c75e",
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -1184,14 +1398,18 @@
       "maturity": "experimental",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -1206,14 +1424,18 @@
       "maturity": "experimental",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -1224,18 +1446,22 @@
       "category": "skill",
       "name": "checkpoint-protocol",
       "path": "skills/checkpoint-protocol/SKILL.md",
-      "checksum": "9f45d2bedde81a2e48d6883af3a4fa3e10678470b911141463ce3ed12d2d79b5",
+      "checksum": "ef4c2b72054e36347d879dd7d8e877aed94a3d269f725c46adfe4eaa0952dd2f",
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -1250,14 +1476,18 @@
       "maturity": "experimental",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -1272,14 +1502,18 @@
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -1290,18 +1524,22 @@
       "category": "skill",
       "name": "context-window-management",
       "path": "skills/context-window-management/SKILL.md",
-      "checksum": "76558f387669b677bcf985a93caaa6d281739f71279d297a4c521bfd2df48280",
+      "checksum": "6d32958e9bd42233434d4ed2e1fe7cfa05c1739176d54bb29e7d44db67d96986",
       "maturity": "experimental",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -1312,18 +1550,22 @@
       "category": "skill",
       "name": "cost-token-governance",
       "path": "skills/cost-token-governance/SKILL.md",
-      "checksum": "59e6b20bdba62a1a632bb5ef970f54af24f33f435e0d319c1d8c13f29e33ee2d",
+      "checksum": "6e8da5bfda50c5e18adcf291ac5982faee029cb405aa1bdc1433c6c30a840eb3",
       "maturity": "experimental",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -1338,14 +1580,18 @@
       "maturity": "experimental",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -1360,14 +1606,18 @@
       "maturity": "experimental",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -1382,14 +1632,18 @@
       "maturity": "experimental",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -1404,14 +1658,18 @@
       "maturity": "experimental",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -1422,18 +1680,22 @@
       "category": "skill",
       "name": "memory-management",
       "path": "skills/memory-management/SKILL.md",
-      "checksum": "9a311eb93a971753e44cf8989df35c063480af052248c9c1e73134304032d621",
+      "checksum": "3df389c519af24b66150314ffbd1a64b134d7c7d6a3ce2f7b349720e9593570a",
       "maturity": "experimental",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -1448,14 +1710,18 @@
       "maturity": "experimental",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -1470,14 +1736,18 @@
       "maturity": "experimental",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -1492,14 +1762,18 @@
       "maturity": "experimental",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -1514,14 +1788,18 @@
       "maturity": "experimental",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -1536,14 +1814,18 @@
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -1558,14 +1840,18 @@
       "maturity": "experimental",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -1576,18 +1862,22 @@
       "category": "skill",
       "name": "skillify",
       "path": "skills/skillify/SKILL.md",
-      "checksum": "c4d41f70a42dae6c12e3f267220e066884a0a773c181da9507393bcd90170ed6",
+      "checksum": "d16174f887b6b93b96407dffa24dc3572382c4a14d450d4556158a76944c5912",
       "maturity": "experimental",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -1602,14 +1892,18 @@
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -1624,14 +1918,18 @@
       "maturity": "experimental",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -1646,14 +1944,18 @@
       "maturity": "experimental",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -1668,14 +1970,18 @@
       "maturity": "experimental",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -1686,18 +1992,22 @@
       "category": "skill",
       "name": "testing-strategy",
       "path": "skills/testing-strategy/SKILL.md",
-      "checksum": "60cdc0f8e174e8d116577e91dc4260f4405b5ba655a1593d8ae34a5872a2efe9",
+      "checksum": "f5d83fb994b1c5aa4e46c34a5b49c7ad2f9d1c4deaadcc9048c21bee20bf88a6",
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -1708,18 +2018,22 @@
       "category": "skill",
       "name": "validation-gates",
       "path": "skills/validation-gates/SKILL.md",
-      "checksum": "3c5d283a17931a0f5cff44145af6e24fd6538ec12962420a777f290a9505ca95",
+      "checksum": "8e1c4218aa21f708e9fe7e656c59f3fa4fac1030eeec2492423064c674995459",
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -1734,14 +2048,18 @@
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }
@@ -1752,18 +2070,22 @@
       "category": "skill",
       "name": "worktree-isolation",
       "path": "skills/worktree-isolation/SKILL.md",
-      "checksum": "4a6fb1424f18a03df6917bec9cce14581f269485337fc346100b0d0221417870",
+      "checksum": "57e13aaf420d1782c8d6a62197d264e72e8e78096ad8450a5e92295239fbe21f",
       "maturity": "experimental",
       "compatibility": {
         "supportedPlatforms": [
+          "antigravity",
           "claude-code",
           "cline",
+          "codex",
           "github",
           "opencode"
         ],
         "projectionStatus": {
+          "antigravity": "pass",
           "claude-code": "pass",
           "cline": "pass",
+          "codex": "pass",
           "github": "pass",
           "opencode": "pass"
         }

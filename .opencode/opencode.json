@@ -3,8 +3,7 @@
   "instructions": [
     "instructions/coding-standards.md",
     "instructions/git-workflow.md",
-    "instructions/security-guidelines.md",
-    "instructions/poc-guidelines.md"
+    "instructions/security-guidelines.md"
   ],
   "mcp": {
     "gitlab": {
@@ -12,7 +11,7 @@
       "command": [
         "npx",
         "-y",
-        "@zereight/mcp-gitlab@2.2.5"
+        "@zereight/mcp-gitlab@3.1.2"
       ],
       "environment": {
         "GITLAB_PERSONAL_ACCESS_TOKEN": "{env:GITLAB_PERSONAL_ACCESS_TOKEN}",
@@ -26,7 +25,7 @@
       "command": [
         "npx",
         "-y",
-        "@playwright/mcp@0.0.83",
+        "@playwright/mcp@0.0.87",
         "--headless",
         "--isolated",
         "--browser",
@@ -44,14 +43,6 @@
         "npx",
         "-y",
         "@modelcontextprotocol/server-memory@1.0.0"
-      ]
-    },
-    "sequential-thinking": {
-      "type": "local",
-      "command": [
-        "npx",
-        "-y",
-        "@modelcontextprotocol/server-sequential-thinking@1.0.0"
       ]
     },
     "brave": {
@@ -76,36 +67,6 @@
     "hf-mcp-server": {
       "type": "remote",
       "url": "https://huggingface.co/mcp?login"
-    },
-    "filesystem": {
-      "type": "local",
-      "command": [
-        "npx",
-        "-y",
-        "@modelcontextprotocol/server-filesystem@2.4.0",
-        "."
-      ]
-    },
-    "git": {
-      "type": "local",
-      "command": [
-        "uvx",
-        "mcp-server-git@2026.10.10",
-        "--repository",
-        "."
-      ]
-    },
-    "supabase": {
-      "type": "local",
-      "command": [
-        "npx",
-        "-y",
-        "@supabase/mcp-server-supabase@0.13.0",
-        "--read-only"
-      ],
-      "environment": {
-        "SUPABASE_ACCESS_TOKEN": "{env:SUPABASE_ACCESS_TOKEN}"
-      }
     },
     "toolradar": {
       "type": "local",

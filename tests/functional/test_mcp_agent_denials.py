@@ -81,7 +81,6 @@ EXPECTED_HOLDERS = {
     "gitlab": (set(), GITLAB_NAMED_SUBSET),
     "playwright": (set(), PLAYWRIGHT_HOLDERS),
     "memory": ({"orchestrator", "poc-orchestrator"}, set()),
-    "sequential-thinking": ({"orchestrator", "poc-orchestrator", "solution-architect"}, set()),
     "security-audit": (set(), {"security-engineer", "poc-security-engineer"}),
     "poc-security-audit": (set(), {"poc-security-engineer"}),
     "context-retriever": (set(), {"context-retriever"}),
@@ -89,9 +88,8 @@ EXPECTED_HOLDERS = {
 # Servers the Opencode manifest carries (tags core and extended), pinned: adding a server to
 # servers.yaml must add it here, so its denial is a deliberate decision.
 OPENCODE_SERVERS = [
-    "gitlab", "playwright", "memory", "sequential-thinking", "brave", "context7", "hindsight", "cwso",
-    "hf-mcp-server", "context-retriever", "security-audit", "poc-security-audit", "filesystem",
-    "git", "supabase", "toolradar",
+    "gitlab", "playwright", "memory", "brave", "context7", "hindsight", "cwso",
+    "hf-mcp-server", "context-retriever", "security-audit", "poc-security-audit", "toolradar",
 ]
 # User decision of 2026-10-16 (AskUserQuestion, option label "Exempt the read/search servers
 # (Recommended)"): these six declare `denyUnlessGranted: false` and are NOT denied per agent, so a generated
@@ -306,7 +304,7 @@ class EmittedPerAgentClassTests(unittest.TestCase):
                                  ["playwright_*"] + SIX_FALSE)
 
     def test_a_whole_server_holder_of_another_server_gets_no_deny_of_that_server(self):
-        """The whole-server class still exists for memory and sequential-thinking (orchestrators)."""
+        """The whole-server class still exists for memory (orchestrators)."""
         for slug in ("orchestrator", "poc-orchestrator"):
             with self.subTest(agent=slug):
                 self.assertEqual(self.tools(slug)["memory_*"], "allow")
@@ -380,13 +378,9 @@ class EmittedPerAgentClassTests(unittest.TestCase):
             "  playwright_browser_drop: deny\n"
             "  playwright_browser_network_request: deny\n"
             "  memory_*: deny\n"
-            "  sequential-thinking_*: deny\n"
             "  context-retriever_*: deny\n"
             "  security-audit_*: deny\n"
             "  poc-security-audit_*: deny\n"
-            "  filesystem_*: deny\n"
-            "  git_*: deny\n"
-            "  supabase_*: deny\n"
             "  task: deny"), head)
 
     def test_the_exempt_servers_get_no_entry_of_any_kind_in_any_agent_file(self):
@@ -625,8 +619,7 @@ class OpencodeEvaluationTests(unittest.TestCase):
 
     def test_a_non_holder_cannot_call_any_tool_of_any_server(self):
         samples = {"gitlab": GITLAB_WRITE_SAMPLE + GITLAB_READ_SAMPLE, "memory": ["create_entities"],
-                   "git": ["git_commit"], "filesystem": ["write_file"],
-                   "supabase": ["execute_sql"], "security-audit": ["run_npm_audit"],
+                   "security-audit": ["run_npm_audit"],
                    "playwright": ["browser_click"]}
         for server, tools in samples.items():
             for slug in sorted(self.agents):
@@ -655,7 +648,7 @@ class OpencodeEvaluationTests(unittest.TestCase):
     def test_a_whole_server_holder_keeps_every_tool_of_that_server(self):
         for server in OPENCODE_SERVERS:
             for slug in sorted(source_holders(server)[0]):
-                # no whole-server GitLab holder exists (T667): this loop runs for memory and sequential-thinking
+                # no whole-server GitLab holder exists (T667): this loop runs for memory
                 tools = ["any_tool"]
                 for tool in tools:
                     with self.subTest(server=server, agent=slug, tool=tool):
@@ -735,9 +728,8 @@ class OpencodeEvaluationTests(unittest.TestCase):
         for server in ("playwright-local", "gitlab-ee", "mygitlab", "gitx"):
             with self.subTest(server=server):
                 self.assertNotIn("deny", self.effects("tech-lead", f"{server}_get_issue"))
-        # Documented caveat: a server whose cleaned name starts with `gitlab_` / `git_` IS caught (fail closed).
+        # Documented caveat: a server whose cleaned name starts with `gitlab_` IS caught (fail closed).
         self.assertEqual(self.effect("tech-lead", "gitlab_ee_get_issue"), "deny")
-        self.assertEqual(self.effect("tech-lead", "git_hub_x"), "deny")
 
     def test_wildcard_model_matches_the_vendor_examples(self):
         self.assertTrue(opencode_wildcard("gitlab_merge_merge_request", "gitlab_*"))
@@ -1064,6 +1056,12 @@ class InstallReplacesAgentFilesWholesaleTests(unittest.TestCase):
             self.assertEqual(cfg_path.read_bytes(), before)
 
 
+def without_removed_servers(rules: list[tuple]) -> list[tuple]:
+    """Stored evidence is immutable and still lists the servers that T991 and T1004 removed; the generated files do not."""
+    removed = {"filesystem_*", "git_*", "sequential-thinking_*", "supabase_*"}
+    return [rule for rule in rules if rule[0] not in removed]
+
+
 EVIDENCE = REPO / "docs" / "artifacts" / "mcp-agent-denials-evidence-v1.md"
 EVIDENCE_DIR = REPO / "docs" / "artifacts" / "mcp-agent-denials-evidence-v1"
 
@@ -1076,8 +1074,6 @@ class DocumentationTests(unittest.TestCase):
     DOCS = {
         "wiki": REPO / "docs" / "wiki" / "mcp-servers.md",
         "prerequisites": IMPL / "PREREQUISITES.md",
-        "agents-root": REPO / "AGENTS.md",
-        "agents-impl": IMPL / "AGENTS.md",
     }
 
     @classmethod
@@ -1168,8 +1164,9 @@ class DocumentationTests(unittest.TestCase):
                 self.assertRegex(text, r"(?i)built-in agents \(build, plan, general, explore")  # (c)
 
     def test_used_by_rows_do_not_claim_agents_that_hold_no_token(self):
-        for label in ("wiki", "agents-root", "agents-impl"):
-            text = self.DOCS[label].read_text(encoding="utf-8")
+        agents = {"agents-root": REPO / "AGENTS.md", "agents-impl": IMPL / "AGENTS.md"}
+        for label, path in {"wiki": self.DOCS["wiki"], **agents}.items():
+            text = path.read_text(encoding="utf-8")
             with self.subTest(doc=label):
                 for server in ("brave", "context7", "hindsight"):
                     rows = [l for l in text.splitlines() if l.startswith(f"| `{server}` |")]
@@ -1478,15 +1475,23 @@ EVIDENCE_PATH_LEAKS = [r"/tmp/claude-", r"/home/", r"/Users/", r"/root/", r"/tmp
                        # form (one backslash, or two as in JSON), any drive letter in either case
                        r"/var/folders/", r"/private/var/", r"(?i:[a-z]:\\{1,2}users\\{1,2})"]
 # The artifact .md names the forbidden prefixes in its own Redaction line (for example "no `/home/`"), so there a leak is
-# a prefix followed by a path-segment character; the raw files get the strict form.
-PATH_SEGMENT_FOLLOWS = r"(?=[A-Za-z0-9_])"
+# a prefix followed by a name character, or by a `.` and a name character (a dot folder such as `/root/.local`,
+# SEC-T1000-11); the raw files get the strict form.
+PATH_SEGMENT_FOLLOWS = r"(?=[A-Za-z0-9_]|\.[A-Za-z0-9_])"
+# SEC-T867-03, SEC-T1000-08: the local user name counts as a path segment when no name character follows it: a
+# slash, a quote, a space, a bracket, the end of the line, or a `.` or `-` that ends it (the end of a sentence).
+# A `.` or `-` followed by a name character continues the name, so the repository name in a URL is not a hit.
+USER_SEGMENT_ENDS = r"(?![A-Za-z0-9_]|[.-][A-Za-z0-9_])"
 
 
 def evidence_leak_patterns(user: str, artifact: bool) -> list[str]:
     """The leak patterns for one evidence file: the fixed prefixes and the local user name as a path segment.
-    CI runs as another user, so the local clean-suite run is the user-name check of record (SEC-T862-02)."""
-    leaks = list(EVIDENCE_PATH_LEAKS) + ([re.escape(f"/{user}/")] if len(user) > 2 else [])
-    return [leak + PATH_SEGMENT_FOLLOWS for leak in leaks] if artifact else leaks
+    CI runs as another user, so the local clean-suite run is the user-name check of record (SEC-T862-02).
+    The user-name pattern is the same in both, SEC-T867-03. A user whose home is itself a fixed prefix (root in CI,
+    `/root/`) is checked by that prefix only: the artifact's Redaction line names the prefix."""
+    fixed = [leak + PATH_SEGMENT_FOLLOWS for leak in EVIDENCE_PATH_LEAKS] if artifact else list(EVIDENCE_PATH_LEAKS)
+    own = len(user) > 2 and re.escape(f"/{user}/") not in EVIDENCE_PATH_LEAKS
+    return fixed + ([re.escape(f"/{user}") + USER_SEGMENT_ENDS] if own else [])
 
 
 def evidence_files(directory: Path) -> list[tuple[Path, bool]]:
@@ -1535,6 +1540,39 @@ class T861EvidenceRedactionTests(unittest.TestCase):
         prose = "Checked before hashing: no `/tmp/claude-`, `/home/`, `/var/folders/`, `C:\\Users\\` or `/<username>/`."
         self.assertEqual(evidence_leaks(prose, evidence_leak_patterns("someone", True)), [])
         self.assertTrue(evidence_leaks(prose, evidence_leak_patterns("someone", False)))
+
+    def test_user_name_counts_whatever_follows_it(self):
+        """SEC-T867-03, SEC-T1000-08: a quote, a space, the end of the line or a final `.` after the user name is still a leak."""
+        hits = ["/srv/someone/x", '"/srv/someone"', "'/srv/someone' ", "/srv/someone ", "see /srv/someone",
+                "(/srv/someone)", "/srv/someone.", "see /srv/someone. Next", "/srv/someone-"]
+        misses = ["/srv/someone.code/x", "/srv/someoneelse/x", "/srv/someone-x/y", "someone"]
+        for artifact in (False, True):
+            patterns = evidence_leak_patterns("someone", artifact)
+            for sample in hits:
+                with self.subTest(sample=sample, artifact=artifact):
+                    self.assertTrue(evidence_leaks(sample, patterns))
+            for sample in misses:
+                with self.subTest(sample=sample, artifact=artifact):
+                    self.assertEqual(evidence_leaks(sample, patterns), [])
+
+    def test_a_user_whose_home_is_a_fixed_prefix_is_checked_by_that_prefix(self):
+        """CI runs as root, and `/root/` is a fixed prefix that the artifact's Redaction line names (pipeline of
+        2026-12-21, merge request E). A path below it is still a leak in both forms; any other name keeps its check."""
+        prose = "Checked before hashing: no `/tmp/claude-`, `/home/`, `/Users/`, `/root/` or `/<username>/`."
+        self.assertEqual(evidence_leaks(prose, evidence_leak_patterns("root", True)), [])
+        for artifact in (False, True):
+            with self.subTest(artifact=artifact):
+                self.assertTrue(evidence_leaks("/root/work/out", evidence_leak_patterns("root", artifact)))
+                self.assertTrue(evidence_leaks("see `/srv/someone/`", evidence_leak_patterns("someone", artifact)))
+
+    def test_a_dot_folder_below_a_prefix_is_a_leak_in_the_artifact(self):
+        """SEC-T1000-11: a dot folder below a fixed prefix (`/root/.local/...`, Opencode's data folder when it runs as
+        root) is a leak in the artifact .md too; a prefix that ends a sentence is not."""
+        for user in ("root", "someone"):
+            with self.subTest(user=user):
+                patterns = evidence_leak_patterns(user, True)
+                self.assertTrue(evidence_leaks("/root/.local/share/opencode/tool-output", patterns))
+                self.assertEqual(evidence_leaks("Checked: no `/root/`, and no /home/.", patterns), [])
 
     def test_mutation_each_dropped_prefix_is_detected(self):
         samples = {r"/var/folders/": "/var/folders/xy/T/a", r"/private/var/": "/private/var/tmp/a",
@@ -1588,7 +1626,7 @@ class T855EvidenceV3Tests(unittest.TestCase):
                 generated = pattern_rules(parse_file(OPENCODE_AGENTS / f"{slug}.md")[0]["permission"])
                 # v3 records the T855 state; the T861 external_directory map came later (evidence v4).
                 generated = [r for r in generated if r[0] != "external_directory"]
-                self.assertEqual(rules[23:-1], generated)
+                self.assertEqual(without_removed_servers(rules[23:-1]), generated)
                 self.assertEqual(rules[-1][:2], ("external_directory", "allow"))
 
 
@@ -1617,7 +1655,7 @@ class T861EvidenceV4Tests(unittest.TestCase):
             rules = self.rules(raw)
             with self.subTest(file=raw.name):
                 generated = pattern_rules(parse_file(OPENCODE_AGENTS / f"{slug}.md")[0]["permission"])
-                self.assertEqual(rules[18 if plain else 23:-1], generated)
+                self.assertEqual(without_removed_servers(rules[18 if plain else 23:-1]), generated)
                 self.assertEqual(rules[-1], ("external_directory", "allow", "/tmp/evidence-run/xdg/data/opencode/tool-output/*"))
                 if "execute" not in source_tokens(slug):
                     self.assertEqual(rules[-2], ("external_directory", "deny", "*/gitlab-mcp/*"))

@@ -14,5 +14,5 @@ imported `AGENTS.md` above. Claude Code-specific notes:
 - MCP servers are declared in `.mcp.json` at the project root. Set the
   required environment variables before starting a session (see
   `.mcp.json` for the `env` keys each server expects).
-- Start every new project with `/new-project` or `/discover-skills`, exactly
-  as with every other supported platform.
+- A new project starts when the user types `/new-project`; you cannot start it
+  yourself. `/discover-skills` you can run.

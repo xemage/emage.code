@@ -404,8 +404,7 @@ class TestPlatformProjections(unittest.TestCase):
         # maturity-evidence: instruction/coding-standards
         # maturity-evidence: instruction/git-workflow
         # maturity-evidence: instruction/security-guidelines
-        # maturity-evidence: instruction/poc-guidelines
-        # This assertion genuinely exercises all four instructions: it fails if any
+        # This assertion genuinely exercises all three instructions: it fails if any
         # one of them is dropped from, reordered in, or renamed within the opencode
         # projection's `instructions` list.
         self.assertEqual(
@@ -414,7 +413,6 @@ class TestPlatformProjections(unittest.TestCase):
                 "instructions/coding-standards.md",
                 "instructions/git-workflow.md",
                 "instructions/security-guidelines.md",
-                "instructions/poc-guidelines.md",
             ],
         )
 
@@ -441,7 +439,7 @@ class TestPlatformProjections(unittest.TestCase):
         """
         shape_by_format = {
             "cline": lambda url: {"type": "streamableHttp", "url": url},
-            "claude-code": lambda url: {"type": "http", "url": url},
+            "claude-code": lambda url: {"type": "http", "url": url, "alwaysLoad": False},  # T1013
         }
         # Each format renders env references with its *own* placeholder syntax (T517):
         # cline uses VS Code's `${env:VAR}`; claude-code expands `${VAR}` /

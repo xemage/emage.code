@@ -2,7 +2,7 @@
 """Check that the GitLab token the MCP server uses is as weak as the harness needs (T665, SEC-T660-01).
 
 ``docs/artifacts/gitlab-token-handling-design-v1.md`` (R1) turns "use a least-privilege token" from
-advice into a check. The script reads the token the way the pinned ``@zereight/mcp-gitlab@2.2.5`` does
+advice into a check. The script reads the token the way the pinned ``@zereight/mcp-gitlab@3.1.2`` does
 (a non-empty ``GITLAB_PERSONAL_ACCESS_TOKEN`` wins, else the file named by
 ``GITLAB_PERSONAL_ACCESS_TOKEN_FILE``), asks GitLab two questions and prints findings. It is
 standard-library only and read-only: two ``GET`` requests, nothing is created, changed or revoked.

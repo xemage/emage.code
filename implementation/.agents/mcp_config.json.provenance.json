@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "generatorOwnedKeys": [
+    "brave",
+    "context-retriever",
+    "context7",
+    "gitlab",
+    "hf-mcp-server",
+    "memory",
+    "playwright",
+    "poc-security-audit",
+    "security-audit",
+    "toolradar"
+  ]
+}

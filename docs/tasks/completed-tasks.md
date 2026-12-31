@@ -771,3 +771,56 @@ Append-only log. Entries move here after the orchestrator marks a task `done`.
 | T970 | Tech-lead review by area for v13.0.0 (plan-232): CONDITIONAL_PASS (C-1 TL-T970-01); TL-T970-02/-03 LOW | tech-lead | 2026-12-10 | `docs/artifacts/tech-lead-release-v13-v1.md` |
 | T971 | Release-level security re-check for v13.0.0 (plan-232): CONDITIONAL_PASS; SEC-T971-01 LOW | security-engineer | 2026-12-10 | `docs/artifacts/security-review-t971-release-v13-v1.md` |
 | T972 | Release verdict for v13.0.0 (plan-232): CONDITIONAL_PASS issued at `c1579384` (verdict `96e480b1`); independent check PASS by tech-lead (`1bf7db58`), recorded `bdb40b95` | release-manager | 2026-12-10 | `docs/releases/v13.0.0.md` |
+| T975 | Tracked-debt register v46 (plan-233): 842 ids, 68 tracked-LOW + K-20; new batch AD | tech-lead | 2026-12-10 | `docs/artifacts/tracked-debt-register-v46.md` |
+| T976 | Batch AD: GitLab MCP 3.1.2 pin, node 24.24.0 image, root refresh (plan-234) | devops-engineer | 2026-12-12 | `99364576`, `0078b517`, root refresh `23e4b10f`; `docs/artifacts/gitlab-mcp-3-1-2-named-tool-review-v1.md` |
+| T977 | Batch AD docs: SEC-T904-01, TL-T962-01, GitLab 3.1.2 wiki text (plan-234) | technical-writer | 2026-12-12 | `cef0898c` |
+| T978 | Security review of batch AD (plan-234): CONDITIONAL_PASS; SEC-T978-01..03 LOW | security-engineer | 2026-12-12 | `docs/artifacts/security-review-t978-batch-ad-v1.md` |
+| T979 | Batch X last round: one silent fail-closed CA check, SEC-T934-01/-02, SEC-T904-03 (plan-235) | devops-engineer | 2026-12-12 | `2b2be4fe` |
+| T980 | Security review of batch X last round (plan-235): PASS; SEC-T980-01/-02 LOW | security-engineer | 2026-12-12 | `docs/artifacts/security-review-t980-batch-x-silent-check-v1.md` |
+| T981 | Tracked-debt register v47 (plan-236): 847 ids, 64 tracked-LOW + K-20; item 55 (GitLab 3.x migration) | tech-lead | 2026-12-12 | `docs/artifacts/tracked-debt-register-v47.md` |
+| T997 | Endless loop of the `rm` replacement in the installer test removed (plan-237) | backend-developer | 2026-12-20 | `76244d56` |
+| T982 | Script and test that cap the always-loaded text (plan-237) | backend-developer | 2026-12-20 | `b44afd46` |
+| T983 | Script that measures the use of each agent (plan-237) | backend-developer | 2026-12-20 | `b0795b48` |
+| T984 | `AGENTS.md`: MCP permission text replaced by a link (plan-237) | backend-developer | 2026-12-20 | `b655bd63` |
+| T985 | Short Git rule, corrected worktree skill and recovery (plan-237) | backend-developer | 2026-12-20 | `e4096731` |
+| T986 | PoC rule loads for PoC work only (plan-237) | backend-developer | 2026-12-20 | `8b82e67b` |
+| T987 | Security core always loaded, checklists with code (plan-237) | backend-developer | 2026-12-20 | `45e05ea2` |
+| T988 | Measured token use instead of default budgets (plan-237) | backend-developer | 2026-12-20 | `b6ef2807` |
+| T989 | Checkpoints kept in full, read selectively (plan-237) | backend-developer | 2026-12-20 | `b31e15fb` |
+| T990 | Copilot hook removed, root drift of 60 paths declared (plan-237) | backend-developer | 2026-12-20 | `4d50d3b6` |
+| T995 | Security review of the plan-237 patches: A PASS, B PASS, D CONDITIONAL_PASS after the second version | security-engineer | 2026-12-20 | `docs/artifacts/security-review-t995-plan-237-v1.md`, `docs/artifacts/security-review-t995-plan-237-v2.md` |
+| T992 | Benchmark setup repaired at no API cost; security review FAIL, then PASS after the fixes (plan-237) | devops-engineer | 2026-12-20 | `15afca7b`, `docs/artifacts/security-review-t992-benchmark-v1.md`, `docs/artifacts/security-review-t992-benchmark-v2.md` |
+| T991 | MCP servers `filesystem`, `git` and `sequential-thinking` removed, breaking (plan-237) | backend-developer | 2026-12-20 | `5dec678e`, `docs/wiki/mcp-servers.md` |
+| T993 | The debt register becomes one living file, `docs/tracked-debt.md` (plan-237) | tech-lead | 2026-12-20 | `8ece6146`, `38a9eaa5`, `docs/tracked-debt.md`, `docs/artifacts/security-review-t993-tracked-debt-v1.md` |
+| T994 | Review classes by risk in the shipped text (plan-237) | backend-developer | 2026-12-20 | `1355b880` |
+| T996 | Root refresh (98 paths) and closeout of plan-237 | orchestrator | 2026-12-20 | `a403299d`, `docs/checkpoints/checkpoint-046-plan-237-lean-harness.md` |
+| T998 | What `modify` does not block, and the Python floor 3.11 (plan-238) | devops-engineer | 2026-12-21 | !773; `implementation/PREREQUISITES.md`, `docs/wiki/mcp-servers.md` |
+| T999 | Batch AB: user-name check, `taskMap` parameters, SEC-T856-02 recheck (plan-238) | devops-engineer | 2026-12-21 | !773; `tests/functional/test_mcp_agent_denials.py`, `implementation/scripts/sync.mjs` |
+| T1002 | Runbook for the first paid benchmark pilot (plan-239) | devops-engineer | 2026-12-21 | !773; `docs/benchmarks/tb-delta-pilot-runbook-v1.md`, `docs/benchmarks/tb-delta-prereg-v2.md` |
+| T1004 | Remove the MCP server `supabase` (plan-239, Addendum 1) | devops-engineer | 2026-12-21 | !773; root refresh of 35 paths |
+| T1000 | Security review of merge request E (plan-238, plan-239 runbook) | security-engineer | 2026-12-21 | `docs/artifacts/security-review-t1000-merge-request-e-v1.md`, `-v2.md` |
+| T1001 | Review response and closeout of plan-238 | orchestrator | 2026-12-21 | !773; `docs/checkpoints/checkpoint-047-plan-238-due-now-debt.md` |
+| T1003 | Pilot report and closeout of plan-239 | orchestrator | 2026-12-22 | !774; `docs/benchmarks/tb-delta-pilot-v1.md`, `-v2.md`; `docs/checkpoints/checkpoint-048-plan-239-benchmark-pilot.md` |
+| T1005 | Plan-240 and ADR-019 for Codex and Antigravity | orchestrator | 2026-12-22 | `docs/plans/plan-240-codex-antigravity.md`; `docs/decisions/ADR-019-add-codex-and-antigravity.md` |
+| T1006 | Generator and manifests for Codex and Antigravity | orchestrator | 2026-12-22 | !775; `implementation/platforms/codex.json`, `antigravity.json` |
+| T1007 | Installer for Codex and Antigravity | devops-engineer | 2026-12-22 | !775; `scripts/install-owned-tree.py`, `scripts/merge-codex-toml.py` |
+| T1008 | Documentation for Codex and Antigravity | technical-writer | 2026-12-22 | !775; `docs/wiki/codex-setup.md`, `docs/wiki/antigravity-setup.md` |
+| T1011 | Benchmark runner: refusals and the probe task | devops-engineer | 2026-12-22 | !775; `scripts/tb_delta_scorecard.py`, `scripts/tb-delta.sh` |
+| T1013 | Smaller sessions on Claude Code | orchestrator | 2026-12-22 | !775; `scripts/context_size.py` |
+| T1009 | Security review of plan-240 | security-engineer | 2026-12-22 | `docs/artifacts/security-review-t1009-codex-antigravity-v1.md`, `-v2.md` |
+| T1010 | Code review of plan-240 | tech-lead | 2026-12-22 | `docs/artifacts/tech-lead-t1010-codex-antigravity-v1.md`, `-v2.md` |
+| T1012 | Review response and closeout of plan-240 | orchestrator | 2026-12-22 | !775; `docs/checkpoints/checkpoint-049-plan-240-codex-antigravity.md` |
+| T1014 | Release audit for v14.0.0 | tech-lead | 2026-12-23 | `docs/artifacts/release-next-audit-v3.md` (CONDITIONAL_PASS, no blocker) |
+| T1015 | Dependency, pin and image audit for v14.0.0 | devops-engineer | 2026-12-23 | `docs/artifacts/mcp-pin-audit-next-v3.md` |
+| T1016 | Dated statement on SEC-T660-01 and SEC-T665-01 for v14.0.0 | security-engineer | 2026-12-23 | `docs/artifacts/security-confirmation-t1016-sec-t660-t665-v2.md`, the confirming review for v14.0.0, with version 1 (second look in T1024) |
+| T1023 | Playwright MCP pin 0.0.87 and the Node 26 floor | devops-engineer | 2026-12-23 | `implementation/knowledge/mcp/servers.yaml` (`@playwright/mcp` 0.0.87), `implementation/PREREQUISITES.md`, `docs/wiki/mcp-pin-bump-checklist.md` § 5; plan-241 Addendum 3 |
+| T1024 | Security review of T1023 and T1025, and the grades of the open findings | security-engineer | 2026-12-23 | `docs/artifacts/security-review-t1024-playwright-pin-v1.md` (CONDITIONAL_PASS; conditions met, plan-241 Addendum 3) |
+| T1025 | Keep a stricter GitLab permission mode when the installer runs again | orchestrator | 2026-12-23 | `scripts/merge-mcp-json.py`, `tests/functional/test_merge_mcp_json_guards.py`; reviewed in T1024 |
+| T1017 | Release branch and version markers v14.0.0 | release-manager | 2026-12-23 | `release/v14.0.0`, commit `fec1daf1`; plan-241 Addendum 6 |
+| T1018 | Release document v14.0.0 | release-manager | 2026-12-23 | `docs/releases/v14.0.0.md`, commit `6bbe2a30`; plan-241 Addendum 6 |
+| T1020 | Tech lead review of v14.0.0 | tech-lead | 2026-12-23 | `docs/artifacts/tech-lead-release-v14-v1.md` (CONDITIONAL_PASS; C-1, C-3 and C-4 are in T1022, C-2 in T1021) |
+| T1019 | QA gate v14.0.0 | qa-engineer | 2026-12-24 | `docs/artifacts/qa-gate-release-v14-v1.md` (FAIL) and `docs/artifacts/qa-gate-release-v14-v2.md` (CONDITIONAL_PASS; C1 to C3 are met, C4 and C5 are in T1022); plan-241 Addendum 10 |
+| T1026 | The installer keeps what a project has in `docs/`, and saves an own `AGENTS.md` or `CLAUDE.md` | orchestrator | 2026-12-24 | `scripts/install.sh`, commit `95f9972a`; `docs/artifacts/tech-lead-t1026-t1027-v2.md` (CONDITIONAL_PASS, conditions met) and `docs/artifacts/security-review-t1026-t1027-v1.md` (PASS) |
+| T1027 | The corrections of the gates in the guides outside the release document | orchestrator | 2026-12-24 | Commits `0585f367`, `ae3b5e33`, `9d29701a` and `03ec9798`; reviewed with T1026; plan-241 Addenda 8 to 10 |
+| T1021 | Security gate v14.0.0 | security-engineer | 2026-12-31 | `docs/artifacts/security-review-t1021-release-v14-v1.md` (FAIL) and `docs/artifacts/security-review-t1021-release-v14-v2.md` (CONDITIONAL_PASS; its open conditions are in T1022); plan-241 Addendum 11 |
+| T1022 | Release verdict v14.0.0 | release-manager | 2026-12-31 | `docs/releases/v14.0.0.md` (CONDITIONAL_PASS, commits `1389a549` and `4ee6a6a5`); `docs/artifacts/independent-check-t1022-v1.md` (PASS); plan-241 Addendum 13 |
