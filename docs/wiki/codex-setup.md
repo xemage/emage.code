@@ -5,21 +5,25 @@ title: Codex Setup
 
 How to install and use emage.code with Codex (OpenAI).
 
-Last updated: 2026-12-23. Based on: `docs/decisions/ADR-019-add-codex-and-antigravity.md` (accepted on 2026-12-22), `docs/plans/plan-240-codex-antigravity.md`, `docs/artifacts/codex-smoke-test-v1.md`, the files that the generator writes under `implementation/.codex/` and `implementation/.agents/skills/`, and the vendor pages listed at the end (read on 2026-12-22).
+Last updated: 2026-12-24. Based on: `docs/decisions/ADR-019-add-codex-and-antigravity.md` (accepted on 2026-12-22), `docs/plans/plan-240-codex-antigravity.md`, `docs/artifacts/codex-smoke-test-v1.md`, the files that the generator writes under `implementation/.codex/` and `implementation/.agents/skills/`, and the vendor pages listed at the end (read on 2026-12-22).
 
 > **Status: only the first steps were observed in a running Codex.** On 2026-12-23 Codex CLI 0.172.0-alpha.2 on Linux found the 45 skills of an installed project and listed the ten servers. That build is a pre-release, older than version 0.179.0, whose documentation this guide follows. No session started in that test, so no agent, skill, server or command rule has run in Codex yet. Everything else in this guide is written from the vendor's documentation and from the generated files. The installer part is covered by the repository's own tests (T1007). What is still open is in [Not verified](#not-verified). The guide is written for the Codex CLI; the vendor pages also name the IDE extension and the ChatGPT desktop app, and this guide does not check them.
 
 ## What is installed
 
 ```bash
-git clone https://gitlab.com/em-age/emage.code.git
+git clone --branch main https://gitlab.com/em-age/emage.code.git
 cd emage.code
 scripts/install.sh --target /path/to/your-project --platform codex
 ```
 
+**If the project already has emage.code for another assistant,** commit the project, and update it first if it has an older release of emage.code. Then run the last command as it is, without `--update`. At the end run it once more for your main assistant, also without `--update`: `AGENTS.md` names the folders of the assistant that was installed last. With `--update` this last run deletes files of your own in the folder of your main assistant, for example in `.claude/`. Without it they stay, but a file at the same path as one of ours is replaced, a command of your own with the name `prepare-release` is deleted, and lines that you added to `AGENTS.md`, for Claude Code also to `CLAUDE.md`, are lost. If Codex is not the last one, `AGENTS.md` no longer tells it to read `.codex/instructions/git-workflow.md` before it uses Git, so say that in your task.
+
+An `AGENTS.md` that emage.code did not write is saved as `AGENTS.md.before-emage-code` before it is replaced.
+
 | Path in your project | What it does |
 |----------------------|--------------|
-| `AGENTS.md` | The workspace conventions. Codex reads `AGENTS.md` before it does any work. It stops adding instruction files once their combined size reaches `project_doc_max_bytes` (32 KiB by default). The installed file has about 11,300 bytes, a third of the limit; your own files add to it |
+| `AGENTS.md` | The workspace conventions. Codex reads `AGENTS.md` before it does any work. It stops adding instruction files once their combined size reaches `project_doc_max_bytes` (32 KiB by default). The installed file has about 10,800 bytes, a third of the limit; your own files add to it |
 | `.codex/config.toml` | The MCP servers of emage.code, in one block that the installer marks. Codex reads it only in a trusted project |
 | `.codex/agents/*.toml` | The 28 agents, one file each, with the fields `name`, `description` and `developer_instructions` that Codex requires. Each file starts with the limits of the role, and says that Codex does not enforce them |
 | `.codex/rules/emage-code.rules` | Command rules: Codex asks before nine Git and `glab` commands (see [Limits](#limits)) |

@@ -2,7 +2,7 @@
 
 emage.code uses an `implementation/` tree at the repository root. It provides
 schema-first canonical knowledge, managed cookbooks, trigger workflows, packaging,
-and validation super-gates (current release: v13.0.0).
+and validation super-gates (current release: v14.0.0).
 
 ## What to use it for
 
@@ -17,10 +17,12 @@ and validation super-gates (current release: v13.0.0).
 **Recommended:** use the installer from the repo root:
 
 ```bash
-git clone https://gitlab.com/em-age/emage.code.git
+git clone --branch main https://gitlab.com/em-age/emage.code.git
 cd emage.code
 scripts/install.sh --target <your-project> --platform claude-code
 ```
+
+An install without `--update` leaves every file that exists in the project's `docs/` as it is, the task ledgers included. An `AGENTS.md` or `CLAUDE.md` that emage.code did not write is saved before it is replaced ([Quick Start](quick-start#files-and-notes-the-installer-produces)).
 
 Update an existing project:
 
@@ -40,7 +42,7 @@ Do not use `--projections-only` as the step from v9 to v10, or across any releas
 
 The PoC security scan runs on the `poc-security-audit` MCP server, which needs `mcp` (Python), `git` 2.40 or newer and, on Claude Code, an allow rule you add to your own `.claude/settings.json`: see [MCP Servers](mcp-servers#poc-security-scan-server-poc-security-audit).
 
-Or see [Quick Start](quick-start) and [`docs/releases/v13.0.0.md`](https://gitlab.com/em-age/emage.code/-/blob/main/docs/releases/v13.0.0.md).
+Or see [Quick Start](quick-start) and [`docs/releases/v14.0.0.md`](https://gitlab.com/em-age/emage.code/-/blob/main/docs/releases/v14.0.0.md).
 
 Supported projections: GitHub Copilot, Opencode, Claude Code, Cline, Codex, Antigravity.
 

@@ -28,7 +28,7 @@ row here; this is not yet a complete catalogue of all 27 skills.
 | `/prepare-release` | `orchestrator` | Prepares a new release: version bump, changelog generated from completed tasks, release checklist, and a structured RELEASE VERDICT gated on all quality gates passing. |
 | `/security-audit` | `security-engineer` | Performs an OWASP Top 10 security audit of the requested scope, producing a coverage matrix, severity-classified findings, and a VERDICT that must be FAIL if any CRITICAL finding exists. |
 | `/skillify` | `orchestrator` | Captures a recurring workflow as a reusable skill file through a structured four-round interview (trigger, inputs, steps, success criteria), applied only after user approval. |
-| `/sprint-status` | `orchestrator` | Reports current sprint metrics, a task dependency graph, checkpoint activity, and token spend telemetry, reading from the active and completed task ledgers. |
+| `/sprint-status` | `orchestrator` | Reports current sprint metrics, a task dependency graph, checkpoint activity, and the measured token use (or "not measured"), reading from the active and completed task ledgers. |
 | `/team-status` | `orchestrator` | Reports team-wide status across active streams — blockers, role workload, velocity, and a task dependency graph — gated behind the `TEAM_STATUS_V1_ENABLED` feature flag. |
 | `/validate-tasks` | `orchestrator` | Runs the task ledger's own integrity validator and reports every `FAIL C<n>` violation verbatim, required before every checkpoint, release, and `install.sh --update`. |
 | `/validate-workflow` | `orchestrator` | Runs scenario-based validation of the multi-agent workflow — role behavior, handoff integration, and command regression checks — against every documented validation gate. |

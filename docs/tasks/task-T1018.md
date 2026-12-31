@@ -2,12 +2,13 @@
 
 **ID:** T1018
 **Owner:** release-manager
-**Status:** pending
+**Status:** done
 **Priority:** P0
 **Tier:** judgment
 **Depends on:** T1016, T1017
 **Affects:** —
 **Created:** 2026-12-22
+**Completed:** 2026-12-23
 **Based on:** `docs/plans/plan-241-release-v14.md` (all addenda); `docs/artifacts/release-next-audit-v3.md`; `docs/artifacts/mcp-pin-audit-next-v3.md`; `docs/artifacts/security-confirmation-t1016-sec-t660-t665-v2.md`; `docs/artifacts/security-review-t1024-playwright-pin-v1.md`; `docs/artifacts/codex-smoke-test-v1.md`; `docs/benchmarks/tb-delta-pilot-v2.md`; `docs/tracked-debt.md`; `docs/releases/_template.md`
 
 ## Objective
