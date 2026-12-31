@@ -378,3 +378,23 @@ The orchestrator took the texts from the two reports with a script and compared 
 **After the release, one batch for the installer:** 13 rows of `docs/tracked-debt.md` wait for the next change of `scripts/install.sh`: SEC-T950-01 and -02, TD-T1027-01, TL-T1020-01, TL-T1026-02 to -05 and -09, and SEC-T1026-01 to -04.
 
 **Still open in this release:** the report of the security gate (T1021), the test tag, and the verdict (T1022).
+
+## Addendum 11 (2026-12-31; the orchestrator's record): the release runner is updated, and the end of T1021
+
+**The security gate, version 1** (`docs/artifacts/security-review-t1021-release-v14-v1.md`, on `6c333609`): FAIL, only because of SEC-T1021-01 (HIGH). The kernel under the release runner was not checked, and it did not have the fixes of known flaws. The report was held back until the host was patched.
+
+**Done on 2026-12-31, with the user's approval:** the host of the release runner was updated to Proxmox VE 9.3.1 and restarted (kernel 7.0.14-37-pve). In the runner's container Docker Engine is now 29.10.2, containerd 2.4.3, runc 1.5.3 and GitLab Runner 19.7.0. A job on runner #59129270 printed the new kernel, before and after the update of the container. The user locked the runner to emage.code; GitLab's API shows `locked = true` and one project.
+
+**The security gate, version 2** (`docs/artifacts/security-review-t1021-release-v14-v2.md`, on `75c2e187`): **CONDITIONAL_PASS**. SEC-T1021-01 and SEC-T1021-04 are closed, and no finding graded CRITICAL or HIGH is open.
+
+**What the orchestrator checked:**
+
+| Statement | Result |
+|---|---|
+| The minimum for the kernel in version 1 was too low: CVE-2026-145930 is fixed in 7.0.14-33 | Confirmed in Proxmox's forum thread |
+| GHSA-xvf6-j2xc-68w3 (runc) and GHSA-mg9q-2m7w-vv47 (containerd) do not apply to this runner | Confirmed in both advisories: Docker does not use `tmpcopyup`, and no job restores a checkpoint |
+| The four Conditions lines for T1022 are those of version 1 | The same, compared by a script |
+
+The five texts of section 3 are in `docs/wiki/mcp-pin-bump-checklist.md` and `docs/tracked-debt.md`, copied by a script.
+
+**Still open in this release:** the user's look at three settings of the runner (`services_limit`, `tls-ca-file`, `allowed_images`), the test tag, and the verdict (T1022) with the conditions of section 4 of version 2.
