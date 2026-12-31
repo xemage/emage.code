@@ -430,3 +430,23 @@ The five texts of section 3 are in `docs/wiki/mcp-pin-bump-checklist.md` and `do
 **TL-T1022-01 (low), accepted by the orchestrator.** The document of v14.0.0 has fewer bytes than that of v13.0.0 (51,515 instead of 54,344), but more lines (350 instead of 287) and more words (7,922 instead of 7,609). The criterion "shorter" of T1018 and T1022 is met in bytes only. The orchestrator accepts this, because the added text protects files of the user.
 
 **Still open before the merge:** the pipeline and the full suite on the final commit. **Before the tag:** the user deletes `v14.0.0-gate.1`, and the checks for the day of the tag.
+
+## Outcome (2026-12-31)
+
+**v14.0.0 is published.** The Release (2026-12-31T15:52:50Z) is on `41843c58`.
+
+| Step | Record | The user's approval, verbatim |
+|---|---|---|
+| 1. Merge to `develop` | MR !777, merge commit `6e4c6c9f` | "Yes" |
+| 2. Merge to `main` | MR !778, merge commit `a31ac028` | "Yes" |
+| 3. The tag | annotated `v14.0.0` (tag object `b73c4a91`) on `41843c58` | "Yes". Before it, the user deleted the test tag; origin showed no `gate` ref before and after the push |
+| 4. The tag pipeline | 3268755735 | none needed |
+
+- **The final commit** `41843c58`: full suite 3313 OK (skipped=25); pipelines 3268409378, 3268470156 (!777) and 3268540471 (!778) green. The skip that is new since `75c2e187` is `test_every_active_task_has_a_plan`: the ledger has no active task.
+- **The tag pipeline:** `release-docs-gate` (19443313967), `main-develop-drift-gate` (19443313968) and `release` (19443313969) ran on runner #59129270 and succeeded; "MAIN-DEVELOP DRIFT: PASS", "RELEASE TAG TREE: PASS". `release` passed the silent check of the CA file and the check of the CA chains before it published (items 44 and 52.18).
+- **The Release body** equals `docs/releases/v14.0.0.md` at the tag (byte comparison, 51,390 bytes).
+- **The day of the tag** (SEC-T1024-03, SEC-T1021-01), read on 2026-12-31: CISA's list in its version of 2026-12-30 has no entry for Chrome or the Linux kernel that the security gate had not seen; none of Google's posts since 2026-12-09 mentions an attack; Proxmox's newest advisory is of 2026-12-23, and the versions of its last three are in the host's update of 2026-12-31; runc, containerd and Docker Engine have no advisory that is newer than those of the security gate. The youngest pinned MCP package was 20 days old.
+- **The drift check.** In the `develop` pipeline after !777 (3268539880) the optional job `main-develop-drift-check` failed: "develop marker version v14.0.0 is not a known git tag". This happens at every release between the merge and the tag. The orchestrator read it only after the merge of !778, because the pipeline counted as green. After the tag the check passes: "releases_behind=0".
+- **The conditions of the verdict** are all met: the comparison (Addendum 13), the day of the tag, the suite and the pipeline, the test tag, and the pipeline of the real tag. The tag came before 2027-01-28.
+- **Not done here:** the rows of `docs/tracked-debt.md` that this release met are not marked as met. That needs a security review (rule 1 of that file) and goes with the next change of the file.
+- **The checkpoint:** `docs/checkpoints/checkpoint-050-release-v14.0.0.md`. All tasks of plan-241 are closed.
