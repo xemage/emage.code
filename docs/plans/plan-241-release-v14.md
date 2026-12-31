@@ -418,3 +418,15 @@ The five texts of section 3 are in `docs/wiki/mcp-pin-bump-checklist.md` and `do
 - The orchestrator read only lines of fixed forms from the two logs. The tag was deleted locally.
 
 **Still open in this release:** the user deletes `v14.0.0-gate.1` on GitLab before the real tag (QA-T818-04; condition C5 of QA), and the verdict (T1022).
+
+## Addendum 13 (2026-12-31; the orchestrator's record): the verdict, the comparison and the independent check
+
+**The verdict** (T1022, release manager): CONDITIONAL_PASS, commit `4ee6a6a5`, issued at commit `1389a549`.
+
+**The orchestrator's comparison** (ADR-017 R1; items 54.1 and 54.2), made on `4ee6a6a5`: PASS for SEC-T660-01 and PASS for SEC-T665-01, each on its own. Compared were the finding's id and grade, the release, the user's words, the question date, the plan with its owner and fix, who can close the finding, the deadline, and the confirming review. The sources were Addendum 3 (commit `aa812aec`), Addendum 4 and the session's own log of the dialog. Nothing differed.
+
+**The independent check** (tech lead): PASS at `4ee6a6a5`, `docs/artifacts/independent-check-t1022-v1.md`. The orchestrator recorded it in the release document with the texts of that report. Only the opening paragraph of the verdict, the field `Independent check`, its row under Gate Inputs and its line under Conditions changed; all four are on the closed list of the release gate policy.
+
+**TL-T1022-01 (low), accepted by the orchestrator.** The document of v14.0.0 has fewer bytes than that of v13.0.0 (51,515 instead of 54,344), but more lines (350 instead of 287) and more words (7,922 instead of 7,609). The criterion "shorter" of T1018 and T1022 is met in bytes only. The orchestrator accepts this, because the added text protects files of the user.
+
+**Still open before the merge:** the pipeline and the full suite on the final commit. **Before the tag:** the user deletes `v14.0.0-gate.1`, and the checks for the day of the tag.
