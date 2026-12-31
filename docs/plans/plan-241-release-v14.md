@@ -398,3 +398,23 @@ The orchestrator took the texts from the two reports with a script and compared 
 The five texts of section 3 are in `docs/wiki/mcp-pin-bump-checklist.md` and `docs/tracked-debt.md`, copied by a script.
 
 **Still open in this release:** the user's look at three settings of the runner (`services_limit`, `tls-ca-file`, `allowed_images`), the test tag, and the verdict (T1022) with the conditions of section 4 of version 2.
+
+## Addendum 12 (2026-12-31; the orchestrator's record): the runner's settings and the test tag
+
+**The runner's settings after its update** (condition 2 of section 4 of the security gate, version 2): the user printed the three lines of the runner's `config.toml` in the session. `services_limit = 0`; `tls-ca-file` names a file in `/etc/gitlab-runner/certs/`; `allowed_images` holds one entry, `python:3.12-alpine@sha256:e064671ca452259bab50e8e2c7bd896e39e9a343bb06ca25234adf6fe18d0fc7`, the image of the three tag jobs. The condition is met.
+
+**The test tag.** The orchestrator asked: "May I push the test tag `v14.0.0-gate.1` to the public GitLab project emage.code, on commit `55d2d595` of the release branch?" The user's answer on 2026-12-31, verbatim: "Yes".
+
+- The branch pipeline 3268266890 on `55d2d595` was green (7 of 7 jobs). The annotated tag `v14.0.0-gate.1` (tag object `1d9ab8ea`) was pushed on that commit.
+- **Tag pipeline 3268384655** (failed, as expected; no release was published, and `main` stayed at `6de28ab2`):
+
+| Job | Runner | Result |
+|---|---|---|
+| `release-docs-gate` (19440852833) | #59129270, GitLab Runner 19.7.0 | reached "Fetching changes", then "release-docs-verify: missing required file: docs/releases/v14.0.0-gate.1.md" |
+| `main-develop-drift-gate` (19440852834) | #59129270, GitLab Runner 19.7.0 | reached "Fetching changes", then "MAIN-DEVELOP DRIFT: PASS" and "RELEASE TAG TREE: FAIL" (before the release merge the tree differs from `main`) |
+| `release` (19440852835) | none | skipped |
+
+- So the silent check of the CA file (item 52 point 18) let both jobs pass on the updated runner. Condition 3 of the security gate is met.
+- The orchestrator read only lines of fixed forms from the two logs. The tag was deleted locally.
+
+**Still open in this release:** the user deletes `v14.0.0-gate.1` on GitLab before the real tag (QA-T818-04; condition C5 of QA), and the verdict (T1022).
