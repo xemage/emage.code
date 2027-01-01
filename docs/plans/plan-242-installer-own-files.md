@@ -191,3 +191,23 @@ The message of `91ecf476` and the orchestrator's first diagnosis say that the `f
 **The refresh of the root:** 26 files, 6 new and 20 changed, none deleted. Approved by the user on 2027-01-01 ("yes").
 
 **Left as debt:** SEC-T1032-04, TD-T1032-01, and TD-T1033-01 (an own rule file in Opencode's `instructions` list is dropped at every run; older than this change).
+
+## Outcome (2027-01-01)
+
+**Plan-242 is finished.** All three parts are in `develop` (`a38bf723`).
+
+| Part | Merge request | Result |
+|---|---|---|
+| A: the debt file after v14.0.0 | !780, squash `765763b6` | What v14.0.0 met or ended is marked; security review T1029 |
+| B: nine small installer fixes | !781, squash `a860a4b0` | Eight debt rows closed |
+| C: the installer keeps the user's own files (ADR-020) | !782, squash `5d95ed0c` | Eight debt rows closed, the guides updated, the root refreshed |
+
+**Part C on its last commit `4c26de79`:** 3,377 tests without a failure (24 skipped), 35 of 35 acceptance cases with the GNU tools and again with BusyBox and without `rsync`, both pipelines green (3271435781, 3271435753). The merged tree is equal to this commit. So the last conditions of `security-review-t1032-v3.md` are met.
+
+**The user's approvals, verbatim:** "I approve plan-242 with option 1"; "Yes" (ADR-020); "yes" (the refresh of 26 files of the root).
+
+**Acceptance criteria:** met, with one known exception. "No refusal comes after the first write" does not hold for a closed folder in `implementation/runtime/` from which `--update` with `rsync` only removes files (TD-T1032-01).
+
+**Learned:** the orchestrator's suite runs with the GNU tools and `rsync`, and the pipeline runs on Alpine without it. A change of how the installer copies files is tried with BusyBox tools and without `rsync` before the push.
+
+**Open:** SEC-T1032-04, TD-T1032-01 and TD-T1033-01 on trigger; checklist item 60 for the next release (`docs/tracked-debt.md`).
