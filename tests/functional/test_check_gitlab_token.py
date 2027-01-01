@@ -659,8 +659,8 @@ class StorageResultTests(unittest.TestCase):
         self.assertNotIn(self.QUALIFIER, out)
 
     def test_mutation_proof_without_strict_storage_wiring_the_exit_code_stays_0(self):
-        mutant = mutated("        if args.strict_storage and source.storage_not_determined:",
-                         "        if False:")
+        mutant = mutated("    if args.strict_storage and source.storage_not_determined:",
+                         "    if False:")
         code, _, _ = self.run_with(mutant, ["--strict-storage"], self.absent)
         self.assertEqual(code, 0)
 
@@ -784,9 +784,29 @@ class AnalysisTests(unittest.TestCase):
 
     def test_fine_grained_tokens_are_noted_not_evaluated(self):
         f = self.analyse(good_self(scopes=None, granular_scopes=[{"permission": "x"}]))
-        self.assertEqual(f.warnings, [])
-        self.assertTrue(any("fine-grained" in i for i in f.infos))
+        self.assertEqual(len(f.warnings), 1)
+        self.assertIn("fine-grained", f.warnings[0])
         self.assertTrue(any("scope list was not reported" in w for w in self.analyse(good_self(scopes=None)).warnings))
+
+    def test_the_plain_check_of_a_fine_grained_token_is_exit_1_and_says_what_it_did_not_check(self):
+        """A script that reads only the exit code must not take the plain check for a check of the permissions."""
+        f = self.analyse(good_self(scopes=["granular"], granular=True))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = M._report(M.Reporter(""), M.TokenSource(token="x", description="a test"), f, good_user())
+        self.assertEqual(code, 1)
+        self.assertIn("result: 1 warning(s); the permissions of the token were NOT checked\n", out.getvalue())
+        self.assertNotIn("NOT checked", M._result_text(self.analyse(good_self(scopes=["api", "sudo"]))))  # a legacy token
+
+    def test_the_scope_of_a_fine_grained_token_is_not_named_and_a_legacy_token_gets_no_exception(self):
+        for over in ({"granular": True}, {"granular_scopes": [{"access": "selected_memberships"}]}):
+            f = self.analyse(good_self(scopes=["granular"], **over))
+            self.assertEqual(len(f.warnings), 1, over)
+            self.assertIn("NOT checked; try them with --check-permissions", f.warnings[0])
+        for over in ({"granular": False}, {"granular": "true"}, {}):  # T1035: only a boolean true counts
+            self.assertEqual(len(self.analyse(good_self(scopes=["granular"], **over)).warnings), 1, over)
+        mixed = self.analyse(good_self(scopes=["granular", "sudo"], granular=True))
+        self.assertTrue(any("sudo" in w and "granular" not in w for w in mixed.warnings))
 
 
 # ------------------------------------------------------------------------ HTTP ----
