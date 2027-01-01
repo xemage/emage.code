@@ -139,3 +139,20 @@ Subagents never merge, push, tag or release. No `docker` in a brief. `tests/gold
 **T1029** (security-engineer), `docs/artifacts/security-review-t1029-tracked-debt-v1.md`: CONDITIONAL_PASS on `a99fcb0a`, five `SECURITY:LOW` findings. The orchestrator checked the claims on `.gitlab-ci.yml` and on the lines of `scripts/install.sh` at the source, then copied the texts T-1 to T-11 with a script, word for word. The review's note on the job `main-develop-drift-check` is the new row TD-T1029-01.
 
 **"Part C: the first update of an older install" above is not right as written.** It says that a listed file counts as ours and is replaced, and that one general message is enough. The generated manifests also list `prepare-release`, which the installer removes from every project. A command of the user with that name would be deleted. Section 4 of the review has nine requirements. ADR-020 (T1031) settles them before the user is asked to accept it, and its text wins over that section of the plan.
+
+## Addendum 2 (2027-01-01; the orchestrator's record): the end of part B
+
+**T1030** (devops-engineer): the nine small fixes, each with a test that fails without it. **T1034 for part B:** the tech-lead (`docs/artifacts/tech-lead-t1030-v1.md`) and the security-engineer (`docs/artifacts/security-review-t1030-v1.md`), both PASS on `10a00572`.
+
+**The trials that the security review asked for** (its section 7), made by the orchestrator on `10a00572`, all as expected:
+
+| Trial | Result |
+|---|---|
+| 1. Modes of a new `docs/` with `rsync` | umask 022: the same 17 entries and modes with the old and the new script. umask 077: 17 entries open to others with the old script, none with the new one |
+| 2. `a:b`, `a::b`, `rsync://a/b`, with and without `rsync` and `--dry-run` | 12 of 12 refused with exit 1, nothing written, `ssh` not called |
+| 3. Closed `docs/`, `docs/plans/` and `docs/tasks/`, with and without `rsync` and `--update` | 0700 in all four variants |
+| 4. Full suite on `10a00572` | 3,327 tests, no failure, 24 skipped |
+
+**For part C (T1032), beside ADR-020:** TL-T1034-01 to -03, and the modes of `memory/`, `security/` and `handoff/` in `implementation/runtime/` (SEC-T1026-01). T1033 adds the note on Cline and the refusal of a target with a colon to the message table of the Quick Start.
+
+ADR-020 was accepted by the user on 2027-01-01 ("Yes"); the record is merged with part C.

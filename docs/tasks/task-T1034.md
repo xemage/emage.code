@@ -2,7 +2,7 @@
 
 **ID:** T1034
 **Owner:** tech-lead
-**Status:** pending
+**Status:** in_progress
 **Priority:** P1
 **Tier:** standard
 **Depends on:** T1030

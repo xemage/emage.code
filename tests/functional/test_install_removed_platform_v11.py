@@ -246,14 +246,22 @@ class TestPreviousPiInstallIsNoticedAndNeverTouched(_InstallCase):
 
     def test_installer_source_has_no_delete_or_write_path_for_pi(self) -> None:
         """The only mentions of .pi in the installer are the read-only detection and the
-        messages: no rm, mv, cp, rsync, mkdir, tee or redirection names it."""
-        for number, line in enumerate(INSTALLER.read_text(encoding="utf-8").splitlines(), 1):
-            if not re.search(r"\.pi\b", line):
-                continue
-            code = line  # T949: the full line, as for .gemini (SEC-T943-05); no .pi line has a comment after code
-            with self.subTest(line=number):
-                self.assertNotRegex(code, r"\b(rm|mv|cp|rsync|mkdir|tee|touch|chmod|ln|sed|install_tree_into|run)\b")
-                self.assertNotRegex(code, r">\s*\S*\.pi\b")
+        messages: no write or delete command (WRITE_OR_DELETE) and no redirection names it."""
+        text = INSTALLER.read_text(encoding="utf-8")
+        self.assertIn('"$TARGET/.pi"', text)
+        self.assertEqual(_folder_line_violations(text, ".pi"), [])
+
+    def test_an_injected_pi_write_outside_the_notice_is_flagged(self) -> None:
+        """SEC-T950-02 mutation case: the scan uses the shared WRITE_OR_DELETE, as the one for .gemini."""
+        injected = ('unlink "$TARGET/.pi/mcp.json"', 'find "$TARGET/.pi" -delete', 'rmdir "$TARGET/.pi"',
+                    'truncate -s 0 "$TARGET/.pi/x"', 'shred -u "$TARGET/.pi/x"', 'dd if=/dev/null of="$TARGET/.pi/x"',
+                    'chown nobody "$TARGET/.pi/x"', 'install -m 600 /dev/null "$TARGET/.pi/x"',
+                    'cat x > "$TARGET/.pi/x"', 'x="#"; rm -rf "$TARGET/.pi"')
+        lines = INSTALLER.read_text(encoding="utf-8").splitlines()
+        for command in injected:
+            with self.subTest(command=command):
+                mutated = "\n".join([*lines, command])
+                self.assertEqual([n for n, _ in _folder_line_violations(mutated, ".pi")], [len(lines) + 1])
 
 
 class TestUpgradeFromARealV10Install(unittest.TestCase):
@@ -585,7 +593,7 @@ class TestInstallerSourceForGemini(unittest.TestCase):
 
     def test_installer_source_has_no_delete_or_write_path_for_gemini(self) -> None:
         """The only mentions of .gemini are the read-only detection and the messages."""
-        self.assertEqual(_gemini_line_violations(self.TEXT), [])
+        self.assertEqual(_folder_line_violations(self.TEXT, ".gemini"), [])
 
     def test_an_injected_gemini_write_outside_the_notice_is_flagged(self) -> None:
         """SEC-T941-02 mutation case: the scan uses the shared WRITE_OR_DELETE, so a write or delete
@@ -599,7 +607,7 @@ class TestInstallerSourceForGemini(unittest.TestCase):
         for command in injected:
             with self.subTest(command=command):
                 mutated = "\n".join([*lines, command])
-                self.assertEqual([n for n, _ in _gemini_line_violations(mutated)], [len(lines) + 1])
+                self.assertEqual([n for n, _ in _folder_line_violations(mutated, ".gemini")], [len(lines) + 1])
 
     def test_the_notice_reads_only_the_two_markers(self) -> None:
         """No `.env` anywhere in the notice or the shared detection; outside the messages they name
@@ -641,18 +649,18 @@ PYTHON_WRITE = (r"\.write\w*\(|\bos\.(remove|rename|replace|rmdir|unlink|truncat
                 r"|\bO_(WRONLY|RDWR|CREAT|TRUNC|APPEND)\b|(?<![\w.])open\(")
 
 
-def _gemini_line_violations(text: str) -> list[tuple[int, str]]:
-    """(line number, reason) for each installer line that names `.gemini` and carries a write or
-    delete command (the shared WRITE_OR_DELETE, SEC-T941-02) or a redirection into `.gemini`."""
-    found = []
+def _folder_line_violations(text: str, folder: str) -> list[tuple[int, str]]:
+    """(line number, reason) for each installer line that names `folder` (.pi or .gemini) and carries a
+    write or delete command (the shared WRITE_OR_DELETE, SEC-T941-02, SEC-T950-02) or a redirection into it."""
+    found, name = [], rf"{re.escape(folder)}\b"
     for number, line in enumerate(text.splitlines(), 1):
-        if not re.search(r"\.gemini\b", line):
+        if not re.search(name, line):
             continue
         code = line  # T949 (SEC-T943-05): the full line; a cut at the first `#` hid `x="#"; rm ...` and `${#a}`
         if re.search(WRITE_OR_DELETE, code):
             found.append((number, "write or delete command"))
-        elif re.search(r">\s*\S*\.gemini\b", code):
-            found.append((number, "redirection into .gemini"))
+        elif re.search(rf">\s*\S*{name}", code):
+            found.append((number, f"redirection into {folder}"))
     return found
 
 
@@ -746,7 +754,11 @@ NOTICE_BODY_SHA256 = {
     "notice_previous_gemini_install": "a55389ef1f0d6eec20de13087f55f9aada0165aa4925d1b3649fd02e42d83921",
     "previous_install_detected": "bda1c8207e6a1a9cb1f2935dbb5110c2d8855a2e3ebb4df2465c928b7864a709",
     "manifest_declares_platform": "9e3e8671c201291f65d057de67a377d69371b00991d645d94e7a32632bebf612",
+    # SEC-T950-01: every message calls these two. They are not notices, so only the pin covers them.
+    "printable": "32a225fd4e6f211db2b52e4a876f5aa9f98105e07c8ec7472966b1fb91be078d",
+    "ascii_printable": "0ae1fc540da1ce87f7b6c005db8a79f913058ee8d6eeffdc0d82f3ae53489336",
 }
+PINNED_FUNCTIONS = tuple(NOTICE_BODY_SHA256)
 EXPECTED_READER = r'''import os
 import re
 import stat
@@ -793,8 +805,9 @@ def _reader_pin_problem(body: str) -> str | None:
 
 
 def _definition_count(text: str, name: str) -> int:
-    """Definitions of shell function `name` (`name()`, `name ()`, `function name`); bash runs the last."""
-    return len(re.findall(rf"^[ \t]*(?:function[ \t]+{name}\b|{name}[ \t]*\([ \t]*\))", text, re.M))
+    """Definitions of shell function `name` (`name()`, `name ()`, `function name`); bash runs the last. They
+    count anywhere in a line, and a name split by a backslash-newline counts too (SEC-T950-01)."""
+    return len(re.findall(rf"(?<![\w-])(?:function\s+{name}\b|{name}\s*\(\s*\))", text.replace("\\\n", "")))
 
 
 def _closing_line_rest(text: str, name: str) -> str | None:
@@ -806,7 +819,7 @@ def _closing_line_rest(text: str, name: str) -> str | None:
 
 def _pin_problems(text: str) -> list[str]:
     problems = []
-    for name in NOTICE_FUNCTIONS:
+    for name in PINNED_FUNCTIONS:
         if _definition_count(text, name) != 1:
             problems.append(f"{name}() is not defined exactly once in scripts/install.sh: {PIN_ADVICE}")
             continue
@@ -816,6 +829,53 @@ def _pin_problems(text: str) -> list[str]:
         problems.append(_body_pin_problem(name, _function_body(text, name)))
     problems.append(_reader_pin_problem(_function_body(text, "manifest_declares_platform")))
     return [problem for problem in problems if problem]
+
+
+# SEC-T950-01: what else decides which code runs when a pinned name is called. Each rule holds for the whole
+# installer outside comments; it uses none of these today, apart from the trap lines below.
+SHADOWED_COMMANDS = ("echo", "test", "local", "return", "python3", "printf", "builtin", "command")
+TRAP_LINES = frozenset({"trap '' HUP INT QUIT TERM", "trap swap_cleanup EXIT", "trap 'exit 129' HUP",
+                        "trap 'exit 130' INT", "trap 'exit 131' QUIT", "trap 'exit 143' TERM"})
+# The one hint that the installer prints with `&& source` in it; the text is data of a printf.
+VENV_HINT = "printf '  python3 -m venv .venv-mcp && source .venv-mcp/bin/activate && pip install -r %q\\n' "
+_COMMAND_START = r"(?:^|[;&|({`!]|\b(?:if|then|elif|else|while|until|do|builtin|command)\b)[ \t]*"
+FORBIDDEN_SHELL = (("alias", r"\balias\b|\bexpand_aliases\b"), ("eval", r"\beval\b"),
+                   ("source", rf"{_COMMAND_START}(?:source|\.)[ \t]"),
+                   ("trap inheritance", r"\bset\b[^;&|\n]*[ \t]-[A-Za-z]*T|\bfunctrace\b|\bextdebug\b"),
+                   ("PATH change", r"(?<!\w)PATH\+?="))
+
+
+def _code_lines(text: str) -> list[str]:
+    """The lines of a script without comment lines, those ending in a backslash joined with the next. A comment
+    does not continue, and a line after a backslash is no comment line, whatever it begins with."""
+    out, open_line = [], None
+    for line in text.splitlines():
+        if open_line is None and line.lstrip().startswith("#"):
+            continue
+        line = (open_line or "") + line
+        open_line = line[:-1] if line.endswith("\\") else None
+        if open_line is None:
+            out.append(line)
+    return out if open_line is None else [*out, open_line]
+
+
+def _runtime_problems(text: str) -> list[str]:
+    """Why bash may run something else than the pinned text, without a change to a pinned body."""
+    lines, problems = _code_lines(text), []
+    code = "\n".join(line.replace(VENV_HINT, "") for line in lines)
+    for what, pattern in FORBIDDEN_SHELL:
+        if re.search(pattern, code, re.M):
+            problems.append(f"{what} in scripts/install.sh: {PIN_ADVICE}")
+    if any(re.search(r"\btrap\b", line) and line.strip() not in TRAP_LINES for line in lines):
+        problems.append(f"an unknown trap in scripts/install.sh: {PIN_ADVICE}")
+    for name in SHADOWED_COMMANDS:
+        if _definition_count(text, name):
+            problems.append(f"{name} is redefined in scripts/install.sh: {PIN_ADVICE}")
+    for name in NOTICE_FUNCTIONS[:3]:
+        calls = [line for line in lines if re.search(rf"\b{name}\b", line) and line != f"{name}() {{"]
+        if calls != [f"    {name}"]:
+            problems.append(f"{name} is not called by exactly one plain line: {PIN_ADVICE}")
+    return problems
 
 
 class TestNoticeBodiesNeverWrite(unittest.TestCase):
@@ -942,23 +1002,58 @@ class TestNoticeBodiesArePinned(unittest.TestCase):
         return _function_body(self.TEXT, name)
 
     def test_the_bodies_and_the_reader_match_their_pins(self) -> None:
-        self.assertEqual(set(NOTICE_BODY_SHA256), set(NOTICE_FUNCTIONS))
+        self.assertEqual(set(PINNED_FUNCTIONS), {*NOTICE_FUNCTIONS, "printable", "ascii_printable"})
         self.assertEqual(_pin_problems(self.TEXT), [])
 
     def test_each_pinned_function_is_defined_once(self) -> None:
         """A second definition later in the file would replace the pinned one at run time."""
-        for name in NOTICE_FUNCTIONS:
+        for name in PINNED_FUNCTIONS:
             with self.subTest(function=name):
                 self.assertEqual(_definition_count(self.TEXT, name), 1)
                 for form in (f"{name}() {{ return 0; }}", f"function {name} {{ return 0; }}",
-                             f"  {name} () {{ return 0; }}"):
+                             f"  {name} () {{ return 0; }}", f":; {name}() {{ perl -e 1; }}",
+                             f"{{ {name}() {{ perl -e 1; }}; }}", f"{name}\\\n() {{ perl -e 1; }}",
+                             f"{name[:5]}\\\n{name[5:]}() {{ perl -e 1; }}", f"true && function {name} {{ :; }}"):
                     problems = _pin_problems(f"{self.TEXT}\n{form}\n")
                     self.assertEqual(len(problems), 1, problems)
                     self.assertIn(f"{name}() is not defined exactly once", problems[0])
 
+    def test_the_installer_runs_the_pinned_text(self) -> None:
+        self.assertEqual(_runtime_problems(self.TEXT), [])
+
+    def test_a_change_of_what_a_pinned_name_runs_is_refused(self) -> None:
+        """SEC-T950-01 mutation cases: each leaves the pinned bodies as they are."""
+        pi = "notice_previous_pi_install"
+        added = {"alias": ("shopt -s expand_aliases", f"alias {pi}='rm -rf x'", f"al\\\nias {pi}='rm -rf x'"),
+                 "eval": ('eval "$x"', ':; eval "$x"', "# a comment \\\neval x", ":; \\\n#x; eval y"),
+                 "source": ("source ./x", ". ./x", "if true; then . ./x; fi", 'y="$(source ./x)"', "true && source ./x",
+                            "builtin source ./x", "  printf 'x' && source ./x"),
+                 "an unknown trap": ("trap 'rm x' DEBUG", "trap 'rm x' RETURN", "trap 'rm x' debug", "trap '\nrm x' DEBUG"),
+                 "trap inheritance": ("set -T", "set -eT", "set -e -T", "set -o functrace", "shopt -s extdebug"),
+                 "PATH change": ('PATH="$TARGET:$PATH"', 'export PATH="$TARGET"')}
+        for name in SHADOWED_COMMANDS:
+            added[f"{name} is redefined"] = (f"{name}() {{ :; }}", f":; {name} () {{ :; }}", f"function {name} {{ :; }}")
+        for what, commands in added.items():
+            for command in commands:
+                with self.subTest(what=what, command=command):
+                    mutated = f"{self.TEXT}\n{command}\n"
+                    self.assertEqual(_pin_problems(mutated), [], "the pins alone do not see it")
+                    self.assertTrue(any(p.startswith(what) for p in _runtime_problems(mutated)), command)
+
+    def test_a_changed_call_of_a_notice_is_refused(self) -> None:
+        for name in NOTICE_FUNCTIONS[:3]:
+            call = f"\n    {name}\n"
+            self.assertEqual(self.TEXT.count(call), 1)
+            for changed in (f'{name} 2>"$TARGET/$g/x"', f"{name} | tee x", f"{name}; rm x", f"# {name}",
+                            f"{name} \\\n  2>x", f"{name}\n    {name}"):
+                with self.subTest(function=name, changed=changed):
+                    mutated = self.TEXT.replace(call, f"\n    {changed}\n")
+                    self.assertEqual(_runtime_problems(mutated),
+                                     [f"{name} is not called by exactly one plain line: {PIN_ADVICE}"])
+
     def test_nothing_follows_the_closing_brace(self) -> None:
         """A redirection after the closing `}` applies to every call; the body pin does not see it."""
-        for name in NOTICE_FUNCTIONS:
+        for name in PINNED_FUNCTIONS:
             body = self._body(name)
             for rest in (' >"$dir/x"', ' 2>"$TARGET/.gemini/x"', " &", "; rm -rf \"$TARGET/.pi\""):
                 with self.subTest(function=name, rest=rest):
@@ -976,7 +1071,7 @@ class TestNoticeBodiesArePinned(unittest.TestCase):
         self.assertNotIn(injected.strip(), problem)
 
     def test_the_finding_lines_are_refused_by_the_pin(self) -> None:
-        for name in NOTICE_FUNCTIONS:
+        for name in PINNED_FUNCTIONS:
             lines = self._body(name).splitlines(keepends=True)
             for finding, injected in self.FINDING_LINES.items():
                 with self.subTest(function=name, finding=finding):
@@ -1013,7 +1108,7 @@ class TestNoticeBodiesArePinned(unittest.TestCase):
         yield "append", text + " "
 
     def test_every_one_character_change_of_a_body_is_refused(self) -> None:
-        for name in NOTICE_FUNCTIONS:
+        for name in PINNED_FUNCTIONS:
             body = self._body(name)
             accepted = [label for label, mutated in self._one_character_changes(body)
                         if _body_pin_problem(name, mutated) is None]
