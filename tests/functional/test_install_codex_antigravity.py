@@ -167,6 +167,27 @@ class TheUsersFilesStay(InstallCase):
                 self.assertNotIn(f"replaces {self.target}/{tree}", err)
             self.assertIn(f"replaces {self.target}/.cline entirely", err)
 
+    def test_update_warns_only_for_the_selected_assistants(self) -> None:
+        """TD-T1027-01: it named every folder in the project, also those that the run does not touch."""
+        trees = {"github": [".github"], "opencode": [".opencode"], "claude-code": [".claude"],
+                 "cline": [".cline", ".clinerules"], "codex": [], "antigravity": []}
+        self.install("all")
+        for platform, wanted in {**trees, "all": sum(trees.values(), [])}.items():
+            for mode in ("--update", "--projections-only"):
+                with self.subTest(platform=platform, mode=mode):
+                    err = self.install(platform, mode).stderr
+                    found = re.findall(rf"^warning: {mode} replaces {re.escape(str(self.target))}/(\S+) entirely",
+                                       err, re.M)
+                    self.assertEqual(found, wanted)
+
+    def test_the_cline_note_is_printed_for_cline_only(self) -> None:
+        """TL-T1020-01: new server versions reach Cline only by hand."""
+        note = "Cline reads the MCP servers only from its own configuration, not from .cline/mcp.json"
+        for mode in ((), ("--update",), ("--projections-only",), ("--dry-run",)):
+            for platform, wanted in (("cline", 1), ("all", 1), ("claude-code", 0)):
+                with self.subTest(platform=platform, mode=mode):
+                    self.assertEqual(self.install(platform, *mode).stdout.count(note), wanted)
+
     def test_update_removes_a_file_that_is_no_longer_shipped_and_keeps_a_changed_one(self) -> None:
         self.install("all")
         repo = self.tmp / "repo"

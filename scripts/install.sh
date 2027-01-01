@@ -228,6 +228,16 @@ if [[ -z "$TARGET" ]]; then
   exit 1
 fi
 
+# SEC-T1026-03: rsync takes a path with a colon before its first '/' (a:b, a::b) for another computer and
+# calls ssh. Refused with and without rsync. An absolute path and ./a:b have a '/' before the colon.
+case "${TARGET%%/*}" in
+  *:*)
+    echo "error: --target has a colon before the first '/', and rsync would take it for another computer." >&2
+    echo "  For a folder with this name write ./$(ascii_printable "$TARGET"). Nothing was written." >&2
+    exit 1
+    ;;
+esac
+
 if [[ "$PROJECTIONS_ONLY" -eq 1 && "$UPDATE" -eq 1 ]]; then
   echo "error: --projections-only and --update are mutually exclusive." >&2
   echo "  --update is the full refresh (it also merges docs/ and copies the MCP server runtime);" >&2
@@ -539,6 +549,17 @@ selected_owned_file_platforms() {
 selected_owned_file_trees() {
   local p
   while IFS= read -r p; do platform_generated_trees "$p"; done < <(selected_owned_file_platforms) | sort -u
+}
+
+# Prints the trees that a refresh replaces as a whole: those of the other selected platforms. Cline's rules
+# have a tree of their own beside its generated one.
+selected_replaced_trees() {
+  local p
+  while IFS= read -r p; do
+    if [[ "$(platform_owns_files_only "$p")" == "yes" ]]; then continue; fi
+    platform_generated_trees "$p"
+    if [[ "$p" == "cline" ]]; then printf '%s\n' .clinerules; fi
+  done < <(selected_platforms)
 }
 
 # A platform in SUPPORTED_PLATFORMS that one of the per-platform maps does not know is an
@@ -1246,6 +1267,9 @@ copy_kept_path() {
 # $3.. (optional, variadic): excluded names, with the meaning described under
 # "Excluded paths" above. A path so named is never copied from source; dest's
 # own is never touched here anyway, since nothing existing is overwritten.
+# rsync runs with -rl, not -a (SEC-T1026-01): -a gives a folder that exists the mode it has in the clone,
+# which opened a docs/ that the user had closed (0700). A new file or folder still gets the clone's mode,
+# less the umask, and the time of the install, as with cp.
 merge_tree_preserve_existing() {
   local src="$1"
   local dest="$2"
@@ -1255,7 +1279,7 @@ merge_tree_preserve_existing() {
   if same_tree "$src" "$dest"; then return 0; fi
   if command -v rsync >/dev/null 2>&1; then
     run mkdir -p "$dest"
-    local rsync_args=(-a --chmod=go-w --ignore-existing)
+    local rsync_args=(-rl --chmod=go-w --ignore-existing)
     local e
     for e in ${excludes[@]+"${excludes[@]}"}; do
       if [[ -n "$e" ]]; then rsync_args+=(--exclude="$e"); fi
@@ -1486,11 +1510,13 @@ notice_owned_file_trees() {
 
 validate_before_update() {
   # Pre-flight checks before --update to prevent propagating corrupted state.
+  local d
   if [[ "$UPDATE" -eq 1 ]]; then
     notice_previous_cursor_install
     notice_previous_pi_install
     notice_previous_gemini_install
-    for d in .github .opencode .claude .cline .clinerules; do
+    # Only the folders that this run replaces (TD-T1027-01): another assistant's stays as it is.
+    while IFS= read -r d; do
       if [[ -d "$TARGET/$d" ]]; then
         local exception=""
         case "$d" in
@@ -1501,7 +1527,7 @@ validate_before_update() {
         esac
         echo "warning: $MODE_FLAG replaces $TARGET/$d entirely (rsync --delete)${exception}. Other local edits there will be lost." >&2
       fi
-    done
+    done < <(selected_replaced_trees)
     notice_owned_file_trees
     validate_github_agents
   fi
@@ -1705,23 +1731,84 @@ is_emage_instruction_file() {
   esac
 }
 
+# Copies the regular file $1 to the new name $2 (SEC-T1026-02). Exit 3: the name is taken, by a file or a link
+# of any kind; exit 1: any other failure, with the reason on stderr. O_EXCL takes the name in one step and
+# follows no link, as _publish_new in merge-task-docs.py does where it cannot link. The copy is 0600 until it
+# is complete; then it gets the owner, mode and time of $1, without write access for group and others. Where
+# the group cannot be kept, or one of the two files has an access list, only the owner may read the copy.
+copy_to_new_name() {
+  python3 -I - "$1" "$2" <<'PY_COPY'
+import os
+import stat
+import sys
+from contextlib import suppress
+
+NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
+
+def has_acl(fd):
+    try:
+        return "system.posix_acl_access" in os.listxattr(fd)
+    except (AttributeError, OSError):
+        return False
+
+def copy(source, out):
+    info = os.fstat(source.fileno())
+    if not stat.S_ISREG(info.st_mode):
+        raise OSError("it is not a regular file")
+    out.write(source.read())
+    out.flush()
+    mode = stat.S_IMODE(info.st_mode) & 0o755
+    for owner in (-1, info.st_uid):  # the group alone first: only root can also give the owner
+        with suppress(OSError):
+            os.fchown(out.fileno(), owner, info.st_gid)
+    if os.fstat(out.fileno()).st_gid != info.st_gid or has_acl(source.fileno()) or has_acl(out.fileno()):
+        mode &= 0o700
+    os.fchmod(out.fileno(), mode)
+    os.utime(out.fileno(), ns=(info.st_atime_ns, info.st_mtime_ns))
+    os.fsync(out.fileno())
+
+try:
+    with open(os.open(sys.argv[1], os.O_RDONLY | os.O_NONBLOCK | NOFOLLOW), "rb") as source:
+        try:
+            new = os.open(sys.argv[2], os.O_WRONLY | os.O_CREAT | os.O_EXCL | NOFOLLOW, 0o600)
+        except FileExistsError:
+            sys.exit(3)
+        try:
+            with open(new, "wb") as out:
+                copy(source, out)
+        except BaseException:
+            os.unlink(sys.argv[2])  # created above with O_EXCL: it is ours
+            raise
+except OSError as exc:
+    sys.exit(f"  reason: {exc.strerror or exc}")
+PY_COPY
+}
+
 # Copies $1, an AGENTS.md or CLAUDE.md that is about to be replaced, to $1.before-emage-code unless emage.code
 # wrote it. The copy takes the first free name (.2, .3 ...), so an earlier one is never overwritten and a link
-# never followed. An equal copy that is there already is enough.
+# never followed, also when the name is taken while this runs. An equal copy that is there already is enough.
+# The note comes after the copy (TL-T1026-05): a copy that fails stops the run, and nothing was saved.
 save_own_instruction_file() {
   local file="$1"
   local copy="$file.before-emage-code"
-  local n=1
+  local n=1 status
   if [[ ! -f "$file" || ! -s "$file" ]] || is_emage_instruction_file "$file"; then return 0; fi
-  while [[ -e "$copy" || -L "$copy" ]]; do
-    if [[ -f "$copy" && ! -L "$copy" ]] && cmp -s "$file" "$copy"; then break; fi
+  while :; do
+    if [[ ! -e "$copy" && ! -L "$copy" ]]; then
+      status=0
+      run copy_to_new_name "$file" "$copy" || status=$?
+      if [[ "$status" -eq 0 ]]; then break; fi
+      if [[ "$status" -ne 3 ]]; then
+        echo "error: could not save $(printable "$file") as $(printable "$copy"); it was not replaced." >&2
+        exit 1
+      fi
+    elif [[ -f "$copy" && ! -L "$copy" ]] && cmp -s "$file" "$copy"; then
+      break
+    fi
     n=$((n + 1))
     copy="$file.before-emage-code.$n"
   done
   echo "note: replacing the existing $(printable "$file") with the generated one; its content is saved as $(printable "$copy")." >&2
-  if [[ -e "$copy" ]]; then return 0; fi
-  run cp -p "$file" "$copy"
-  run chmod go-w "$copy"
 }
 
 install_agents_doc() {
@@ -2071,10 +2158,25 @@ print_owned_file_platform_notice() {
   echo "Both clients read the project's MCP servers only in a folder that you have marked as trusted."
 }
 
+# TL-T1020-01: the installer writes .cline/mcp.json, but Cline reads only its own, global configuration, so a
+# new server version reaches it only by hand. Printed in every mode that writes the file.
+print_cline_notice() {
+  local p
+  while IFS= read -r p; do
+    if [[ "$p" != "cline" ]]; then continue; fi
+    echo ""
+    echo "Note: Cline reads the MCP servers only from its own configuration, not from .cline/mcp.json in this"
+    echo "project. Merge the entries of that file into it by hand. After an update, compare the two and take over"
+    echo "the new versions, first of all those of gitlab and playwright: otherwise Cline goes on with the old"
+    echo "servers. (Details: docs/wiki/cline-setup.md in the emage.code repository.)"
+  done < <(selected_platforms)
+}
+
 if [[ "$PROJECTIONS_ONLY" -eq 1 ]]; then
   # The MCP-dependency and search-index notices below describe the runtime
   # install, which this mode deliberately did not perform.
   echo "Refreshed emage.code harness projections ($PLATFORM) in $TARGET; docs/ and implementation/ were not touched."
+  print_cline_notice
   print_playwright_notice
   exit 0
 fi
@@ -2086,6 +2188,7 @@ else
 fi
 echo "Next: configure MCP env vars, then invoke /new-project in your assistant."
 print_owned_file_platform_notice
+print_cline_notice
 print_playwright_notice
 
 # Some MCP servers (context-retriever, security-audit) are plain Python stdio

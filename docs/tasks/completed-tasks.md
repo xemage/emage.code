@@ -826,3 +826,4 @@ Append-only log. Entries move here after the orchestrator marks a task `done`.
 | T1022 | Release verdict v14.0.0 | release-manager | 2026-12-31 | `docs/releases/v14.0.0.md` (CONDITIONAL_PASS, commits `1389a549` and `4ee6a6a5`); `docs/artifacts/independent-check-t1022-v1.md` (PASS); plan-241 Addendum 13 |
 | T1028 | The debt file after v14.0.0 | orchestrator | 2027-01-01 | `docs/tracked-debt.md`: what v14.0.0 met, ended or must meet again, with evidence; the texts T-1 to T-11 of T1029 |
 | T1029 | Security review of T1028 | security-engineer | 2027-01-01 | `docs/artifacts/security-review-t1029-tracked-debt-v1.md`: CONDITIONAL_PASS, five LOW findings, all closed by its texts in the same merge request |
+| T1030 | The small installer fixes | devops-engineer | 2027-01-01 | `scripts/install.sh` and its tests, eight items of `docs/tracked-debt.md` closed; reviews `tech-lead-t1030-v1.md` and `security-review-t1030-v1.md`, both PASS |
