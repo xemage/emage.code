@@ -55,6 +55,16 @@ Safety properties (each has a test with a mutation proof):
   - the HTTP opener refuses every redirect, so ``PRIVATE-TOKEN`` is never re-sent to a second location;
   - the reply is size-limited and parsed as JSON; an error body is never printed.
 
+``--check-permissions --project <number or path>`` (T1035) is another mode, for a fine-grained token and a
+private scratch project. It tries each permission that the agents' tools need and each one that the token
+must not have, and prints allowed, refused or unclear. The table and the reading of GitLab's answers are in
+``scripts/gitlab_token_permissions.py``, next to this file. Each request that could write is incomplete or names
+a thing that does not exist: nothing is created, changed, merged or pushed. It stops before the first of them
+when the token is not fine-grained or the project is not private. From GitLab's answers it prints only the
+name of a permission, never the project or the user. Exit code 0 only if every needed request is allowed, every forbidden one is refused, none is unclear and there is no warning about the token file. That
+speaks of the listed requests only: it does not prove that the token cannot merge or write in another way.
+The plain check does not look at the permissions of a fine-grained token; it says so and ends with exit code 1.
+
 This script is NOT run against GitLab by the harness's agents (an agent holds no token). The user runs
 it with the token the MCP server will use; the live checks of the design (section 8.4) stay the
 user's.
@@ -65,6 +75,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import http.client
+import importlib.util
 import json
 import os
 import re
@@ -74,6 +85,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Mapping, Sequence
 
 EXIT_OK = 0
@@ -87,6 +99,7 @@ DEFAULT_HOST = "gitlab.com"
 MAX_EXPIRY_DAYS = 90
 MAX_ROLE_LEVEL = 30  # Developer; 40 is Maintainer, 50 is Owner
 ACCEPTED_SCOPES = frozenset({"api", "read_api"})
+GRANULAR_SCOPE = "granular"  # the one scope of a fine-grained token (GRANULAR_SCOPE in GitLab's lib/gitlab/auth.rb)
 ROLE_LEVELS = {"guest": 10, "planner": 15, "reporter": 20, "developer": 30, "maintainer": 40, "owner": 50}
 HTTP_TIMEOUT_SECONDS = 15
 MAX_REPLY_BYTES = 1_000_000
@@ -142,6 +155,7 @@ class Findings:
     infos: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
+    permissions_unchecked: bool = False  # True for a fine-grained token: the plain check does not try its permissions
 
 
 # ---------------------------------------------------------------- target ----
@@ -421,16 +435,17 @@ def _parse_date(value: object) -> dt.date | None:
 
 def _check_scopes(self_info: Mapping, out: Findings) -> None:
     scopes = self_info.get("scopes")
-    granular = self_info.get("granular_scopes")
+    granular = self_info.get("granular") is True or bool(self_info.get("granular_scopes"))
     if granular:
-        out.infos.append("fine-grained token: its permission rows are not evaluated by this script; "
-                         "compare them with the table in docs/wiki/mcp-servers.md")
+        out.permissions_unchecked = True
+        out.warnings.append("fine-grained token: its permissions were NOT checked; try them with "
+                            "--check-permissions and a private scratch project")
     if not isinstance(scopes, list) or not all(isinstance(s, str) for s in scopes):
         if not granular:
             out.warnings.append("the token's scope list was not reported; its power is unknown")
         return
     out.infos.append("scopes: " + (", ".join(sorted(scopes)) or "(none)"))
-    extra = sorted(set(scopes) - ACCEPTED_SCOPES)
+    extra = sorted(set(scopes) - ACCEPTED_SCOPES - ({GRANULAR_SCOPE} if granular else set()))
     if extra:
         out.warnings.append(
             f"scope(s) beyond api, read_api: {', '.join(extra)}; the roles need 'api' and nothing "
@@ -522,7 +537,8 @@ class Reporter:
 def _checks_text(findings: Findings) -> str:
     """`ok` is only claimed for what was checked: scope, expiry and owner, and the role only if it was seen."""
     if findings.warnings:
-        return f"{len(findings.warnings)} warning(s)"
+        unchecked = "; the permissions of the token were NOT checked" if findings.permissions_unchecked else ""
+        return f"{len(findings.warnings)} warning(s){unchecked}"
     return "ok" if findings.role_checked else "ok (scope, expiry and owner only; the role was not verified)"
 
 
@@ -557,7 +573,18 @@ HELP_EPILOG = (
     "(no readable or matching /proc/self/mountinfo, e.g. on macOS), the at-rest check is skipped: the "
     "result line then ends with '" + STORAGE_NOT_DETERMINED_RESULT + "' and the exit code stays 0, "
     "unless --strict-storage is given (then it is a warning, exit 1). The storage is the file system as "
-    "this process sees it; an MCP server in another mount namespace (container) can see another one."
+    "this process sees it; an MCP server in another mount namespace (container) can see another one. "
+    "The plain check of a fine-grained token needs its user permissions 'Personal Access Token: Read' and "
+    "'User: Read'; without them it ends with HTTP 403. --check-permissions does not need them. "
+    "--check-permissions: use a throwaway fine-grained token, limited to a private scratch project that you own "
+    "and that has a README. It creates nothing: each request that could write is incomplete or names a "
+    "thing that does not exist. For git it only asks whether a push would be received, and sends none. Revoke the "
+    "token afterwards. Exit code 0 only if each needed request is allowed and each forbidden one is refused. "
+    "That speaks of the listed requests only: other permissions and other projects are not checked, and it does "
+    "not prove that the token cannot merge or write in another way. So give the token no permission that is not "
+    "listed as needed. 'allowed' speaks of the token, not of the role of its user. After an answer 429 (too many "
+    "requests) repeat the run later. Run it in bash, and close the assistants during the run: the token is then in "
+    "the environment of this process, which other programs of the same user can read."
 )
 
 
@@ -571,6 +598,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--expected-host", default=None, help="the only host that may receive the token (default $CI_SERVER_HOST, else gitlab.com)")
     parser.add_argument("--strict-storage", action="store_true",
                         help="treat a token file whose storage could not be determined as a warning (exit 1)")
+    parser.add_argument("--check-permissions", action="store_true",
+                        help="try each permission of a fine-grained token in the project of --project; creates nothing")
+    parser.add_argument("--project", default=None,
+                        help="number or full path of the private scratch project, only with --check-permissions; no default")
     return parser
 
 
@@ -597,17 +628,77 @@ def _report(reporter: Reporter, source: TokenSource, findings: Findings, user: M
     return EXIT_WARNINGS if findings.warnings else EXIT_OK
 
 
+def load_permissions():
+    """The module next to this file; loaded only for ``--check-permissions``."""
+    name = "gitlab_token_permissions"
+    spec = importlib.util.spec_from_file_location(name, Path(__file__).with_name(f"{name}.py"))
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module  # dataclasses looks the defining module up by name
+    spec.loader.exec_module(module)
+    return module
+
+
+def _check_mode(args: argparse.Namespace) -> None:
+    """``--check-permissions`` and ``--project`` go together; nothing was read or sent before this."""
+    if args.check_permissions and not args.project:
+        raise CheckError("--check-permissions needs --project, the private scratch project; there is no default")
+    if args.project is not None and not args.check_permissions:
+        raise CheckError("--project is only for --check-permissions")
+
+
+def _report_permissions(permissions, session, reporter: Reporter, source: TokenSource) -> int:
+    """Print each result as it comes, then the problems; any problem or warning is exit 1."""
+    for text in source.notes:
+        reporter.line(text)
+    results = []
+    for result in permissions.try_permissions(session):
+        results.append(result)
+        group = "needed" if result.probe.needed else "forbidden"
+        reporter.line(f"{result.verdict:<8} {group:<9} {result.probe.permission:<29} {result.probe.request}")
+    found = permissions.problems(results)
+    for text in source.warnings + found:
+        reporter.line(text, "warning")
+    reporter.line("this check may have written in the project, see the warnings; revoke the throwaway token now"
+                  if permissions.may_have_written(results) else
+                  "this check created nothing in the project; revoke the throwaway token now")
+    reporter.line("not checked: other permissions, other projects, and whether the token can merge or write in another way")
+    reporter.line(f"result: {len(found)} problem(s) with the requests above" if found else
+                  "result: ok for the requests above only")
+    return EXIT_WARNINGS if found or source.warnings else EXIT_OK
+
+
+def run_permissions(args: argparse.Namespace, api_url: str, source: TokenSource, opener) -> int:
+    """The mode ``--check-permissions``. The caller has validated ``api_url`` (https, pinned host)."""
+    permissions, reporter = load_permissions(), Reporter(source.token)
+    session = permissions.Session(opener, api_url, source.token)
+    try:
+        permissions.check_project_name(args.project)
+        permissions.require_fine_grained(session)
+        permissions.require_private_project(session, args.project)
+    except permissions.StopCheck as exc:
+        raise CheckError(str(exc)) from exc
+    return _report_permissions(permissions, session, reporter, source)
+
+
+def _apply_strict_storage(args: argparse.Namespace, source: TokenSource) -> None:
+    if args.strict_storage and source.storage_not_determined:
+        source.warnings.append(f"the storage of {source.description} was not determined (--strict-storage); "
+                               "check that the disk is encrypted or move the file to $XDG_RUNTIME_DIR or /dev/shm")
+
+
 def _run(args: argparse.Namespace, environ: Mapping[str, str], opener) -> int:
     reporter = Reporter("")
     try:
+        _check_mode(args)
         api_url, source = _prepare(args, environ)
         reporter = Reporter(source.token)
         reporter.line(f"token source: {source.description}")
         reporter.line(f"GitLab API: {api_url}")
+        if args.check_permissions:
+            _apply_strict_storage(args, source)
+            return run_permissions(args, api_url, source, opener or make_opener())
         findings, user = run_check(api_url, source.token, opener or make_opener(), dt.date.today())
-        if args.strict_storage and source.storage_not_determined:
-            source.warnings.append(f"the storage of {source.description} was not determined (--strict-storage); "
-                                   "check that the disk is encrypted or move the file to $XDG_RUNTIME_DIR or /dev/shm")
+        _apply_strict_storage(args, source)
     except CheckError as exc:
         reporter.line(str(exc), "error")
         return EXIT_ERROR
