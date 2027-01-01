@@ -1,7 +1,8 @@
-"""scripts/install-owned-tree.py: emage.code files in a folder that belongs to the client (T1007, ADR-019 D6).
+"""scripts/install-owned-tree.py: emage.code files in a folder that belongs to the project (T1007, ADR-019 D6).
 
 Runs the helper against a small synthetic source, so that a file can be added to and retired from a manifest.
-The real trees and the installer around it are in test_install_codex_antigravity.py.
+The rules for the first update and for AGENTS.md (ADR-020) are in test_install_first_update.py, the real trees and
+the installer around it in test_install_codex_antigravity.py and test_install_from_releases.py.
 """
 from __future__ import annotations
 
@@ -26,6 +27,11 @@ ANTIGRAVITY = {"platform": "antigravity", "outputDir": ".agents", "mcp": {"outpu
 CODEX = {"platform": "codex", "outputDir": ".codex", "mcp": {"outputFile": "config.toml"},
          "fileMap": {"skills": {"sharedWith": "antigravity"}}}
 CLINE = {"platform": "cline", "outputDir": ".cline", "mcp": {"outputFile": "mcp.json"}, "fileMap": {}}
+CLAUDE = {"platform": "claude-code", "outputDir": ".claude", "mcp": {"outputFile": "../.mcp.json"}, "fileMap": {}}
+CLINE_FILES = {"skills/plan/SKILL.md": "plan\n", "mcp.json": "{}\n", "mcp.json.provenance.json": "{}\n",
+               "../.clinerules/style.md": "style\n"}
+CLAUDE_FILES = {"agents/qa.md": "qa 2\n", "commands/release.md": "release 2\n", "rules/new.md": "new\n",
+                "../.mcp.json": "{}\n", "../.mcp.json.provenance.json": "{}\n"}
 AGENTS_FILES = {"agents/qa.md": "qa\n", "rules/style.md": "style\n", "skills/plan/SKILL.md": "plan\n",
                 "skills/plan/references/a/b.md": "deep\n", "skills/release/SKILL.md": "authoring\n",
                 "mcp_config.json": "{}\n", "mcp_config.json.provenance.json": "{}\n"}
@@ -66,20 +72,37 @@ class OwnedTreeCase(unittest.TestCase):
         self.impl, self.target = self.tmp / "impl", self.tmp / "target"
         self.target.mkdir()
         (self.impl / "platforms").mkdir(parents=True)
-        for spec in (ANTIGRAVITY, CODEX, CLINE):
+        # The helper reads its list and the renderer of AGENTS.md beside itself: the list here is a small one.
+        self.scripts = self.tmp / "scripts"
+        self.scripts.mkdir()
+        for name in (HELPER.name, "render_installed_agents.py"):
+            shutil.copy(HELPER.with_name(name), self.scripts / name)
+        for name in ("AGENTS.md", "CLAUDE.md"):
+            shutil.copy(implementation_root() / name, self.impl / name)
+        self.write_shipped({})
+        for spec in (ANTIGRAVITY, CODEX, CLINE, CLAUDE):
             (self.impl / "platforms" / f"{spec['platform']}.json").write_text(json.dumps(spec), encoding="utf-8")
         (self.impl / "platforms" / "_manifest.schema.json").write_text("{}", encoding="utf-8")
         self.agents, self.codex = dict(AGENTS_FILES), dict(CODEX_FILES)
+        self.cline, self.claude = dict(CLINE_FILES), dict(CLAUDE_FILES)
         self.write_source()
 
     def write_source(self) -> None:
         for tree, name, files, withheld in ((".agents", "antigravity", self.agents, [WITHHELD]),
-                                            (".codex", "codex", self.codex, [])):
+                                            (".codex", "codex", self.codex, []),
+                                            (".cline", "cline", self.cline, []),
+                                            (".claude", "claude-code", self.claude, ["commands/release.md"])):
             shutil.rmtree(self.impl / tree, ignore_errors=True)
             for rel, text in files.items():
                 self.put(self.impl / tree / rel, text)
             self.put(self.impl / tree / MARKER, json.dumps(
                 {"platform": name, "files": sorted(files), "authoringOnly": [w for w in withheld if w in files]}))
+
+    def write_shipped(self, files: dict[str, dict[str, list[str]]]) -> None:
+        """tree -> path -> the contents that an old release had there."""
+        data = {"files": {tree: {rel: [digest(text) for text in texts] for rel, texts in paths.items()}
+                          for tree, paths in files.items()}}
+        (self.scripts / "shipped-files-v5-v14.json").write_text(json.dumps(data), encoding="utf-8")
 
     @staticmethod
     def put(path: Path, text: str) -> Path:
@@ -90,7 +113,9 @@ class OwnedTreeCase(unittest.TestCase):
     def helper(self, *args: str, umask: int = 0o022) -> subprocess.CompletedProcess[str]:
         flags = [a for a in args if a.startswith("--")]
         names = [x for a in args if not a.startswith("--") for x in ("--platform", a)]
-        return subprocess.run([sys.executable, "-I", str(HELPER), "--implementation", str(self.impl), "--target",
+        if "--instructions" in flags:
+            flags.insert(flags.index("--instructions") + 1, names[1] if len(names) == 2 else "all")
+        return subprocess.run([sys.executable, "-I", str(self.scripts / HELPER.name), "--implementation", str(self.impl), "--target",
                                str(self.target), *names, *flags], capture_output=True, text=True, timeout=60,
                               check=False, preexec_fn=lambda: os.umask(umask))
 
@@ -300,7 +325,7 @@ class ChangedAndRetiredFiles(OwnedTreeCase):
         self.assertEqual(path.read_text(encoding="utf-8"), "changed\n")
         proc = self.install("codex")
         for run in (dry, proc):
-            self.assertIn("note: replacing your changed .agents/skills/plan/SKILL.md", run.stderr)
+            self.assertIn("note: you changed .agents/skills/plan/SKILL.md, a file of emage.code; the install replaces it", run.stderr)
         self.assertEqual(path.read_text(encoding="utf-8"), "plan\n")
         self.assertEqual(self.install("codex").stderr, "")
 
@@ -331,7 +356,8 @@ class ChangedAndRetiredFiles(OwnedTreeCase):
         path = self.put(self.target / ".agents/skills/plan/SKILL.md", "changed\n")
         self.retire("skills/plan/SKILL.md")
         proc = self.install("codex")
-        self.assertIn("no longer ships .agents/skills/plan/SKILL.md, but you changed it", proc.stderr)
+        self.assertIn("no longer ships .agents/skills/plan/SKILL.md, and it is not as emage.code wrote it; it stays, "
+                      "and your assistant still reads it", proc.stderr)
         self.assertEqual(path.read_text(encoding="utf-8"), "changed\n")
         self.assertNotIn("skills/plan/SKILL.md", self.record()["files"])
         before = state(self.target)
@@ -467,10 +493,11 @@ class SourceChecks(OwnedTreeCase):
     def test_the_folders_cover_what_the_shipped_manifests_list(self) -> None:
         helper = load_helper()
         source = helper.Source(implementation_root(), authoring=True)
-        for platform in ("codex", "antigravity"):
+        for platform in ("github", "opencode", "claude-code", "cline", "codex", "antigravity"):
             parts = source.parts(platform)  # raises for a path outside OWNED_DIRS
             self.assertTrue(all(parts.values()), platform)
         self.assertEqual(set(source.parts("codex")), {".codex", ".agents"})
+        self.assertEqual(set(source.parts("cline")), {".cline", ".clinerules"})
         self.assertTrue(all(rel.startswith("skills/") for rel in source.parts("codex")[".agents"]))
 
     def test_a_manifest_that_lists_an_unexpected_path_or_a_missing_file_stops_the_run(self) -> None:
@@ -484,8 +511,8 @@ class SourceChecks(OwnedTreeCase):
         (self.impl / ".codex/agents/qa.toml").unlink()
         self.refuse("codex")
 
-    def test_a_platform_that_owns_its_whole_tree_is_refused(self) -> None:
-        self.assertIn("has no owned tree", self.refuse("cline"))
+    def test_an_unknown_platform_is_refused(self) -> None:
+        self.assertIn("unknown platform nope", self.refuse("nope"))
 
     def test_the_source_tree_as_target_is_left_alone(self) -> None:
         """A bind mount would pass the symlink guard; the source folder as the target stands in for it."""

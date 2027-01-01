@@ -35,9 +35,7 @@ INSTALLER = repo_root() / "scripts" / "install.sh"
 HARNESS_TREES = (".claude", ".github", ".opencode",
                  ".cline", ".clinerules")
 HARNESS_FILES = ("AGENTS.md", "CLAUDE.md")
-# Harness-tree paths the installer declares project-local (parsed from
-# install.sh by the T543 gate, so this cannot silently fall out of step).
-_PROTECTED = parity.parse_replaced_trees(INSTALLER.read_text(encoding="utf-8"))
+RECORD = ".emage-code-files.json"  # of our files, in each tree and in the project's root folder (ADR-020)
 
 # A ledger that the --update ledger merge would REWRITE (it drops the
 # non-conforming `T42` row and adds a missing trailing newline), so "byte-identical
@@ -67,6 +65,8 @@ PROJECT_OWNED = {
     "docs/checkpoints/checkpoint-001-plan.md": "# checkpoint\n",
     ".claude/settings.json": '{"permissions": {"allow": ["Bash(git status:*)"]}}\n',
     ".claude/settings.local.json": '{"permissions": {"allow": ["Bash(ls:*)"]}}\n',
+    ".claude/agents/own.md": "an agent of the project\n",
+    ".clinerules/own.md": "a rule of the project\n",
     ".github/workflows/ci.yml": "name: ci\non: [push]\n",
     ".github/ISSUE_TEMPLATE/bug.md": "name: Bug\n",
     ".github/CODEOWNERS": "* @org/maintainers\n",
@@ -79,6 +79,8 @@ PROJECT_OWNED = {
     "src/app.py": "print('app')\n",
     "implementation/runtime/memory/_index/demo/index.json": "{}\n",
 }
+# The files above that the parity gate names: the project's own, in folders that on our root hold only our files.
+OWN_IN_OUR_FOLDERS = {".claude/agents/own.md", ".clinerules/own.md"}
 # Harness paths made stale in the synthetic root, and removed-upstream files.
 STALE_EDITS = (
     ".claude/agents/orchestrator.md",
@@ -110,36 +112,26 @@ def _snapshot(root: Path) -> dict[str, tuple[str, int, int]]:
     return snap
 
 
-def _in_harness_tree(rel: str) -> bool:
-    return rel.partition("/")[0] in HARNESS_TREES
-
-
-def merge_owned_configs(fresh: Path) -> frozenset[str]:
-    """MCP configs the installer merges (shipped with an ADR-002 sidecar), plus
-    their sidecars. Inside a tree they are excluded from the tree replace only
-    because a later merge step owns them -- they are harness, not project-local."""
-    configs = {
-        rel[: -len(parity.SIDECAR_SUFFIX)]
-        for rel in (p.relative_to(fresh).as_posix() for p in fresh.rglob("*"))
-        if rel.endswith(parity.SIDECAR_SUFFIX)
-    }
-    return frozenset(configs | {c + parity.SIDECAR_SUFFIX for c in configs})
-
-
-def _is_harness(rel: str, merge_owned: frozenset[str]) -> bool:
-    """True for a path --projections-only may write: a shipped harness path."""
-    if rel in HARNESS_FILES or rel in merge_owned:
-        return True
-    tree, _, inner = rel.partition("/")
-    if tree not in HARNESS_TREES:
-        return False
-    protected = _PROTECTED.get(tree, [])
-    return not any(inner == p or inner.startswith(p + "/") for p in protected)
+def harness_paths(fresh: Path) -> frozenset[str]:
+    """Every path that --projections-only may write or delete: what an install holds outside docs/ and
+    implementation/, and the files that the older install in make_stale_root had."""
+    shipped = {p.relative_to(fresh).as_posix() for p in fresh.rglob("*") if p.is_file()}
+    return frozenset({rel for rel in shipped if rel.split("/")[0] not in parity.NOT_ROOT_OWNED} | set(REMOVED_UPSTREAM))
 
 
 def _write(root: Path, rel: str, text: str) -> None:
     (root / rel).parent.mkdir(parents=True, exist_ok=True)
     (root / rel).write_text(text, encoding="utf-8")
+
+
+def write_as_installed(root: Path, rel: str, text: str) -> None:
+    """A file of an older release: in the project and in the record of that install."""
+    _write(root, rel, text)
+    tree, _, inner = rel.rpartition("/") if "/" not in rel else rel.partition("/")
+    record = root / tree / RECORD
+    data = json.loads(record.read_text(encoding="utf-8"))
+    data["files"][inner] = _digest(root / rel)
+    record.write_text(json.dumps(data), encoding="utf-8")
 
 
 def make_stale_root(fresh: Path, root: Path) -> None:
@@ -150,12 +142,9 @@ def make_stale_root(fresh: Path, root: Path) -> None:
     (root / "docs/tasks/validate-tasks.py").unlink()  # --update would re-seed it
     (root / "implementation/runtime/security/__init__.py").write_text("# local edit\n")
     for rel in STALE_EDITS:
-        # AGENTS.md and CLAUDE.md of an older release still begin like ours; a file that does not is the
-        # project's own, and the installer would save a copy of it (T1026).
-        kept = (root / rel).read_text(encoding="utf-8") if rel in ("AGENTS.md", "CLAUDE.md") else ""
-        _write(root, rel, kept + "Docs (docs) -> commit directly to develop\n")
+        write_as_installed(root, rel, "Docs (docs) -> commit directly to develop\n")
     for rel in REMOVED_UPSTREAM:
-        _write(root, rel, "removed upstream\n")
+        write_as_installed(root, rel, "removed upstream\n")
     (root / DELETED_SHIPPED).unlink()
     cline = json.loads((root / ".cline/mcp.json").read_text(encoding="utf-8"))
     cline["mcpServers"]["gitlab"]["command"] = "stale"
@@ -192,7 +181,7 @@ class _FreshInstallFixture(unittest.TestCase):
         cls.fresh = cls.tmp / "fresh"
         parity.run_fresh_install(cls.fresh)
         cls.no_rsync = path_without_rsync(cls.tmp)
-        cls.merge_owned = merge_owned_configs(cls.fresh)
+        cls.harness = harness_paths(cls.fresh)
 
     @classmethod
     def tearDownClass(cls) -> None:
@@ -213,7 +202,7 @@ class TestProjectionsOnlyRefresh(_FreshInstallFixture):
 
     def _refresh_and_verify(self, path: str | None) -> None:
         root = self._root()
-        self.assertTrue(parity.compute_drift(self.fresh, root), "fixture is not stale")
+        self.assertTrue(parity.compute_drift(self.fresh, root) - OWN_IN_OUR_FOLDERS, "fixture is not stale")
         before = _snapshot(root)
 
         proc = run_installer(INSTALLER, root, "--platform", "all",
@@ -221,24 +210,14 @@ class TestProjectionsOnlyRefresh(_FreshInstallFixture):
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         after = _snapshot(root)
 
-        owned = {k for k in before.keys() | after.keys()
-                 if not _is_harness(k, self.merge_owned)}
-        # Outside the harness trees (docs/, implementation/, the project's own
-        # files): bytes, mode AND mtime -- never even rewritten, either copier.
-        # Project-local paths INSIDE .claude/ and .github/: bytes and mode under
-        # both copiers; mtime too under rsync. The cp fallback in sync_tree_into
-        # saves and restores them around its rm -rf of the tree (identical bytes,
-        # new mtime) -- pre-existing --update behaviour this task must not change.
-        def key(rel: str, entry):
-            if entry is None or (path is not None and _in_harness_tree(rel)):
-                return entry and entry[:2]
-            return entry
-        moved = sorted(k for k in owned if key(k, before.get(k)) != key(k, after.get(k)))
+        # Bytes, mode AND mtime: never even rewritten, in the harness folders too, with either copier.
+        owned = (before.keys() | after.keys()) - self.harness
+        moved = sorted(k for k in owned if before.get(k) != after.get(k))
         self.assertEqual(moved, [], "project-owned files written, created or deleted")
         self.assertIn("docs/tasks/active-tasks.md", owned)  # classifier sanity
         self.assertIn(".claude/settings.json", owned)
         self.assertIn(".github/workflows/ci.yml", owned)
-        self.assertEqual(parity.compute_drift(self.fresh, root), set())
+        self.assertEqual(parity.compute_drift(self.fresh, root), OWN_IN_OUR_FOLDERS)
         for rel in REMOVED_UPSTREAM:
             self.assertFalse((root / rel).exists(), f"{rel} survived the refresh")
         vscode = json.loads((root / ".vscode/mcp.json").read_text(encoding="utf-8"))
@@ -296,7 +275,7 @@ class TestProjectionsOnlyRefresh(_FreshInstallFixture):
         after = _snapshot(root)
         changed = {k for k in before.keys() | after.keys() if before.get(k) != after.get(k)}
         self.assertTrue(changed)
-        self.assertEqual({k for k in changed if not (k.startswith(".opencode/") or k == "AGENTS.md")},
+        self.assertEqual({k for k in changed if not (k.startswith(".opencode/") or k in ("AGENTS.md", RECORD))},
                          set(), "an opencode-only refresh wrote outside .opencode/ and AGENTS.md")
         self.assertIn("`.opencode/skills/`", (root / "AGENTS.md").read_text(encoding="utf-8"))
 
@@ -335,10 +314,10 @@ class TestProjectionsOnlyContract(_FreshInstallFixture):
         self.assertEqual([p for p in target.rglob("*")], [])
 
     def test_merge_owned_config_set_is_complete(self) -> None:
-        """Guard against a vacuous classifier: every merged JSON configuration is found. The Codex TOML
+        """Guard against a vacuous classifier: every merged JSON configuration is in it. The Codex TOML
         has no sidecar in a target; test_install_codex_antigravity.py covers it."""
         self.assertEqual(
-            {c for c in self.merge_owned if not c.endswith(parity.SIDECAR_SUFFIX)},
+            {c[:-len(parity.SIDECAR_SUFFIX)] for c in self.harness if c.endswith(parity.SIDECAR_SUFFIX)},
             {".mcp.json", ".vscode/mcp.json",
              ".opencode/opencode.json", ".cline/mcp.json", ".agents/mcp_config.json"},
         )
@@ -392,7 +371,7 @@ class TestProjectionsOnlyAtRepositoryRoot(_FreshInstallFixture):
         self.assertEqual(_snapshot(repo / "docs"), docs, "docs/ moved at the repo root")
         self.assertEqual(_snapshot(repo / "implementation"), impl,
                          "implementation/ (the source) moved at the repo root")
-        self.assertEqual(parity.compute_drift(self.authoring_fresh, repo), set())
+        self.assertEqual(parity.compute_drift(self.authoring_fresh, repo), OWN_IN_OUR_FOLDERS)
         self.assertTrue((repo / ".claude/commands/prepare-release.md").is_file(),
                         "the authoring root lost an authoring-only command")
 

@@ -11,7 +11,7 @@ Manage the three-tier memory hierarchy to ensure important context is persisted 
 
 ## Who This Skill Addresses
 
-This skill ships into every emage-installed project and also applies to the emage.code repository itself. In both, the root `AGENTS.md`, `CLAUDE.md` and the platform folders are **generated**, not authored: every install and every `install.sh --update` re-renders `AGENTS.md`, a Claude Code install copies `CLAUDE.md` over the existing one, and `--update` replaces the platform folders wholesale (in `.codex/` and `.agents/` only the generated files). None of them is a place to persist memory.
+This skill ships into every emage-installed project and also applies to the emage.code repository itself. In both, the root `AGENTS.md`, `CLAUDE.md` and the harness's files in the platform folders are **generated**, not authored: every run of `install.sh` replaces them (`CLAUDE.md` for Claude Code only). A file of the project's own in a platform folder stays, but only that assistant reads it. None of them is a place to persist memory.
 
 A project that does not use this harness and maintains its own `AGENTS.md` by hand is not the reader this skill addresses.
 
@@ -37,9 +37,9 @@ A project that does not use this harness and maintains its own `AGENTS.md` by ha
 
 ### What Tier 2 Is — and Is Not
 
-Tier 2 is content the project **authors**: a document under `docs/` that the project owns — an existing project document whose subject fits, or a new file. An architectural decision fits an ADR under `docs/decisions/` (`AGENTS.md` § Decision Log). Prefer a file the project created: a file the installer ships under `docs/` keeps local edits across `--update`, but a fresh `install.sh` run without `--update` overwrites it.
+Tier 2 is content the project **authors**: a document under `docs/` that the project owns — an existing project document whose subject fits, or a new file. An architectural decision fits an ADR under `docs/decisions/` (`AGENTS.md` § Decision Log). Prefer a file the project created. A file the installer ships under `docs/` keeps local edits too, except the two task ledgers, which `--update` rewrites.
 
-Tier 2 is **not** content the harness **renders**. Never promote into the root `AGENTS.md` or `CLAUDE.md`, or anything under `.claude/`, `.github/`, `.opencode/`, `.cline/` or `.clinerules/`, including the skill files there, or into a generated file under `.codex/` or `.agents/`. A promotion written there is lost at the next update. Agents still *read* `AGENTS.md` for the harness's conventions (see § Memory Retrieval Strategy); they never write memory into it.
+Tier 2 is **not** content the harness **renders**. Never promote into the root `AGENTS.md` or `CLAUDE.md`, or anything under `.claude/`, `.github/`, `.opencode/`, `.cline/` or `.clinerules/`, including the skill files there, or into a generated file under `.codex/` or `.agents/`. A promotion written into a generated file is lost at the next run of `install.sh`. Agents still *read* `AGENTS.md` for the harness's conventions (see § Memory Retrieval Strategy); they never write memory into it.
 
 **In the emage.code repository itself**, promote into the root `docs/`, not `implementation/docs/`, which ships to every installed project. If an entry belongs in the shipped conventions (`implementation/AGENTS.md`) or in a shipped skill under `implementation/knowledge/`, do not edit those while managing memory: promote it to `docs/` and propose a separate task for the knowledge-base change.
 

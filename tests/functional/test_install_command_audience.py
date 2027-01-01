@@ -10,12 +10,9 @@ The contract under test:
   and lists the ``authoring`` ones, relative to the tree, under
   ``authoringOnly`` in each tree's ``.generated-manifest.json``; a missing or
   unknown ``audience:`` stops the generator.
-* ``install.sh`` removes those paths from a target after installing a tree, in
-  every mode, so a plain install never leaves one and ``--update`` /
-  ``--projections-only`` delete a copy an older install left behind -- under
-  ``rsync`` and under the ``cp`` fallback.
-* ``.agents/`` and ``.codex/`` belong to the client (ADR-019 D6): the installer never writes such a path there
-  and removes only one that it recorded, so a copy of unknown origin stays (test_install_owned_tree.py).
+* ``install.sh`` never writes those paths to a target, and ``--update`` / ``--projections-only`` remove a copy
+  that an older install left behind. A command of the project's own with the same name stays (ADR-020):
+  test_install_first_update.py and, for the real older releases, test_install_from_releases.py.
 * An authoring checkout -- recognised, as ``/discover-skills`` does, by the
   registry file ``implementation/registry/index.json`` -- keeps them; the
   repository root is one (its parity oracle is such an install, see
@@ -25,7 +22,6 @@ The contract under test:
 from __future__ import annotations
 
 import json
-import os
 import re
 import shutil
 import subprocess
@@ -35,7 +31,6 @@ from pathlib import Path
 
 from tests._helpers.repo import implementation_root, knowledge_root, repo_root
 from tests.functional.test_install_projections_only import _snapshot, path_without_rsync, run_installer
-from tests.functional.test_install_script import _bash_functions
 
 INSTALLER = repo_root() / "scripts" / "install.sh"
 PLATFORMS_DIR = implementation_root() / "platforms"
@@ -43,7 +38,6 @@ MANIFEST_NAME = ".generated-manifest.json"
 AUTHORING_MARKER = Path("implementation") / "registry" / "index.json"
 ROOT_DRIFT = repo_root() / "tests" / "_baselines" / "root-install-drift.json"
 SINGLE_PLATFORMS = ("github", "opencode", "claude-code", "cline", "codex", "antigravity")
-CLIENT_OWNED_TREES = (".agents", ".codex")
 _AUDIENCE_RE = re.compile(r"^audience:\s*(\S+)\s*$", re.M)
 
 
@@ -87,14 +81,8 @@ def withheld_present(target: Path) -> set[str]:
             for rel in rels if (target / tree / rel).exists()}
 
 
-def all_withheld(trees: tuple[str, ...] | None = None) -> set[str]:
-    return {f"{tree}/{rel}" for tree, rels in generated_lists().items() for rel in rels
-            if trees is None or tree in trees}
-
-
-def swept_trees() -> tuple[str, ...]:
-    """The trees that the installer replaces as a whole, so that an old copy of unknown origin goes too."""
-    return tuple(tree for tree in generated_lists() if tree not in CLIENT_OWNED_TREES)
+def all_withheld() -> set[str]:
+    return {f"{tree}/{rel}" for tree, rels in generated_lists().items() for rel in rels}
 
 
 class TestGeneratorListsAuthoringCommands(unittest.TestCase):
@@ -162,11 +150,13 @@ class _InstallFixture(unittest.TestCase):
         proc = run_installer(INSTALLER, target, *args, path=path)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
 
-    def plant_stale_copies(self, target: Path) -> None:
-        """What an install before T725 left: every authoring-only command."""
-        for rel in all_withheld(swept_trees()):
-            (target / rel).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(implementation_root() / rel, target / rel)
+    def install_as_authoring_checkout(self, target: Path, *args: str, path: str | None = None) -> None:
+        """What an install that still had the authoring-only commands left: they are there and recorded."""
+        marker = target / AUTHORING_MARKER
+        marker.parent.mkdir(parents=True)
+        marker.write_text("{}\n", encoding="utf-8")
+        self.install(target, *args, path=path)
+        shutil.rmtree(marker.parent)
 
 
 class TestTargetInstallWithholds(_InstallFixture):
@@ -222,7 +212,6 @@ class TestAuthoringCheckoutKeeps(_InstallFixture):
         # A declared path is either not in the root yet or there with other content (T1013); only the first is absent.
         absent = {path for path in declared if not (repo_root() / path).exists()}
         self.assertEqual(withheld_present(repo_root()), all_withheld() - absent)
-        self.assertLessEqual(all_withheld(swept_trees()), withheld_present(repo_root()))
 
 
 class TestStaleCopiesAreRemoved(_InstallFixture):
@@ -230,14 +219,13 @@ class TestStaleCopiesAreRemoved(_InstallFixture):
         for label, path in self.copiers():
             with self.subTest(copier=label, mode=mode):
                 target = self.tmp / f"stale{mode}-{label}"
-                self.install(target, "--platform", "all", path=path)
-                self.plant_stale_copies(target)
-                self.assertEqual(withheld_present(target), all_withheld(swept_trees()))
+                self.install_as_authoring_checkout(target, "--platform", "all", path=path)
+                self.assertEqual(withheld_present(target), all_withheld())
                 proc = run_installer(INSTALLER, target, "--platform", "all", mode,
                                      "--dry-run", path=path)
                 self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
                 self.assertIn("prepare-release", proc.stdout)
-                self.assertEqual(withheld_present(target), all_withheld(swept_trees()), "dry-run removed")
+                self.assertEqual(withheld_present(target), all_withheld(), "dry-run removed")
                 self.install(target, "--platform", "all", mode, path=path)
                 self.assertEqual(withheld_present(target), set())
 
@@ -271,8 +259,7 @@ class TestSymlinkedAuthoringMarkerIsRefused(_InstallFixture):
             for link in ("implementation", "registry", "index.json"):
                 with self.subTest(mode=mode, link=link):
                     target = self.tmp / f"marker-link{mode}-{link.replace('.', '-')}"
-                    self.install(target, "--platform", "claude-code")
-                    self.plant_stale_copies(target)
+                    self.install_as_authoring_checkout(target, "--platform", "claude-code")
                     self._plant(target, link)
                     before = _snapshot(target)
                     proc = run_installer(INSTALLER, target, "--platform", "claude-code", mode)
@@ -290,62 +277,6 @@ class TestSymlinkedAuthoringMarkerIsRefused(_InstallFixture):
         self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
         self.assertIn("refusing a symlink on the authoring-checkout marker path", proc.stderr)
         self.assertIn("Nothing was written.", proc.stderr)
-
-
-class TestWithholdNeverDeletesTheSource(unittest.TestCase):
-    """SEC-T725-01: when the target tree, or the directory of an entry, is the source's own
-    directory (a bind mount; a symlink is the same for ``-ef`` and stands in for it here, with the
-    symlink guard stubbed out as a bind mount would pass it), nothing is removed from it."""
-
-    def _run(self, root: Path, target_tree: Path) -> subprocess.CompletedProcess:
-        script = ("set -eu\nDRY_RUN=0\n"
-                  f"TARGET={str(root / 'target')!r}\nIMPLEMENTATION={str(root / 'impl')!r}\n"
-                  + _bash_functions("ascii_printable", "printable", "run", "withhold_authoring_only")
-                  + "\ntarget_is_authoring_checkout() { return 1; }\n"
-                  "authoring_only_paths() { printf '%s\\n' commands/prepare-release.md; }\n"
-                  "refuse_unsafe_path() { :; }\n"
-                  "withhold_authoring_only .claude\n")
-        return subprocess.run(["bash", "-c", script], capture_output=True, text=True, timeout=60, check=False)
-
-    def _layout(self, root: Path) -> Path:
-        source = root / "impl" / ".claude" / "commands"
-        source.mkdir(parents=True)
-        (source / "prepare-release.md").write_text("authoring\n", encoding="utf-8")
-        (root / "target").mkdir()
-        return source / "prepare-release.md"
-
-    def test_an_aliased_tree_or_commands_directory_keeps_the_source_file(self) -> None:
-        for alias in ("tree", "commands"):
-            with self.subTest(alias=alias), tempfile.TemporaryDirectory(prefix="emage-withhold-") as tmp:
-                root = Path(tmp)
-                source_file = self._layout(root)
-                if alias == "tree":
-                    (root / "target" / ".claude").symlink_to(root / "impl" / ".claude")
-                else:
-                    (root / "target" / ".claude").mkdir()
-                    (root / "target" / ".claude" / "commands").symlink_to(source_file.parent)
-                proc = self._run(root, root / "target" / ".claude")
-                self.assertEqual(proc.returncode, 0, proc.stderr)
-                self.assertTrue(source_file.is_file(), "the source mirror's command was deleted")
-                expected = ("no authoring-only command is removed from it" if alias == "tree"
-                            else "commands/prepare-release.md is not removed from it")
-                self.assertIn(expected, proc.stderr)
-
-    def test_a_separate_target_copy_is_still_removed_even_when_hard_linked(self) -> None:
-        for kind in ("copy", "hardlink"):
-            with self.subTest(kind=kind), tempfile.TemporaryDirectory(prefix="emage-withhold-") as tmp:
-                root = Path(tmp)
-                source_file = self._layout(root)
-                commands = root / "target" / ".claude" / "commands"
-                commands.mkdir(parents=True)
-                if kind == "copy":
-                    shutil.copyfile(source_file, commands / "prepare-release.md")
-                else:
-                    os.link(source_file, commands / "prepare-release.md")
-                proc = self._run(root, root / "target" / ".claude")
-                self.assertEqual(proc.returncode, 0, proc.stderr)
-                self.assertFalse((commands / "prepare-release.md").exists(), "the target copy was kept")
-                self.assertEqual(source_file.read_text(encoding="utf-8"), "authoring\n")
 
 
 class TestBadAuthoringOnlyEntryIsRefused(_InstallFixture):
@@ -408,12 +339,12 @@ class TestAuthoringOnlyListScript(unittest.TestCase):
         (self.root / "platforms" / f"{name}.json").write_text(json.dumps(spec), encoding="utf-8")
 
     def run_script(self, entries, *, tree: str = ".claude", platform: str = "claude-code",
-                   kept=("settings.json", "settings.local.json"), extra: dict | None = None):
+                   extra: dict | None = None):
         data = {"platform": platform, "files": self.files, "authoringOnly": entries, **(extra or {})}
         manifest = self.root / "manifest.json"
         manifest.write_text(json.dumps(data), encoding="utf-8")
         return subprocess.run(["python3", "-I", str(self.SCRIPT), str(manifest), str(self.root / "platforms"),
-                               tree, *kept], capture_output=True, text=True, timeout=60, check=False)
+                               tree], capture_output=True, text=True, timeout=60, check=False)
 
     def assert_refused(self, proc, reason: str) -> None:
         self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
@@ -471,46 +402,12 @@ class TestAuthoringOnlyListScript(unittest.TestCase):
                           "antigravity")
             self.assert_refused(self.run_script([good], tree=".agents", platform="antigravity"), "skillPrefix")
 
-    def test_an_entry_under_a_kept_name_is_refused(self) -> None:
-        # A commands directory that is also a kept project-local name (GitHub's workflows/, say).
-        self.platform({"outputDir": ".github", "fileMap": {"commands": {"dir": "workflows", "ext": ".yml"}}},
-                      "github")
-        self.files.append("workflows/release.yml")
-        proc = self.run_script(["workflows/release.yml"], tree=".github", platform="github",
-                               kept=("workflows", "CODEOWNERS"))
-        self.assert_refused(proc, "project-local name")
-
-    def test_a_kept_name_at_any_depth_is_refused(self) -> None:
-        """SEC-T938-01: rsync --exclude=<name> keeps a file of that name at any depth, so a kept
-        name as the last (or any) component is the project's own, not only as the first."""
-        self.files.append("commands/copilot-instructions.md")
-        proc = self.run_script(["commands/copilot-instructions.md"], kept=("copilot-instructions.md",))
-        self.assert_refused(proc, "project-local name")
-
     def test_a_dot_component_is_refused(self) -> None:
         """SEC-T938-01: `commands/.` names the directory itself; it is not a plain relative path."""
         self.files += ["commands/.", "commands/./plan.md"]
         for entry in ("commands/.", "commands/./plan.md"):
             with self.subTest(entry=entry):
                 self.assert_refused(self.run_script([entry]), "is not a plain relative path")
-
-    def test_every_shipped_manifest_passes_with_the_installer_kept_names(self) -> None:
-        """The kept names are the arrays install.sh passes (tree_kept_names), read from its source."""
-        installer = (repo_root() / "scripts" / "install.sh").read_text(encoding="utf-8")
-        arrays = {".github": "GITHUB", ".opencode": "OPENCODE", ".claude": "CLAUDE", ".cline": "CLINE",
-                  ".agents": "AGENTS", ".codex": "CODEX"}
-        for manifest in platform_manifests():
-            tree = manifest["outputDir"]
-            with self.subTest(tree=tree):
-                match = re.search(rf"^{arrays[tree]}_LOCAL_PATHS=\((.*?)\)", installer, re.S | re.M)
-                self.assertIsNotNone(match, tree)
-                kept = match.group(1).split()
-                self.assertTrue(kept, tree)
-                proc = subprocess.run(
-                    ["python3", "-I", str(self.SCRIPT), str(implementation_root() / tree / MANIFEST_NAME),
-                     str(PLATFORMS_DIR), tree, *kept], capture_output=True, text=True, timeout=60, check=False)
-                self.assertEqual(proc.returncode, 0, proc.stderr)
-                self.assertEqual(proc.stdout.splitlines(), expected_authoring_only(manifest))
 
     def test_a_platform_file_for_another_tree_is_refused(self) -> None:
         self.assert_refused(self.run_script(["commands/prepare-release.md"], tree=".opencode"), "outputDir")

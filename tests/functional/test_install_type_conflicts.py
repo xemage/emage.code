@@ -36,9 +36,12 @@ from tests.functional.test_install_target_inside_repo import _paths
 from tests.functional.test_install_update_root import _CopierMatrix
 
 INSTALLER = repo_root() / "scripts" / "install.sh"
-# A file in a tree whose own `mcp.json` the installer excludes from its sweep (as .cline/ does).
-SHIPPED_FILE = ".cline/skills/api-design/SKILL.md"
-SHIPPED_DIR = ".claude/skills/api-design"
+# The three folders of implementation/runtime/ are the only ones that the tree writers still fill.
+MEMORY = "implementation/runtime/memory"
+SHIPPED_FILE, SHIPPED_DIR = f"{MEMORY}/build.py", f"{MEMORY}/context_retriever_mcp_server"
+# The assistant folders hold files of the user's own: nothing there makes way (ADR-020 D2, D6).
+OWN_FILE, OWN_DIR = ".cline/skills/api-design/SKILL.md", ".claude/skills/api-design"
+CASES = ("empty-dir-over-file", "symlink-over-file", "dangling-symlink-over-file", "file-over-dir", "symlink-over-dir")
 OUTSIDE_TEXT = "outside the target; never written\n"
 
 
@@ -58,26 +61,24 @@ class TestConflictsResolvedAsRsyncDoes(_CopierMatrix):
         (outside / "o.txt").write_text(OUTSIDE_TEXT)
         return target, outside
 
-    def _plant(self, target: Path, outside: Path, case: str) -> str:
-        f, d = target / SHIPPED_FILE, target / SHIPPED_DIR
+    def _plant(self, target: Path, outside: Path, case: str, file: str = SHIPPED_FILE, folder: str = SHIPPED_DIR) -> str:
+        f, d = target / file, target / folder
         if case == "empty-dir-over-file":
-            f.unlink(); f.mkdir(); return SHIPPED_FILE
+            f.unlink(); f.mkdir(); return file
         if case == "symlink-over-file":
-            f.unlink(); f.symlink_to(outside / "o.txt"); return SHIPPED_FILE
+            f.unlink(); f.symlink_to(outside / "o.txt"); return file
         if case == "dangling-symlink-over-file":
-            f.unlink(); f.symlink_to(outside / "missing.txt"); return SHIPPED_FILE
+            f.unlink(); f.symlink_to(outside / "missing.txt"); return file
         if case == "file-over-dir":
-            shutil.rmtree(d); d.write_text("a file where a skill ships\n"); return SHIPPED_DIR
+            shutil.rmtree(d); d.write_text("a file where a skill ships\n"); return folder
         if case == "symlink-over-dir":
             shutil.rmtree(d); d.symlink_to(outside / "d", target_is_directory=True)
-            return SHIPPED_DIR
+            return folder
         raise AssertionError(case)
 
     def test_plain_reinstall_replaces_conflicting_paths(self) -> None:
-        cases = ("empty-dir-over-file", "symlink-over-file", "dangling-symlink-over-file",
-                 "file-over-dir", "symlink-over-dir")
         for label, path in self.copiers():
-            for case in cases:
+            for case in CASES:
                 with self.subTest(copier=label, case=case):
                     target, outside = self._target(f"{case}-{label}")
                     rel = self._plant(target, outside, case)
@@ -93,29 +94,126 @@ class TestConflictsResolvedAsRsyncDoes(_CopierMatrix):
                     self.assertEqual((outside / "o.txt").read_text(), OUTSIDE_TEXT)
                     self.assertEqual(sorted(_paths(outside)), ["d", "o.txt"])
 
-    def test_non_empty_directory_over_a_file_is_refused(self) -> None:
-        """rsync: exit 23 ("could not make way"), the directory kept. The
-        fallback refuses before writing anything to that tree."""
+    def _assert_stopped(self, target: Path, rel: str, *flags: str, path: str | None) -> None:
+        before, paths = _snapshot(target), _paths(target)
+        proc = run_installer(INSTALLER, target, "--platform", "all", *flags, path=path)
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertIn(str(target / rel), proc.stderr)
+        self.assertIn("Nothing was written.", proc.stderr)
+        self.assertIn("The old versions of emage.code are still in place", proc.stderr)
+        self.assertEqual((_snapshot(target), _paths(target)), (before, paths))
+
+    def test_what_would_be_refused_later_stops_the_run_before_the_first_write(self) -> None:
+        """A folder that is not empty in the place of a file, or a file in the place of a whole folder. rsync
+        refused the first after the rest was written. With --update only an excluded name protects such a folder."""
         for label, path in self.copiers():
-            with self.subTest(copier=label):
-                target, _ = self._target(f"nonempty-{label}")
-                (target / SHIPPED_FILE).unlink()
-                (target / SHIPPED_FILE).mkdir()
-                (target / SHIPPED_FILE / "own.md").write_text("the project's own\n")
-                # A stale shipped file in the same tree: rewritten only if the
-                # copy into .cline/ started.
-                (target / ".cline/skills/skillify/SKILL.md").write_text("stale\n")
-                tree = target / ".cline"
-                before, paths = _snapshot(tree), _paths(tree)
-                proc = run_installer(INSTALLER, target, "--platform", "all", path=path)
-                self.assertNotEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-                self.assertEqual((target / SHIPPED_FILE / "own.md").read_text(),
-                                 "the project's own\n")
-                if label == "cp":
-                    self.assertIn("the target has a directory that is not empty", proc.stderr)
-                    self.assertIn(str(target / SHIPPED_FILE), proc.stderr)
-                    self.assertEqual(_snapshot(tree), before, "the fallback wrote to .cline/")
-                    self.assertEqual(_paths(tree), paths)
+            for flags, inside in (((), "own.md"), (("--update",), "_index/own.json")):
+                with self.subTest(copier=label, flags=flags):
+                    target, _ = self._target(f"nonempty-{label}-{len(flags)}")
+                    (target / ".claude/commands/plan.md").write_text("stale: rewritten if the run started\n")
+                    (target / SHIPPED_FILE).unlink()
+                    (target / SHIPPED_FILE / inside).parent.mkdir(parents=True)
+                    (target / SHIPPED_FILE / inside).write_text("the project's own\n")
+                    self._assert_stopped(target, SHIPPED_FILE, *flags, path=path)
+                    shutil.rmtree(target / MEMORY)
+                    (target / MEMORY).write_text("a file\n")
+                    self._assert_stopped(target, MEMORY, *flags, path=path)
+
+    @unittest.skipIf(os.geteuid() == 0, "root may write everywhere")
+    def test_a_folder_closed_for_writing_stops_the_run_before_the_first_write(self) -> None:
+        """TL-T1032-03: in docs/ and implementation/, each with something that the run has to write there."""
+        cases = (((), "docs", "docs/plans"), ((), "docs/wiki", "docs/wiki"), (("--update",), "docs/tasks", None),
+                 ((), "implementation", "implementation/__init__.py"), ((), MEMORY, SHIPPED_FILE),
+                 (("--update",), "implementation/runtime", MEMORY), (("--update", "--dry-run"), "docs", "docs/plans"))
+        for label, path in self.copiers():
+            for n, (flags, closed, missing) in enumerate(cases):
+                with self.subTest(copier=label, flags=flags, closed=closed):
+                    target, _ = self._target(f"closed-{label}-{n}")
+                    (target / ".claude/commands/plan.md").write_text("stale: rewritten if the run started\n")
+                    if missing == closed:
+                        next(p for p in (target / closed).iterdir() if p.is_file()).unlink()
+                    elif missing and (target / missing).is_dir():
+                        shutil.rmtree(target / missing)
+                    elif missing:
+                        (target / missing).unlink()
+                    (target / closed).chmod(0o555)
+                    self.addCleanup((target / closed).chmod, 0o755)
+                    self._assert_stopped(target, closed, *flags, path=path)
+
+    @unittest.skipIf(os.geteuid() == 0, "root may write everywhere")
+    def test_a_closed_folder_in_which_nothing_has_to_be_written_is_no_reason_to_stop(self) -> None:
+        for label, path in self.copiers():
+            for flags in ((), ("--update",), ("--projections-only",)):
+                with self.subTest(copier=label, flags=flags):
+                    target, _ = self._target(f"quiet-{label}-{len(flags)}{''.join(flags)}")
+                    closed = ["docs", "docs/wiki", "implementation", MEMORY]
+                    if flags == ("--projections-only",):
+                        shutil.rmtree(target / "docs/tasks")
+                        closed.append("implementation/runtime")
+                    for rel in closed:
+                        (target / rel).chmod(0o555)
+                        self.addCleanup((target / rel).chmod, 0o755)
+                    proc = run_installer(INSTALLER, target, "--platform", "claude-code", *flags, path=path)
+                    self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+
+    def test_a_ledger_that_update_cannot_rewrite_stops_the_run_before_the_first_write(self) -> None:
+        target, _ = self._target("ledger")
+        (target / "docs/tasks/active-tasks.md").write_bytes(b"\xff\xfe not text\n")
+        before = _snapshot(target)
+        proc = run_installer(INSTALLER, target, "--platform", "claude-code", "--update")
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertIn("are still in place", proc.stderr)
+        self.assertIn("merge-task-docs: failed", proc.stderr)
+        self.assertEqual(_snapshot(target), before)
+
+    def test_a_dropped_ledger_row_is_named_once(self) -> None:
+        """TL-T1032-06: the check before the first write finds it too. A dry run has only that check."""
+        target, _ = self._target("dropped")
+        ledger = target / "docs/tasks/active-tasks.md"
+        ledger.write_text("| ID | Title |\n|---|---|\n| T001 | kept |\n| X-9 | dropped |\n")
+        for flags in (("--dry-run",), ()):
+            with self.subTest(flags=flags):
+                proc = run_installer(INSTALLER, target, "--platform", "claude-code", "--update", *flags)
+                self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+                self.assertEqual(proc.stderr.count("dropping non-conforming task row"), 1, proc.stderr)
+
+    def test_an_update_without_an_install_creates_nothing(self) -> None:
+        target = self.tmp / "no-install"
+        for flag in ("--update", "--projections-only"):
+            proc = run_installer(INSTALLER, target, "--platform", "claude-code", flag)
+            self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+            self.assertIn("requires an existing emage.code install", proc.stderr)
+            self.assertNotIn("still in place", proc.stderr, "there are no old versions")
+            self.assertFalse(target.exists())
+
+    def test_a_refused_first_install_does_not_speak_of_old_versions(self) -> None:
+        """TL-T1032-05: the AGENTS.md is the project's own. One record or one manifest of ours changes that."""
+        target = self.tmp / "first"
+        (target / ".claude/agents/qa-engineer.md").mkdir(parents=True)
+        (target / "AGENTS.md").write_text("mine\n")
+        proc = run_installer(INSTALLER, target, "--platform", "claude-code")
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertIn("Nothing was written.", proc.stderr)
+        self.assertNotIn("still in place", proc.stderr)
+        for rel in (".emage-code-files.json", ".clinerules/.emage-code-files.json", ".codex/.generated-manifest.json"):
+            with self.subTest(rel=rel):
+                (target / rel).parent.mkdir(exist_ok=True)
+                shutil.copy(self.fresh / rel, target / rel)
+                proc = run_installer(INSTALLER, target, "--platform", "claude-code")
+                self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+                self.assertIn("are still in place", proc.stderr)
+                (target / rel).unlink()
+
+    def test_nothing_makes_way_in_an_assistant_folder(self) -> None:
+        for label, path in self.copiers():
+            for case in CASES:
+                target, outside = self._target(f"own-{case}-{label}")
+                rel = self._plant(target, outside, case, OWN_FILE, OWN_DIR)
+                for flags in ((), ("--update",), ("--projections-only",), ("--dry-run",)):
+                    with self.subTest(copier=label, case=case, flags=flags):
+                        self._assert_stopped(target, rel, *flags, path=path)
+                        self.assertEqual((outside / "o.txt").read_text(), OUTSIDE_TEXT)
+                        self.assertEqual(sorted(_paths(outside)), ["d", "o.txt"])
 
     def test_dry_run_writes_nothing(self) -> None:
         for label, path in self.copiers():
@@ -132,28 +230,6 @@ class TestConflictsResolvedAsRsyncDoes(_CopierMatrix):
                 if label == "cp":  # the plan names the replacements it would make
                     self.assertIn(f"DRY-RUN: rm -f {target}/{SHIPPED_FILE}\n", proc.stdout)
                     self.assertIn(f"DRY-RUN: rm -f {target}/{SHIPPED_DIR}\n", proc.stdout)
-
-    def test_update_refuses_a_kept_path_below_a_shipped_file(self) -> None:
-        """sync_tree_into: the target's own mcp.json (excluded, so kept) sits in
-        a directory where the source ships a file. rsync refuses; the fallback
-        used to delete the tree and then fail, losing the kept file."""
-        for label, path in self.copiers():
-            with self.subTest(copier=label):
-                target, _ = self._target(f"kept-{label}")
-                (target / SHIPPED_FILE).unlink()
-                (target / SHIPPED_FILE).mkdir()
-                (target / SHIPPED_FILE / "mcp.json").write_text('{"own": true}\n')
-                tree = target / ".cline"
-                before, paths = _snapshot(tree), _paths(tree)
-                proc = run_installer(INSTALLER, target, "--platform", "all", "--update",
-                                     path=path)
-                self.assertNotEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-                self.assertEqual((target / SHIPPED_FILE / "mcp.json").read_text(),
-                                 '{"own": true}\n')
-                if label == "cp":
-                    self.assertIn("the target has a directory that is not empty", proc.stderr)
-                    self.assertEqual(_snapshot(tree), before, "the fallback wrote to .cline/")
-                    self.assertEqual(_paths(tree), paths)
 
 
 # --- Differential: the tree writers against real rsync ----------------------

@@ -2,13 +2,13 @@
 
 **ID:** T1031
 **Owner:** orchestrator
-**Status:** in_progress
+**Status:** done
 **Priority:** P1
 **Tier:** standard
 **Depends on:** T1029
 **Affects:** —
 **Created:** 2027-01-01
-**Completed:** —
+**Completed:** 2027-01-01
 **Based on:** docs/plans/plan-242-installer-own-files.md
 
 ## Objective

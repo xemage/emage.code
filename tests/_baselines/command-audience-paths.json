@@ -66,11 +66,6 @@
       "command": "/skillify",
       "path": "implementation/scripts/sync.mjs",
       "reason": "Authoring branch by design (T532): the regeneration command in the authoring row's 'Then' cell, and the 'In an authoring checkout' explanatory bullet."
-    },
-    {
-      "command": "/skillify",
-      "path": "scripts/install.sh",
-      "reason": "Target row, but not a dependency: it names the upstream installer (run from the user's emage.code checkout, not the target) only so the agent can warn the user that `--update` replaces the platform trees; no step reads or runs it in the target."
     }
   ]
 }

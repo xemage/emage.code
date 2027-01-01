@@ -3,11 +3,10 @@
 
 Called by scripts/install.sh (authoring_only_paths) as
 
-    python3 -I scripts/authoring-only-paths.py MANIFEST PLATFORMS_DIR TREE [KEPT_NAME ...]
+    python3 -I scripts/authoring-only-paths.py MANIFEST PLATFORMS_DIR TREE
 
 MANIFEST is the tree's generated ``.generated-manifest.json``, PLATFORMS_DIR is
-``implementation/platforms``, TREE is the tree's directory name (``.claude``) and each
-KEPT_NAME is a project-local name that the installer keeps in the target tree.
+``implementation/platforms`` and TREE is the tree's directory name (``.claude``).
 
 Fails closed (exit 1, one ``error:`` line on stderr, nothing on stdout): the list is only
 printed when every check passes, so a bad list can never be read as a shorter one.
@@ -16,9 +15,8 @@ printed when every check passes, so a bad list can never be read as a shorter on
   list of strings (the generator always writes both), and a plain ``platform`` name.
 * ``PLATFORMS_DIR/<platform>.json`` must name TREE as its ``outputDir``.
 * Each entry must be a plain relative path (no ``.`` or ``..`` component), be listed in
-  ``files``, lie directly in the platform's commands directory (``fileMap.commands.dir``; a
-  platform without one may list nothing) and have no component that is a KEPT_NAME (the
-  installer's rsync ``--exclude=<name>`` matches a kept name at any depth; SEC-T938-01).
+  ``files`` and lie directly in the platform's commands directory (``fileMap.commands.dir``; a
+  platform without one may list nothing).
   Where commands are generated as skills (``fileMap.commands.skillPrefix``, T1007) the entry
   must be ``<dir>/<prefix><name>/SKILL.md`` instead: the same folder holds the real skills.
 """
@@ -81,7 +79,7 @@ def _command_pattern(data: dict, platforms_dir: str, tree: str, manifest: str) -
     return re.compile(f"{re.escape(directory)}/{re.escape(prefix)}[^/]+/SKILL\\.md")
 
 
-def _check_entry(rel: str, files: set[str], command: re.Pattern | None, kept: set[str]) -> str | None:
+def _check_entry(rel: str, files: set[str], command: re.Pattern | None) -> str | None:
     """The reason entry ``rel`` is refused, or None."""
     parts = rel.split("/")
     if not SAFE.fullmatch(rel) or "." in parts or ".." in parts:
@@ -90,33 +88,29 @@ def _check_entry(rel: str, files: set[str], command: re.Pattern | None, kept: se
         return "is not listed in files"
     if command is None or not command.fullmatch(rel):
         return "is not a file directly in the platform's commands directory"
-    # install_tree_into passes each kept name as rsync --exclude=<name>, which matches the last
-    # component at any depth, so every component is checked, not only the first (SEC-T938-01).
-    if any(part in kept for part in parts):
-        return "is under a project-local name that the installer keeps"
     return None
 
 
-def authoring_only_paths(manifest: str, platforms_dir: str, tree: str, kept: set[str]) -> list[str]:
+def authoring_only_paths(manifest: str, platforms_dir: str, tree: str) -> list[str]:
     data = _load_object(manifest, manifest)
     entries = _string_list(data, "authoringOnly", manifest)
     files = set(_string_list(data, "files", manifest))
     command = _command_pattern(data, platforms_dir, tree, manifest)
     for rel in entries:
-        reason = _check_entry(rel, files, command, kept)
+        reason = _check_entry(rel, files, command)
         if reason:
             raise ListError(f"{manifest}: authoringOnly entry {rel!r} {reason}")
     return entries
 
 
 def main(argv: list[str]) -> int:
-    if len(argv) < 3:
-        print("usage: authoring-only-paths.py MANIFEST PLATFORMS_DIR TREE [KEPT_NAME ...]",
+    if len(argv) != 3:
+        print("usage: authoring-only-paths.py MANIFEST PLATFORMS_DIR TREE",
               file=sys.stderr)
         return 2
-    manifest, platforms_dir, tree, *kept = argv
+    manifest, platforms_dir, tree = argv
     try:
-        entries = authoring_only_paths(manifest, platforms_dir, tree, set(kept))
+        entries = authoring_only_paths(manifest, platforms_dir, tree)
     except ListError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1

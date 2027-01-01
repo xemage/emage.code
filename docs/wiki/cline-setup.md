@@ -27,8 +27,15 @@ This installs, into your target project root:
 Also plain `AGENTS.md` at your project root — Cline auto-detects this file
 natively for cross-tool compatibility (confirmed during the platform
 integration work for this release), so no additional projection step is
-required to get workspace conventions loaded. An `AGENTS.md` that emage.code
-did not write is saved as `AGENTS.md.before-emage-code` before it is replaced.
+required to get workspace conventions loaded. Every run replaces `AGENTS.md`. One
+that you wrote or changed is saved first as `AGENTS.md.before-emage-code`, but
+Cline does not read the copy.
+
+**Your own rules** stand in `.clinerules/`, in a file with a name of your own, for
+example `.clinerules/our-project.md`. Without `paths` in the frontmatter the rule
+is always active. Your own skills stand in `.cline/skills/`. An update keeps both
+([Quick Start](quick-start#where-your-own-rules-stand)). Put the record files
+`.emage-code-files.json` under version control.
 
 **Scope note — subagents and slash commands are not included in this release.**
 emage.code ships 28 specialist subagents and 18 slash commands to other
@@ -133,7 +140,7 @@ none of them and keeps `GITLAB_PERMISSION_MODE`). What to use instead: `implemen
 "Server-side limits".
 
 **After an update:** `scripts/install.sh --update` changes only the files in your
-project. Compare the entries in Cline's own configuration with the new
+project, and prints a note about this. Compare the entries in Cline's own configuration with the new
 `.cline/mcp.json` and take over the new versions, first of all those of `gitlab`
 and `playwright`. Otherwise Cline goes on with the old servers.
 

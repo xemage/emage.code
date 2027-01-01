@@ -2,7 +2,7 @@
 
 **ID:** T1032
 **Owner:** devops-engineer
-**Status:** pending
+**Status:** done
 **Priority:** P1
 **Tier:** standard
 **Depends on:** T1030, T1031

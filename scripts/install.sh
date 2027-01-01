@@ -4,8 +4,7 @@ set -euo pipefail
 
 # SEC-005 (T672): nothing this installer creates is group- or world-writable, whatever the
 # source tree's modes or the caller's umask: the mask only ever gets stricter (OR 022).
-# rsync -a copies source modes verbatim and is held to the same rule by --chmod=go-w.
-ORIG_UMASK="$(umask)"
+# rsync gives a new file the source's mode and is held to the same rule by --chmod=go-w.
 umask "$(printf '%04o' $(( 8#$(umask) | 8#022 )))"
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -15,9 +14,8 @@ IMPLEMENTATION="${REPO_ROOT}/implementation"
 # --platform validation, the `all` expansion, list_managed_paths and the dispatch below are all
 # derived from it; a test compares it with the outputDir-bearing manifests in
 # implementation/platforms/*.json. Adding a platform means adding it here, to
-# platform_managed_paths, platform_mcp_config, platform_generated_trees, platform_owns_files_only
-# and an install_<name> function (dashes as underscores) -- a missing piece fails closed (exit 70),
-# it is never skipped.
+# platform_managed_paths, platform_mcp_config, platform_generated_trees and an install_<name>
+# function (dashes as underscores) -- a missing piece fails closed (exit 70), it is never skipped.
 SUPPORTED_PLATFORMS=(github opencode claude-code cline codex antigravity)
 
 # Prints $@ joined with ", " (for messages).
@@ -45,12 +43,11 @@ EOF
   printf '%s | ' "${SUPPORTED_PLATFORMS[@]}"
   printf 'all (default: all)\n'
   cat <<'EOF'
-  -u, --update         Update an existing install. Replaces the platform trees, EXCEPT
-                       project-local files the harness never ships and therefore does not
-                       own: each platform's MCP/settings config, .claude/settings.json and
-                       .claude/settings.local.json, and .github's workflows, issue/PR
-                       templates, CODEOWNERS, dependabot.yml, FUNDING.yml and
-                       copilot-instructions.md. In docs/tasks/, each existing task ledger
+  -u, --update         Update an existing install. In the assistant folders it does what a plain
+                       install does, see "Your own files". implementation/runtime/memory,
+                       security and handoff hold programs of emage.code and are replaced
+                       as a whole: a file of yours in them is deleted, except a search
+                       index in _index/. In docs/tasks/, each existing task ledger
                        (active-tasks.md, completed-tasks.md) is always rewritten: rows of
                        its task table that are not T<NNN> task rows are dropped (with a
                        warning), line endings become LF and a missing final newline is
@@ -58,31 +55,32 @@ EOF
                        record -- but a ledger with no task table at all is replaced by the
                        template, keeping only its task rows. Every other docs/ file is
                        seeded when missing and otherwise left alone.
-                       .agents/ and .codex/ are not replaced; see "Codex and Antigravity".
                        Refused at the emage.code repository root; use --projections-only.
-  --projections-only   Refresh ONLY the derived harness of an existing install: the platform
-                       trees (with the same project-local exceptions as --update), their
-                       MCP configs (merged, as --update does), AGENTS.md and CLAUDE.md. It
+  --projections-only   Refresh ONLY the derived harness of an existing install: our files in
+                       the assistant folders, AGENTS.md, CLAUDE.md and the MCP configs
+                       (merged, as --update does). It
                        never writes or deletes anything under the target's docs/ -- the
-                       task ledgers included -- or its implementation/. Mutually exclusive
-                       with --update. The only mode permitted at the emage.code repository
-                       root, and there only with --platform all.
+                       task ledgers included -- or its implementation/. Mutually
+                       exclusive with --update.
+                       The only mode permitted at the emage.code repository root, and
+                       there only with --platform all.
   -n, --dry-run        Print actions without copying
   -h, --help           Show this help
 
-Your own files: without --update, a file that exists in docs/ stays as it is, the task ledgers
-included; only missing files are added. AGENTS.md and, for Claude Code, CLAUDE.md belong to emage.code
-and are replaced in every mode. One that emage.code did not write is saved first, with a note, as
-AGENTS.md.before-emage-code or CLAUDE.md.before-emage-code.
-
-Codex and Antigravity: .codex/ (Codex) and .agents/ (Antigravity; Codex reads its skills there)
-belong to the client and may hold skills, agents and settings of your own. In every mode the
-installer writes only its own files there, lists them in .emage-code-files.json in each of the two
-folders, and removes only a listed file that emage.code no longer ships. Keep that file under version
-control. A file of yours at a path the installer needs stops the run before anything is written.
-A listed file that you changed is replaced, with a note; one that emage.code no longer ships stays.
+Your own files: .github/, .opencode/, .claude/, .cline/, .clinerules/, .codex/ (Codex) and .agents/
+(Antigravity; Codex reads its skills there) belong to your project. In every mode the installer writes
+only its own files there and lists them in .emage-code-files.json in each folder. It removes only a file
+of its own that emage.code no longer ships. Keep these lists under version control. A listed file that
+you changed is replaced, with a note; one that emage.code no longer ships stays, with a note. A file of
+yours at a path that the installer needs stops the run before anything is written.
+An install of v14.0.0 or older has no such list. The first run then saves each file at a path of ours
+that it cannot recognise below .emage-code-saved/, names it and replaces it.
+AGENTS.md and, for Claude Code, CLAUDE.md belong to emage.code and are replaced in every mode. One that
+you wrote or changed is saved first, with a note, as AGENTS.md.before-emage-code or
+CLAUDE.md.before-emage-code. Without --update, a file that exists in docs/ stays as it is, the task
+ledgers included; only missing files are added.
 In .codex/config.toml the installer owns one block between two marker comments. A server that you
-define outside the block wins over the generated one. Needs Python 3.11 or newer.
+define outside the block wins over the generated one. Codex needs Python 3.11 or newer.
 
 MCP/settings configs (.vscode/mcp.json, .opencode/opencode.json, .mcp.json,
 .cline/mcp.json, .agents/mcp_config.json): an existing one is MERGED in every mode, a plain
@@ -100,8 +98,8 @@ Symlinks: any symlink at a managed target path, or at one of its parent director
 a task ledger, ...), is refused before anything is written -- even one that points
 inside the target. Do not run the installer as root into a directory that other users
 can write to: a link planted between the check and the write is not detected. Do not install
-into such a directory at all: --update replaces a tree by building a sibling next to it
-(<tree>.emage-new.<pid>) and renaming it over the old one, which another user could race.
+into such a directory at all: --update can replace a folder in implementation/runtime/ by building a
+sibling next to it (<tree>.emage-new.<pid>) and renaming it over the old one, which another user could race.
 
 Examples:
   scripts/install.sh --target ~/projects/my-app --platform claude-code
@@ -233,7 +231,10 @@ fi
 case "${TARGET%%/*}" in
   *:*)
     echo "error: --target has a colon before the first '/', and rsync would take it for another computer." >&2
-    echo "  For a folder with this name write ./$(ascii_printable "$TARGET"). Nothing was written." >&2
+    case "$TARGET" in
+      [A-Za-z]:[/\\]*) echo "  A drive of Windows is written /c/folder in Git Bash, not C:/folder. Nothing was written." >&2 ;;
+      *) echo "  For a folder with this name write ./$(ascii_printable "$TARGET"). Nothing was written." >&2 ;;
+    esac
     exit 1
     ;;
 esac
@@ -388,9 +389,7 @@ fi
 
 if [[ "$PROJECTIONS_ONLY" -eq 1 ]]; then
   # --projections-only reuses --update's semantics for everything it runs:
-  # trees are replaced with stale-file deletion (sync_tree_into, honouring the
-  # project-local excludes) and MCP configs are merged, not overwritten
-  # (merge_or_copy_mcp_json). What it does NOT run is decided in
+  # an existing install is required and MCP configs are merged. What it does NOT run is decided in
   # install_common, and enforced again inside install_docs and
   # install_mcp_server_runtime.
   UPDATE=1
@@ -412,11 +411,12 @@ run() {
 
 # --- Managed-path guard (T636, audit SEC-001) --------------------------------
 #
-# rsync -a, rsync --delete, cp and the Python writers all follow a symlink at a
-# managed target path. With <target>/.claude a symlink to a directory outside the
-# target, `--update` deleted that directory's files and wrote the harness into
-# it. The same holds for docs, implementation, .vscode and every single-file write
-# (.mcp.json, CLAUDE.md, AGENTS.md, the ledgers, the MCP/settings configs).
+# A writer that follows a symlink at a managed target path writes outside the
+# target: rsync and cp for docs/ and the three folders in implementation/runtime/
+# (only these three are replaced as a whole under --update), and the single-file
+# writes (AGENTS.md, CLAUDE.md, the ledgers, the MCP configs). The assistant folders
+# are written file by file by install-owned-tree.py, which checks for links itself;
+# they are checked here too, so that a refusal comes before the first write.
 #
 # refuse_unsafe_path is the one check. It takes a path at or below $TARGET and
 # exits 1, before writing anything, when
@@ -458,8 +458,8 @@ refuse_unsafe_path() {
       echo "error: refusing to write through a symlink: $(printable "$cur")" >&2
       echo "  It is a managed path of the install (or one of its parent directories) and is a symbolic" >&2
       echo "  link to $(printable "$(readlink -- "$cur" || echo '?')")." >&2
-      echo "  rsync, cp and the merge scripts would write, and under --update delete, files at its" >&2
-      echo "  destination, which may lie outside the target. Nothing was written." >&2
+      echo "  The installer would write, and for some paths also remove, files at its destination," >&2
+      echo "  which may lie outside the target. Nothing was written." >&2
       echo "  Replace the link with a real directory or file, or point --target at the directory it" >&2
       echo "  resolves to, and re-run." >&2
       exit 1
@@ -526,42 +526,6 @@ platform_mcp_config() {
   esac
 }
 
-# "yes" when the trees of platform $1 are the client's own folders, in which emage.code owns only
-# the files it recorded (ADR-019 D6), "no" when it owns the whole tree. A platform the map does not
-# know must not fall into either group.
-platform_owns_files_only() {
-  case "$1" in
-    github | opencode | claude-code | cline) printf 'no\n' ;;
-    codex | antigravity) printf 'yes\n' ;;
-    *) internal_unknown_platform "$1" ;;
-  esac
-}
-
-# Prints the selected platforms whose trees are the client's own, one per line.
-selected_owned_file_platforms() {
-  local p
-  while IFS= read -r p; do
-    if [[ "$(platform_owns_files_only "$p")" == "yes" ]]; then printf '%s\n' "$p"; fi
-  done < <(selected_platforms)
-}
-
-# Prints the trees of those platforms, each once (Codex and Antigravity share .agents).
-selected_owned_file_trees() {
-  local p
-  while IFS= read -r p; do platform_generated_trees "$p"; done < <(selected_owned_file_platforms) | sort -u
-}
-
-# Prints the trees that a refresh replaces as a whole: those of the other selected platforms. Cline's rules
-# have a tree of their own beside its generated one.
-selected_replaced_trees() {
-  local p
-  while IFS= read -r p; do
-    if [[ "$(platform_owns_files_only "$p")" == "yes" ]]; then continue; fi
-    platform_generated_trees "$p"
-    if [[ "$p" == "cline" ]]; then printf '%s\n' .clinerules; fi
-  done < <(selected_platforms)
-}
-
 # A platform in SUPPORTED_PLATFORMS that one of the per-platform maps does not know is an
 # installer bug, never a reason to skip it silently.
 internal_unknown_platform() {
@@ -607,7 +571,7 @@ docs_managed_paths() {
 # on them.
 list_managed_paths() {
   local p
-  printf '%s\n' AGENTS.md
+  printf '%s\n' AGENTS.md .emage-code-files.json
   if [[ "$PROJECTIONS_ONLY" -ne 1 ]]; then
     printf '%s\n' docs docs/tasks docs/tasks/active-tasks.md docs/tasks/completed-tasks.md \
       implementation implementation/__init__.py implementation/runtime \
@@ -647,6 +611,85 @@ guard_docs_types() {
   rm -f "$list"
 }
 
+# The same for the three folders of implementation/runtime/. What is in the way there is replaced, except a
+# folder in the place of a file that is not empty (without --update) or that holds an excluded name (with it).
+guard_runtime_types() {
+  if [[ "$PROJECTIONS_ONLY" -eq 1 ]]; then return 0; fi
+  local d list p rel
+  for d in memory security handoff; do
+    rel="implementation/runtime/$d"
+    if [[ -e "$TARGET/$rel" && ! -d "$TARGET/$rel" ]]; then refuse_other_type "$rel" file folder; fi
+    make_temp_file
+    list="$MADE_TEMP"
+    list_source_paths "$IMPLEMENTATION/runtime/$d" "$list" _index __pycache__
+    while IFS= read -r -d '' p; do
+      rel="implementation/runtime/$d/${p#"$IMPLEMENTATION/runtime/$d/./"}"
+      if [[ -d "$p" || ! -d "$TARGET/$rel" || -L "$TARGET/$rel" ]] || dir_is_empty "$TARGET/$rel"; then continue; fi
+      if [[ "$UPDATE" -eq 1 ]]; then
+        exclude_hits "$TARGET/$rel" _index __pycache__
+        if [[ "${#EXCLUDE_HITS[@]}" -eq 0 ]]; then continue; fi
+      fi
+      refuse_other_type "$rel" folder file
+    done <"$list"
+    rm -f "$list"
+  done
+}
+
+# TL-T1032-03: docs/ or implementation/ closed for writing stopped the run after the assistant folders were
+# written. This looks at every folder in which the run creates or replaces something. Not seen: a closed folder
+# from which --update only removes files. The assistant folders are checked by install-owned-tree.py.
+guard_write_access() {
+  if [[ "$PROJECTIONS_ONLY" -eq 1 ]]; then return 0; fi
+  local d
+  # Every ledger is written anew with --update.
+  if [[ "$UPDATE" -eq 1 ]]; then refuse_closed_folder docs/tasks/active-tasks.md; fi
+  refuse_closed_folders docs "${DOCS_EXCLUDES[@]}"
+  if [[ ! -f "$TARGET/implementation/__init__.py" ]]; then refuse_closed_folder implementation/__init__.py; fi
+  for d in memory security handoff; do
+    if [[ "$UPDATE" -eq 1 ]] && ! command -v rsync >/dev/null 2>&1; then
+      refuse_closed_folder "implementation/runtime/$d" # swapped as a whole; its own modes do not matter
+    else
+      refuse_closed_folders "implementation/runtime/$d" _index __pycache__
+    fi
+  done
+}
+
+# refuse_closed_folder for every path of the source of $TARGET/$1, without the excluded names $2.., that is not
+# there yet or, outside docs/ (where what exists stays), differs there.
+refuse_closed_folders() {
+  local tree="$1" src="$IMPLEMENTATION/${1#implementation/}" list p rel
+  shift
+  make_temp_file
+  list="$MADE_TEMP"
+  list_source_paths "$src" "$list" "$@"
+  while IFS= read -r -d '' p; do
+    rel="$tree/${p#"$src/./"}"
+    if folder_is_open "$rel" || [[ -d "$p" && -d "$TARGET/$rel" ]]; then continue; fi
+    if [[ -f "$TARGET/$rel" ]] && { [[ "$tree" == docs ]] || cmp -s -- "$p" "$TARGET/$rel"; }; then continue; fi
+    refuse_closed_folder "$rel"
+  done <"$list"
+  rm -f "$list"
+}
+
+# True when $TARGET/$1 can be created or replaced: its folder, or the nearest one that exists, is open for
+# writing. That folder is left in OPEN_FOLDER.
+folder_is_open() {
+  OPEN_FOLDER="$TARGET/$1"
+  OPEN_FOLDER="${OPEN_FOLDER%/*}"
+  while [[ "$OPEN_FOLDER" != "$TARGET" && ( ! -d "$OPEN_FOLDER" || -L "$OPEN_FOLDER" ) ]]; do
+    OPEN_FOLDER="${OPEN_FOLDER%/*}"
+  done
+  [[ ! -e "$OPEN_FOLDER" || ( -w "$OPEN_FOLDER" && -x "$OPEN_FOLDER" ) ]]
+}
+
+refuse_closed_folder() {
+  if folder_is_open "$1"; then return 0; fi
+  echo "error: no permission to write in:" >&2
+  echo "    $(printable "$OPEN_FOLDER")" >&2
+  echo "  Nothing was written." >&2
+  exit 1
+}
+
 # Stops the run: $TARGET/$1 is a $2, and the install needs a $3.
 refuse_other_type() {
   echo "error: $(printable "$TARGET/$1") is a $2, but emage.code needs a $3 there." >&2
@@ -657,9 +700,11 @@ refuse_other_type() {
 # T682 (N-7): a run killed (SIGKILL, power loss) between the two renames of replace_tree_by_swap leaves
 # the user's previous tree as <dest>.emage-old.<pid> and no <dest> at all; one killed during the copy
 # leaves <dest>.emage-new.<pid>. The names carry the dead run's pid, so the per-run check of the next
-# swap never sees them. Left alone, the next run would install a fresh tree and carry over none of the
-# project-local files the old one held (a .claude/settings.json), and a later sweep or a hand-run `rm`
-# could remove the only copy. A stale sibling is therefore REFUSED, not warned about: nothing is written
+# swap never sees them. Only the three folders in implementation/runtime/ are swapped now; an interrupted
+# update of an older release can have left such a tree for an assistant folder too, so every managed path
+# is checked. Left alone, the next run would install a fresh tree and carry over none of the project's own
+# files the old one held (a search index `_index/`, or in an assistant folder of an older release the
+# project's own agents), and a later sweep or a hand-run `rm` could remove the only copy. A stale sibling is therefore REFUSED, not warned about: nothing is written
 # (dry-run included), nothing is adopted or deleted, and the message says what each one is and what to do.
 # T684 (SEC-T682-03): the names are shown with the byte-wise ascii_printable (the locale-dependent printable
 # let a bidi override through in a UTF-8 locale), and the restore hint is `[ ! -e DEST ] && mv -- OLD DEST`
@@ -850,6 +895,43 @@ copy_contents_excluding() {
   done
 }
 
+# Copies the file $1 to $2 through a new file beside it: $2 is complete or not there, and a link is replaced,
+# never followed (ADR-020 D6). A file that exists keeps its mode, less write access for group and others; the new
+# one is open to the owner only until it is complete.
+copy_in_one_step() {
+  local tmp mode
+  mode="$(printf '%04o' $((8#666 & ~8#$(umask))))"
+  if [[ -f "$2" && ! -L "$2" ]]; then mode="$(mode_of "$2")"; fi
+  tmp="$(mktemp "$2.emage-new.XXXXXX")"
+  TEMP_FILES+=("$tmp")
+  cat "$1" >"$tmp"
+  if [[ -n "$mode" ]]; then chmod "$(printf '%04o' $((8#$mode & ~8#022)))" "$tmp"; fi
+  mv -f ${MV_T[@]+"${MV_T[@]}"} -- "$tmp" "$2"
+}
+
+# The cp half of copy_tree_into: $1 into $2, without the excluded names $3... cp never writes over a file, because
+# what it does to the mode differs: GNU and BSD keep it, and the cp of Alpine makes a new file, which opened one
+# that the user had closed (SEC-T1032-01). As with rsync, a file with our content is left alone, another one is
+# replaced with its mode kept, and only what is missing is copied.
+copy_over_existing() {
+  local src="$1" dest="$2" list p rel
+  shift 2
+  exclude_hits "$src" "$@"
+  local skip=(${EXCLUDE_HITS[@]+"${EXCLUDE_HITS[@]}"})
+  make_temp_file
+  list="$MADE_TEMP"
+  list_source_paths "$src" "$list" "$@"
+  while IFS= read -r -d '' p; do
+    rel="${p#"$src/./"}"
+    if [[ -L "$p" || ! -f "$p" ]]; then continue; fi
+    if [[ ! -L "$dest/$rel" && ! -f "$dest/$rel" ]]; then continue; fi
+    skip+=("$rel") # a link that came after make_way_for_source is replaced, not followed
+    if [[ -L "$dest/$rel" ]] || ! cmp -s -- "$p" "$dest/$rel"; then run copy_in_one_step "$p" "$dest/$rel"; fi
+  done <"$list"
+  rm -f "$list"
+  copy_contents_excluding -r "$src" "$dest" ${skip[@]+"${skip[@]}"}
+}
+
 # --- Type conflicts: one meaning under both copiers (T559) -------------------
 #
 # A path can be one type in src and another in dest: a file where dest has a
@@ -998,6 +1080,31 @@ make_way_for_source() {
   done
 }
 
+# Takes write access for group and others from what tree $1 has and $2 holds too (SEC-005, SEC-T1032-01): rsync
+# without -p, and cp, leave it on a file that exists. Only our paths, minus the excluded names $3..: another file
+# in $2 is the project's own. `-prune` keeps find at the named paths, and a link is neither followed nor changed.
+# A file of another owner cannot be changed: that is said, and the run, which has written already, goes on. A
+# second look at the modes decides, not an exit code: some file systems ignore chmod and report success.
+close_to_other_writers() {
+  local src="$1" dest="$2" list p still
+  local paths=("$dest") writable=(-prune ! -type l \( -perm -020 -o -perm -002 \))
+  shift 2
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    echo "DRY-RUN: take write access for group and others from the files of emage.code in $(printable "$dest")"
+    return 0
+  fi
+  make_temp_file
+  list="$MADE_TEMP"
+  list_source_paths "$src" "$list" "$@"
+  while IFS= read -r -d '' p; do paths+=("$dest/${p#"$src/./"}"); done <"$list"
+  find "${paths[@]}" "${writable[@]}" -print0 >"$list" || true
+  while IFS= read -r -d '' p; do chmod go-w "$p" || true; done <"$list"
+  rm -f "$list"
+  if ! still="$(find "${paths[@]}" "${writable[@]}" -print)" || [[ -n "$still" ]]; then
+    echo "warning: in $(printable "$dest") other users may still be able to change files of emage.code; check their modes." >&2
+  fi
+}
+
 # Merge source tree into dest without nesting when dest already exists.
 # `cp -r src dest` creates dest/srcname when dest is present; this copies contents.
 # rsync runs with --checksum here and in sync_tree_into (T828, TD-T774-01 / QA-T818-01):
@@ -1018,10 +1125,8 @@ make_way_for_source() {
 # mechanism:
 #   1. Source-side build artifacts that must not leak into a target (e.g.
 #      implementation/runtime/memory/_index/, __pycache__/).
-#   2. Target-side project-local state the harness does not ship and therefore
-#      does not own (e.g. .claude/settings.json, .github/workflows/). These have
-#      no counterpart in $IMPLEMENTATION by design — see sync_tree_into, where
-#      omitting them made `rsync --delete` destroy them on every --update.
+#   2. Target-side state that is the project's own (its search index _index/).
+# rsync runs with -rl, not -a (SEC-T1026-01): -a gives a folder that exists the mode it has in the clone.
 copy_tree_into() {
   local src="$1"
   local dest="$2"
@@ -1031,7 +1136,7 @@ copy_tree_into() {
   if same_tree "$src" "$dest"; then return 0; fi
   run mkdir -p "$dest"
   if command -v rsync >/dev/null 2>&1; then
-    local rsync_args=(-a --checksum --chmod=go-w)
+    local rsync_args=(-rl --checksum --chmod=go-w)
     local e
     for e in ${excludes[@]+"${excludes[@]}"}; do
       if [[ -n "$e" ]]; then rsync_args+=(--exclude="$e"); fi
@@ -1051,24 +1156,18 @@ copy_tree_into() {
     # Type conflicts are resolved first, as rsync resolves them (see "Type
     # conflicts" above): before T559 each one made cp exit 1 part-way through,
     # or write through a symlink in the target.
-    exclude_hits "$src" ${excludes[@]+"${excludes[@]}"}
     make_way_for_source "$src" "$dest" ${excludes[@]+"${excludes[@]}"}
-    copy_contents_excluding -r "$src" "$dest" ${EXCLUDE_HITS[@]+"${EXCLUDE_HITS[@]}"}
+    copy_over_existing "$src" "$dest" ${excludes[@]+"${excludes[@]}"}
   fi
+  close_to_other_writers "$src" "$dest" ${excludes[@]+"${excludes[@]}"}
 }
 
 # Replace dest with source, removing files that no longer exist upstream.
 # Every path named in $3.. (variadic; see "Excluded paths" above -- a name
 # matches at any depth) is left untouched by this whole-tree replace: neither
-# deleted nor overwritten, and never copied from source. Two kinds of path need
-# that, for two different reasons:
-#   - Config files that a later merge step owns (merge_or_copy_mcp_json and its
-#     provenance sidecar), so hand-added content in them is not lost.
-#   - Project-local state the harness never ships, so it has no counterpart in
-#     $IMPLEMENTATION and `rsync --delete` would sweep it: .claude/settings.json
-#     (a host's Bash-permission allowlist) and .github/workflows/ (the target
-#     project's own CI) are the two real cases. This is not hypothetical — it
-#     destroyed .claude/settings.json on every --update until T518.
+# deleted nor overwritten, and never copied from source. Only for the folders of
+# implementation/runtime/: the assistant folders hold files of the user's own and
+# never go through it (ADR-020).
 # rsync --exclude already protects an excluded path from --delete (we never pass
 # --delete-excluded); the no-rsync fallback below reproduces that by hand.
 sync_tree_into() {
@@ -1081,7 +1180,7 @@ sync_tree_into() {
   if same_tree "$src" "$dest"; then return 0; fi
   if command -v rsync >/dev/null 2>&1; then
     run mkdir -p "$dest"
-    local rsync_args=(-a --checksum --chmod=go-w --delete)
+    local rsync_args=(-rl --checksum --chmod=go-w --delete)
     for e in ${excludes[@]+"${excludes[@]}"}; do
       if [[ -n "$e" ]]; then
         rsync_args+=(--exclude="$e")
@@ -1092,6 +1191,7 @@ sync_tree_into() {
     else
       run rsync "${rsync_args[@]}" "$src/" "$dest/"
     fi
+    close_to_other_writers "$src" "$dest" ${excludes[@]+"${excludes[@]}"}  # the other branch makes every file new
   else
     # Which of dest's own paths to keep: every excluded name, at any depth.
     # Top-level ones first, in the caller's order (the pre-T555 fallback's
@@ -1126,6 +1226,8 @@ sync_tree_into() {
 SWAP_BUILD=""
 SWAP_OLD=""
 SWAP_DEST=""
+# 1 while the checks before the first write run (ADR-020 D6, R9): an exit in between is a refusal.
+CHECKING=0
 # 1 only once BOTH renames of the swap have succeeded (T682 SEC-T682-02): swap_cleanup must not infer
 # "the swap completed" from dest existing, which a failed second rename can also leave behind.
 SWAP_DONE=0
@@ -1151,12 +1253,25 @@ detect_mv_flags() {
 }
 detect_mv_flags
 
+# Whether emage.code is in the target: one of our records or, from a release without records, a manifest.
+has_old_version() {
+  local d
+  if [[ -f "$TARGET/.emage-code-files.json" ]]; then return 0; fi
+  for d in .github .opencode .claude .cline .clinerules .agents .codex; do
+    if [[ -f "$TARGET/$d/.emage-code-files.json" || -f "$TARGET/$d/.generated-manifest.json" ]]; then return 0; fi
+  done
+  return 1
+}
+
 swap_cleanup() {
   # A second signal while the cleanup runs (a repeated Ctrl-C, a supervisor's TERM after HUP) would
   # re-enter the signal traps below, whose `exit` cuts the cleanup short and leaves the sibling trees
   # behind (T682 N-3): ignore them until the cleanup is done. Must stay the first command.
   trap '' HUP INT QUIT TERM
   local f
+  if [[ "$CHECKING" -eq 1 ]] && has_old_version; then
+    echo "  The run stopped before the first write. The old versions of emage.code are still in place, without the fixes of the new ones." >&2
+  fi
   # SWAP_OLD is set from before the first rename until the swap is finished. Three states (T682
   # SEC-T682-02): both renames succeeded (SWAP_DONE=1, interrupted before the delete): the old tree is
   # garbage. Not done and dest is missing: the old tree is the only copy, put it back. Anything else
@@ -1245,9 +1360,10 @@ replace_tree_by_swap() {
   # default -- AFTER the copy (T682 N-2): a 555/500/600 old tree would otherwise make the copy into
   # the read-only (or non-searchable) build directory fail, and the update with it.
   if [[ -d "$dest" ]]; then
-    mode="$(stat -c '%a' -- "$dest" 2>/dev/null || stat -f '%Lp' -- "$dest" 2>/dev/null || true)"
+    mode="$(mode_of "$dest")"
     if [[ -n "$mode" ]]; then run chmod "$mode" "$build"; fi
     run chmod go-w "$build"
+    if [[ "$DRY_RUN" -eq 0 ]]; then keep_modes "$dest" "$build" ${keep[@]+"${keep[@]}"}; fi
   fi
   swap_build_into_place "$build" "$dest" "$old"
   SWAP_BUILD=""
@@ -1256,10 +1372,32 @@ replace_tree_by_swap() {
   SWAP_DONE=0
 }
 
-# cp -r of a project-local path the harness keeps ($1 -> $2) under the CALLER's umask, not the
-# tightened one: the file is the project's own, so its group bits are not ours to strip.
+# The mode of $1 in octal (GNU and BusyBox, then BSD), or nothing when it cannot be read.
+mode_of() {
+  stat -c '%a' -- "$1" 2>/dev/null || stat -f '%Lp' -- "$1" 2>/dev/null || true
+}
+
+# Gives every folder and file below $2 the mode of the same one below $1, less write access for group and others
+# (SEC-T1026-01, SEC-T1032-01), as rsync does: one that the user closed stays closed. Not for the kept paths $3..,
+# which copy_kept_path copies with their mode. Deepest first: a closed folder may not be searchable.
+keep_modes() {
+  local old="$1" new="$2" rel mode k
+  shift 2
+  while IFS= read -r -d '' rel; do
+    if [[ -L "$new/$rel" ]]; then continue; fi
+    if [[ -d "$old/$rel" && ! -d "$new/$rel" || -f "$old/$rel" && ! -f "$new/$rel" ]]; then continue; fi
+    for k in "$@"; do
+      case "$rel" in "./$k" | "./$k"/*) continue 2 ;; esac
+    done
+    mode="$(mode_of "$old/$rel")"
+    if [[ -n "$mode" ]]; then chmod "$(printf '%04o' $((8#$mode & ~8#022)))" "$new/$rel"; fi
+  done < <(cd "$old" 2>/dev/null && find . -depth -mindepth 1 \( -type d -o -type f \) -print0 2>/dev/null)
+}
+
+# cp -rp of a project-local path the harness keeps ($1 -> $2): the file is the project's own, so its mode and
+# time are not ours to change.
 copy_kept_path() {
-  (umask "$ORIG_UMASK" && cp -r -- "$1" "$2")
+  cp -rp -- "$1" "$2"
 }
 
 # Merge source tree into dest while preserving existing dest files.
@@ -1316,42 +1454,6 @@ install_tree_into() {
     copy_tree_into "$src" "$dest" ${excludes[@]+"${excludes[@]}"}
   fi
 }
-
-# Project-local paths inside .claude/ that the harness never generates and must
-# therefore never delete. settings.json is the shared, checked-in project
-# settings file (a Bash-permission allowlist among other things);
-# settings.local.json is Claude Code's own per-developer, gitignored override of
-# it. They are the same class of file, created by the client rather than by this
-# repo, and were destroyed by the same single `rsync --delete` sweep — protecting
-# only the one that happened to be reported would leave the identical defect in
-# place for the file Claude Code itself recommends for host-specific permissions.
-CLAUDE_LOCAL_PATHS=(settings.json settings.local.json)
-
-# Project-local paths inside .github/ — GitHub's own reserved, fixed names. The
-# harness ships only agents/, hooks/, instructions/, prompts/, skills/ and
-# .generated-manifest.json there, so everything below belongs to the target
-# project and was being swept by --update. .github/workflows/ is the severe one:
-# an --update silently deleted the target project's entire CI configuration.
-GITHUB_LOCAL_PATHS=(
-  workflows
-  ISSUE_TEMPLATE
-  PULL_REQUEST_TEMPLATE.md
-  PULL_REQUEST_TEMPLATE
-  CODEOWNERS
-  dependabot.yml
-  dependabot.yaml
-  FUNDING.yml
-  copilot-instructions.md
-)
-
-# The generator-owned MCP config of .opencode/ and .cline/ and its provenance sidecar: merged by
-# merge_or_copy_mcp_json, never replaced or deleted by the tree copy.
-OPENCODE_LOCAL_PATHS=(opencode.json opencode.json.provenance.json)
-CLINE_LOCAL_PATHS=(mcp.json mcp.json.provenance.json)
-# The same for .agents/ and .codex/, and the record of install-owned-tree.py. No tree copy runs on
-# these two; the names only keep an authoringOnly list from naming one of them.
-AGENTS_LOCAL_PATHS=(mcp_config.json mcp_config.json.provenance.json .emage-code-files.json)
-CODEX_LOCAL_PATHS=(config.toml config.toml.provenance.json .emage-code-files.json)
 
 require_existing_install() {
   if [[ ! -f "$TARGET/AGENTS.md" ]]; then
@@ -1497,39 +1599,40 @@ notice_previous_gemini_install() {
   echo "  See the Gemini CLI migration item in docs/releases/v11.0.0.md." >&2
 }
 
-# The counterpart of the "replaces ... entirely" warning for the clients' own folders: says which files
-# a refresh can change there. Only for a selected platform; the others do not touch these folders.
-notice_owned_file_trees() {
+# Says what a refresh does to the project's folders, before it does it (ADR-020, TL-T1026-09).
+notice_what_is_replaced() {
   local d
+  if [[ "$PROJECTIONS_ONLY" -ne 1 ]]; then
+    for d in memory security handoff; do
+      if [[ -d "$TARGET/implementation/runtime/$d" ]]; then
+        echo "warning: $MODE_FLAG replaces $(printable "$TARGET")/implementation/runtime/$d entirely. Other files there will be lost." >&2
+      fi
+    done
+  fi
   while IFS= read -r d; do
     if [[ -d "$TARGET/$d" ]]; then
-      echo "note: in $(printable "$TARGET/$d") $MODE_FLAG changes only the files listed in $d/.emage-code-files.json and the generated MCP servers; your own files there stay." >&2
+      echo "note: in $(printable "$TARGET/$d") $MODE_FLAG changes only files of emage.code; your own files there stay." >&2
     fi
-  done < <(selected_owned_file_trees)
+  done < <(selected_trees)
+}
+
+# Prints the assistant folders of the selected platforms, each once (Codex and Antigravity share .agents).
+# Cline's rules have a folder of their own beside its generated one.
+selected_trees() {
+  local p
+  while IFS= read -r p; do
+    platform_generated_trees "$p"
+    if [[ "$p" == "cline" ]]; then printf '%s\n' .clinerules; fi
+  done < <(selected_platforms) | awk '!seen[$0]++'
 }
 
 validate_before_update() {
-  # Pre-flight checks before --update to prevent propagating corrupted state.
-  local d
+  # Read-only notices before --update and --projections-only.
   if [[ "$UPDATE" -eq 1 ]]; then
     notice_previous_cursor_install
     notice_previous_pi_install
     notice_previous_gemini_install
-    # Only the folders that this run replaces (TD-T1027-01): another assistant's stays as it is.
-    while IFS= read -r d; do
-      if [[ -d "$TARGET/$d" ]]; then
-        local exception=""
-        case "$d" in
-          .opencode) exception=" (except $d/opencode.json, which is merged, not overwritten)" ;;
-          .cline) exception=" (except $d/mcp.json, which is merged, not overwritten)" ;;
-          .claude) exception=" (except $d/settings.json and $d/settings.local.json, which are project-local and left untouched)" ;;
-          .github) exception=" (except workflows/, ISSUE_TEMPLATE/, PULL_REQUEST_TEMPLATE*, CODEOWNERS, dependabot.y*ml, FUNDING.yml and copilot-instructions.md, which are project-local and left untouched)" ;;
-        esac
-        echo "warning: $MODE_FLAG replaces $TARGET/$d entirely (rsync --delete)${exception}. Other local edits there will be lost." >&2
-      fi
-    done < <(selected_replaced_trees)
-    notice_owned_file_trees
-    validate_github_agents
+    notice_what_is_replaced
   fi
 }
 
@@ -1544,7 +1647,7 @@ platform_ships_playwright() {
 
 # Before the first write of any mode (T672, SEC-T658-05 b): every existing MCP/settings config of
 # the selected platform(s) -- and its provenance sidecar -- must be valid JSON. The merge would
-# otherwise die with a traceback AFTER the platform tree was replaced. One line naming the file,
+# otherwise die with a traceback AFTER the platform tree was written. One line naming the file,
 # exit 1, nothing written. The Codex TOML goes through its whole merge, short of the write.
 validate_existing_mcp_configs() {
   local p rel
@@ -1567,46 +1670,30 @@ verify_platform_maps() {
   local p map
   while IFS= read -r p; do
     if ! declare -F "install_${p//-/_}" >/dev/null; then internal_unknown_platform "$p"; fi
-    for map in platform_managed_paths platform_mcp_config platform_generated_trees platform_owns_files_only; do
+    for map in platform_managed_paths platform_mcp_config platform_generated_trees; do
       if ! ("$map" "$p") >/dev/null 2>&1; then internal_unknown_platform "$p"; fi
     done
   done < <(selected_platforms)
 }
 
-# --- The clients' own folders: .agents/ and .codex/ (T1007, ADR-019 D6) ---------------------------------
-# Runs scripts/install-owned-tree.py for the platforms $2.. ; $1 is --check, --dry-run or "" (write). It
-# copies the generated files one by one, removes only what an earlier run recorded, and stops when a file
-# of the user's own is in the way. No tree writer above may ever run on these two folders.
+# --- Our files in the assistant folders, AGENTS.md and CLAUDE.md (ADR-019 D6, ADR-020) ------------------
+# Runs scripts/install-owned-tree.py for all selected platforms at once; $1 is --check, --dry-run or ""
+# (write). It copies the generated files one by one, removes only what emage.code wrote, and stops when a
+# file of the user's own is in the way. No tree writer above may ever run on these folders. The check runs
+# before the first write of any mode, so that a file in .codex/ is found before .github/ is written.
 run_owned_tree_helper() {
-  local mode="$1" p
-  shift
-  local args=(--implementation "$IMPLEMENTATION" --target "$TARGET")
-  for p in "$@"; do args+=(--platform "$p"); done
+  local p
+  local args=(--implementation "$IMPLEMENTATION" --target "$TARGET" --instructions "$PLATFORM")
+  while IFS= read -r p; do args+=(--platform "$p"); done < <(selected_platforms)
   if target_is_authoring_checkout; then args+=(--authoring); fi
-  if [[ -n "$mode" ]]; then args+=("$mode"); fi
+  if [[ -n "$1" ]]; then args+=("$1"); fi
   python3 -I "$REPO_ROOT/scripts/install-owned-tree.py" "${args[@]}"
 }
 
-# Before the first write of any mode: every refusal of the helper for all selected platforms at once, so
-# that a file of the user's own in .codex/ is found before .github/ is written.
-check_owned_trees() {
-  local p
-  local owned=()
-  while IFS= read -r p; do owned+=("$p"); done < <(selected_owned_file_platforms)
-  if [[ "${#owned[@]}" -eq 0 ]]; then return 0; fi
-  run_owned_tree_helper --check "${owned[@]}" || exit 1
-}
-
-# The files of platform $1 in its trees. The helper prints its own dry-run lines, which say more than the
-# command line that `run` would print.
+# The helper prints its own dry-run lines, which say more than the command line that `run` would print.
 install_owned_files() {
-  local rel
-  while IFS= read -r rel; do refuse_unsafe_path "$TARGET/$rel"; done < <(platform_managed_paths "$1")
-  if [[ "$DRY_RUN" -eq 1 ]]; then
-    run_owned_tree_helper --dry-run "$1"
-  else
-    run_owned_tree_helper "" "$1"
-  fi
+  guard_managed_paths
+  if [[ "$DRY_RUN" -eq 1 ]]; then run_owned_tree_helper --dry-run; else run_owned_tree_helper ""; fi
 }
 
 # Merges the generated Codex config $1 (relative to $IMPLEMENTATION and $TARGET); $2 (optional) is
@@ -1620,6 +1707,18 @@ merge_codex_toml() {
     args+=(--dry-run)
   fi
   python3 -I "$REPO_ROOT/scripts/merge-codex-toml.py" "${args[@]}"
+}
+
+# Before the first write: a ledger that --update cannot rewrite (not UTF-8, a link at the name of its backup).
+# Its warnings on dropped rows are shown only when it fails or in a dry run: otherwise the merge itself prints
+# them (TL-T1032-06).
+check_task_docs() {
+  if [[ "$PROJECTIONS_ONLY" -eq 1 || "$UPDATE" -eq 0 ]]; then return 0; fi
+  local messages status=1
+  if messages="$(python3 "$REPO_ROOT/scripts/merge-task-docs.py" --template-dir "$IMPLEMENTATION/docs/tasks" \
+      --dest-dir "$TARGET/docs/tasks" --dry-run 2>&1 >/dev/null)"; then status=0; fi
+  if [[ -n "$messages" && ( "$status" -ne 0 || "$DRY_RUN" -eq 1 ) ]]; then printf '%s\n' "$messages" >&2; fi
+  return "$status"
 }
 
 merge_task_docs() {
@@ -1663,9 +1762,9 @@ merge_or_copy_mcp_json() {
     fi
     run python3 "${args[@]}"
   else
-    run cp "$src" "$dest"
+    run copy_in_one_step "$src" "$dest"
     if [[ -f "$src_sidecar" ]]; then
-      run cp "$src_sidecar" "$dest_sidecar"
+      run copy_in_one_step "$src_sidecar" "$dest_sidecar"
     fi
   fi
 }
@@ -1710,132 +1809,11 @@ install_docs() {
   fi
 }
 
-# --- AGENTS.md and CLAUDE.md of the project itself (T1026, QA-T1019-05) ---------------------
-# Both files are replaced in every mode. One that emage.code did not write is saved beside itself first.
-
-# Did emage.code, in any release, write $1 (an AGENTS.md or CLAUDE.md)? The marks below are in every AGENTS.md
-# since v5.0.0 and every CLAUDE.md since v6.4.0, the first releases that had them. A project can have a
-# CLAUDE.md of its own that begins with @AGENTS.md, so that line alone is not enough. In doubt the answer is
-# no: a wrong "no" costs one copy, a wrong "yes" the user's text.
-is_emage_instruction_file() {
-  local LC_ALL=C
-  local first
-  first="$(head -n 1 "$1" | tr -d '\000\r')"
-  case "${1##*/}" in
-    AGENTS.md) [[ "$first" == "# emage.code v3 — Workspace Conventions" ]] ;;
-    CLAUDE.md)
-      [[ "$first" == "@AGENTS.md" ]] \
-        && grep -qF "This project follows the emage.code multi-agent protocol" "$1"
-      ;;
-    *) return 1 ;;
-  esac
-}
-
-# Copies the regular file $1 to the new name $2 (SEC-T1026-02). Exit 3: the name is taken, by a file or a link
-# of any kind; exit 1: any other failure, with the reason on stderr. O_EXCL takes the name in one step and
-# follows no link, as _publish_new in merge-task-docs.py does where it cannot link. The copy is 0600 until it
-# is complete; then it gets the owner, mode and time of $1, without write access for group and others. Where
-# the group cannot be kept, or one of the two files has an access list, only the owner may read the copy.
-copy_to_new_name() {
-  python3 -I - "$1" "$2" <<'PY_COPY'
-import os
-import stat
-import sys
-from contextlib import suppress
-
-NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
-
-def has_acl(fd):
-    try:
-        return "system.posix_acl_access" in os.listxattr(fd)
-    except (AttributeError, OSError):
-        return False
-
-def copy(source, out):
-    info = os.fstat(source.fileno())
-    if not stat.S_ISREG(info.st_mode):
-        raise OSError("it is not a regular file")
-    out.write(source.read())
-    out.flush()
-    mode = stat.S_IMODE(info.st_mode) & 0o755
-    for owner in (-1, info.st_uid):  # the group alone first: only root can also give the owner
-        with suppress(OSError):
-            os.fchown(out.fileno(), owner, info.st_gid)
-    if os.fstat(out.fileno()).st_gid != info.st_gid or has_acl(source.fileno()) or has_acl(out.fileno()):
-        mode &= 0o700
-    os.fchmod(out.fileno(), mode)
-    os.utime(out.fileno(), ns=(info.st_atime_ns, info.st_mtime_ns))
-    os.fsync(out.fileno())
-
-try:
-    with open(os.open(sys.argv[1], os.O_RDONLY | os.O_NONBLOCK | NOFOLLOW), "rb") as source:
-        try:
-            new = os.open(sys.argv[2], os.O_WRONLY | os.O_CREAT | os.O_EXCL | NOFOLLOW, 0o600)
-        except FileExistsError:
-            sys.exit(3)
-        try:
-            with open(new, "wb") as out:
-                copy(source, out)
-        except BaseException:
-            os.unlink(sys.argv[2])  # created above with O_EXCL: it is ours
-            raise
-except OSError as exc:
-    sys.exit(f"  reason: {exc.strerror or exc}")
-PY_COPY
-}
-
-# Copies $1, an AGENTS.md or CLAUDE.md that is about to be replaced, to $1.before-emage-code unless emage.code
-# wrote it. The copy takes the first free name (.2, .3 ...), so an earlier one is never overwritten and a link
-# never followed, also when the name is taken while this runs. An equal copy that is there already is enough.
-# The note comes after the copy (TL-T1026-05): a copy that fails stops the run, and nothing was saved.
-save_own_instruction_file() {
-  local file="$1"
-  local copy="$file.before-emage-code"
-  local n=1 status
-  if [[ ! -f "$file" || ! -s "$file" ]] || is_emage_instruction_file "$file"; then return 0; fi
-  while :; do
-    if [[ ! -e "$copy" && ! -L "$copy" ]]; then
-      status=0
-      run copy_to_new_name "$file" "$copy" || status=$?
-      if [[ "$status" -eq 0 ]]; then break; fi
-      if [[ "$status" -ne 3 ]]; then
-        echo "error: could not save $(printable "$file") as $(printable "$copy"); it was not replaced." >&2
-        exit 1
-      fi
-    elif [[ -f "$copy" && ! -L "$copy" ]] && cmp -s "$file" "$copy"; then
-      break
-    fi
-    n=$((n + 1))
-    copy="$file.before-emage-code.$n"
-  done
-  echo "note: replacing the existing $(printable "$file") with the generated one; its content is saved as $(printable "$copy")." >&2
-}
-
-install_agents_doc() {
-  local src="$IMPLEMENTATION/AGENTS.md"
-  local dest="$TARGET/AGENTS.md"
-  refuse_unsafe_path "$dest"
-  save_own_instruction_file "$dest"
-
-  local args=(
-    "$REPO_ROOT/scripts/render_installed_agents.py"
-    --source "$src"
-    --dest "$dest"
-    --platform "$PLATFORM"
-  )
-  if [[ "$DRY_RUN" -eq 1 ]]; then
-    args+=(--dry-run)
-  fi
-  run python3 "${args[@]}"
-}
-
 # --- Authoring-only commands (TD-T671-P5, T725) ------------------------------------------
 # A command declares `audience: authoring | target | both`. sync.mjs keeps every command in the
 # generated trees (the authoring set) and lists the `authoring` ones, relative to the tree, under
-# `authoringOnly` in the tree's .generated-manifest.json. A target project never receives them: after
-# a tree is installed, each listed path is removed from the target tree again. Removing after the
-# copy, rather than passing an rsync --exclude, is what makes --update and --projections-only delete
-# a copy an older install left behind (an excluded path is also protected from --delete).
+# `authoringOnly` in the tree's .generated-manifest.json. A target project never receives them:
+# install-owned-tree.py does not write them, and removes one of ours that an older install left behind.
 #
 # An authoring checkout keeps them. It is recognised by the rule /discover-skills uses: the registry
 # file implementation/registry/index.json exists in the target. Never test for implementation/: the
@@ -1889,44 +1867,19 @@ platform_generated_trees() {
   esac
 }
 
-# Prints, one per line, the project-local names that install_tree_into keeps in the target tree $1
-# (the same arrays the install_<platform> functions pass) or, for .agents and .codex, the files that
-# are merged or written by the installer itself. An authoringOnly entry under one of them
-# is refused (SEC-T725-02): withholding must never delete a file of the project's own.
-tree_kept_names() {
-  case "$1" in
-    .github) printf '%s\n' "${GITHUB_LOCAL_PATHS[@]}" ;;
-    .opencode) printf '%s\n' "${OPENCODE_LOCAL_PATHS[@]}" ;;
-    .claude) printf '%s\n' "${CLAUDE_LOCAL_PATHS[@]}" ;;
-    .cline) printf '%s\n' "${CLINE_LOCAL_PATHS[@]}" ;;
-    .agents) printf '%s\n' "${AGENTS_LOCAL_PATHS[@]}" ;;
-    .codex) printf '%s\n' "${CODEX_LOCAL_PATHS[@]}" ;;
-    *)
-      echo "error: internal: no kept-name list for the tree '$(printable "$1")'; nothing written." >&2
-      exit 70
-      ;;
-  esac
-}
-
 # Prints the authoringOnly paths of the generated tree $1 (a directory under $IMPLEMENTATION), one
 # per line, through scripts/authoring-only-paths.py. Fails closed (exit 1; SEC-T725-02,
 # SEC-T762-05): a missing manifest, a manifest without the `authoringOnly` or `files` key, or a
 # platform file that does not name the tree as its `outputDir` is an error, never an empty list.
-# Each entry must be a plain relative path that is listed in `files`, lies directly in the
-# platform's commands directory and is not under a kept project-local name of the tree.
+# Each entry must be a plain relative path that is listed in `files` and lies directly in the
+# platform's commands directory.
 authoring_only_paths() {
-  local manifest="$IMPLEMENTATION/$1/.generated-manifest.json" listing name
-  local kept=()
+  local manifest="$IMPLEMENTATION/$1/.generated-manifest.json"
   if [[ ! -f "$manifest" ]]; then
     echo "error: $(printable "$manifest") is missing, so its authoringOnly list cannot be read." >&2
     return 1
   fi
-  listing="$(tree_kept_names "$1")" || return 1
-  while IFS= read -r name; do
-    if [[ -n "$name" ]]; then kept+=("$name"); fi
-  done <<< "$listing"
-  python3 -I "$REPO_ROOT/scripts/authoring-only-paths.py" "$manifest" "$IMPLEMENTATION/platforms" "$1" \
-    ${kept[@]+"${kept[@]}"}
+  python3 -I "$REPO_ROOT/scripts/authoring-only-paths.py" "$manifest" "$IMPLEMENTATION/platforms" "$1"
 }
 
 # Checks the authoringOnly list of the generated tree of every selected platform before the first
@@ -1939,35 +1892,6 @@ verify_authoring_only_lists() {
       authoring_only_paths "$tree" >/dev/null || exit 1
     done <<< "$trees"
   done < <(selected_platforms)
-}
-
-# Removes from $TARGET/$1 every authoring-only path of the generated tree $1, unless the target
-# is an authoring checkout. Runs after the tree is installed, in every mode. Not used for .agents/ and
-# .codex/: install-owned-tree.py never writes such a path to a target and removes a recorded one.
-# SEC-T725-01: when the target tree, or the directory holding an entry, is the source's own (a bind
-# mount, say: same device and inode, `-ef`), removing there would delete the source mirror's copy;
-# nothing is removed from it. The directory, not the file, is compared: a hard link to the source
-# file in a separate target directory is still removed (that unlinks the target's name only).
-withhold_authoring_only() {
-  local tree="$1" listing rel dir
-  if target_is_authoring_checkout; then return 0; fi
-  if [[ "$TARGET/$tree" -ef "$IMPLEMENTATION/$tree" ]]; then
-    echo "note: $(printable "$TARGET/$tree") is $(printable "$IMPLEMENTATION/$tree") itself; no authoring-only command is removed from it." >&2
-    return 0
-  fi
-  listing="$(authoring_only_paths "$tree")" || exit 1
-  while IFS= read -r rel; do
-    if [[ -z "$rel" ]]; then continue; fi
-    dir="${rel%/*}"
-    if [[ "$TARGET/$tree/$dir" -ef "$IMPLEMENTATION/$tree/$dir" ]]; then
-      echo "note: $(printable "$TARGET/$tree/$dir") is $(printable "$IMPLEMENTATION/$tree/$dir") itself; $(printable "$rel") is not removed from it." >&2
-      continue
-    fi
-    refuse_unsafe_path "$TARGET/$tree/$rel"
-    if [[ -e "$TARGET/$tree/$rel" ]]; then
-      run rm -f -- "$TARGET/$tree/$rel"
-    fi
-  done <<< "$listing"
 }
 
 # Copies the Python source these two MCP servers actually import at
@@ -2005,9 +1929,9 @@ install_mcp_server_runtime() {
 }
 
 install_common() {
-  install_agents_doc
+  install_owned_files
   if [[ "$PROJECTIONS_ONLY" -eq 1 ]]; then
-    # Harness-only refresh: AGENTS.md is rendered above; docs/ (project-owned
+    # Harness-only refresh: our files and AGENTS.md are written above; docs/ (project-owned
     # once installed) and implementation/runtime/ (not a projection) are skipped.
     return 0
   fi
@@ -2015,70 +1939,58 @@ install_common() {
   install_mcp_server_runtime
 }
 
+# What is left for each platform: its MCP config, which is merged.
 install_github() {
-  install_tree_into "$IMPLEMENTATION/.github" "$TARGET/.github" "${GITHUB_LOCAL_PATHS[@]}"
-  withhold_authoring_only .github
   refuse_unsafe_paths .vscode
   run mkdir -p "$TARGET/.vscode"
   merge_or_copy_mcp_json "$IMPLEMENTATION/.vscode/mcp.json" "$TARGET/.vscode/mcp.json"
 }
 
 install_opencode() {
-  install_tree_into "$IMPLEMENTATION/.opencode" "$TARGET/.opencode" "${OPENCODE_LOCAL_PATHS[@]}"
-  withhold_authoring_only .opencode
   merge_or_copy_mcp_json "$IMPLEMENTATION/.opencode/opencode.json" "$TARGET/.opencode/opencode.json"
 }
 
 install_claude_code() {
-  install_tree_into "$IMPLEMENTATION/.claude" "$TARGET/.claude" "${CLAUDE_LOCAL_PATHS[@]}"
-  withhold_authoring_only .claude
   merge_or_copy_mcp_json "$IMPLEMENTATION/.mcp.json" "$TARGET/.mcp.json"
-  refuse_unsafe_paths CLAUDE.md
-  # CLAUDE.md is generator-owned and replaced in every mode; say so when that discards lines of the
-  # project's own in our file (SEC-008 a), so the replacement is never silent.
-  save_own_instruction_file "$TARGET/CLAUDE.md"
-  if [[ -f "$TARGET/CLAUDE.md" ]] && is_emage_instruction_file "$TARGET/CLAUDE.md" \
-    && ! cmp -s "$IMPLEMENTATION/CLAUDE.md" "$TARGET/CLAUDE.md"; then
-    echo "note: replacing the existing $(printable "$TARGET/CLAUDE.md") with the generated one; its previous content is not kept." >&2
-  fi
-  run cp "$IMPLEMENTATION/CLAUDE.md" "$TARGET/CLAUDE.md"
 }
 
 install_cline() {
-  install_tree_into "$IMPLEMENTATION/.cline" "$TARGET/.cline" "${CLINE_LOCAL_PATHS[@]}"
-  withhold_authoring_only .cline
-  install_tree_into "$IMPLEMENTATION/.clinerules" "$TARGET/.clinerules"
   merge_or_copy_mcp_json "$IMPLEMENTATION/.cline/mcp.json" "$TARGET/.cline/mcp.json"
 }
 
 install_codex() {
-  install_owned_files codex
   merge_codex_toml .codex/config.toml
 }
 
 install_antigravity() {
-  install_owned_files antigravity
   merge_or_copy_mcp_json "$IMPLEMENTATION/.agents/mcp_config.json" "$TARGET/.agents/mcp_config.json"
 }
 
 # --- Main flow: every function above is defined; nothing is written before the checks below. ---
 # Before the first write of any mode, dry-run included (T636, SEC-001).
+# Every refusal of the run belongs here; swap_cleanup adds that the old versions are still in place.
+CHECKING=1
 verify_platform_maps
+if [[ "$UPDATE" -eq 1 ]]; then
+  require_existing_install
+  validate_github_agents
+fi
 verify_authoring_only_lists
 guard_managed_paths
 guard_docs_types
+guard_runtime_types
+guard_write_access
 guard_authoring_marker
 guard_stale_swap_siblings
-check_owned_trees
+run_owned_tree_helper --check || exit 1
 validate_existing_mcp_configs
+check_task_docs || exit 1
+CHECKING=0
 
 # --dry-run creates nothing, the target directory included (SEC-008 b).
 run mkdir -p "$TARGET"
 
-if [[ "$UPDATE" -eq 1 ]]; then
-  require_existing_install
-  validate_before_update
-fi
+validate_before_update
 
 # Runs the install_<platform> function of platform $1 (dashes become underscores). A supported
 # platform without one is an installer bug: fail closed, never skip.
@@ -2153,7 +2065,10 @@ print_memory_index_notice() {
 
 # What the last line of an install ("invoke /new-project") does not say for these two clients.
 print_owned_file_platform_notice() {
-  if [[ -z "$(selected_owned_file_platforms)" ]]; then return 0; fi
+  case "$PLATFORM" in
+    all | codex | antigravity) ;;
+    *) return 0 ;;
+  esac
   echo "In Codex and Antigravity the commands are skills with the prefix emage-, for example emage-new-project."
   echo "Both clients read the project's MCP servers only in a folder that you have marked as trusted."
 }

@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "platforms": [
+    "cline"
+  ],
+  "files": {
+    "coding-standards.md": "d2a33bc9482f1abcaaac09faebdf91cca72130c63f408abe2ee5713302aeca0f",
+    "git-workflow.md": "5118906c92f043d07e296ff73064e45c507b1e7994ae1c68dca0c133a7aa5aa2",
+    "mechanical-tier-escalation-policy.md": "d0ab32cec88549bf5b78a4cff6b4449a3c3f30c724aa637d66a8b4de06005177",
+    "model-routing-policy.md": "6686ebe53c2e7f4158e98ec4dec71cac000ee5bd9c0dae3153a9e9eba8e61744",
+    "poc-guidelines.md": "598caad57d92e5aeb6c647addbd68ae1c186689cfef1953917c233419968e9ca",
+    "security-guidelines.md": "451a95938c61e785eb3f610c9918ce5e576e07133fe6dd5eb5bb0add8a0acdf7"
+  }
+}

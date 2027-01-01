@@ -5,7 +5,7 @@ title: Antigravity Setup
 
 How to install and use emage.code with Antigravity (Google).
 
-Last updated: 2026-12-24. Based on: `docs/decisions/ADR-019-add-codex-and-antigravity.md` (accepted on 2026-12-22), `docs/plans/plan-240-codex-antigravity.md`, the files that the generator writes under `implementation/.agents/`, and the vendor pages listed at the end (read on 2026-12-22).
+Last updated: 2027-01-01. Based on: `docs/decisions/ADR-019-add-codex-and-antigravity.md` (accepted on 2026-12-22), ADR-020 (files of the user's own), `docs/plans/plan-240-codex-antigravity.md`, the files that the generator writes under `implementation/.agents/`, and the vendor pages listed at the end (read on 2026-12-22).
 
 > **Status: nothing was observed in a running Antigravity.** This guide is written from the vendor's documentation and from the generated files. The installer part is covered by the repository's own tests (T1007). What is still open is in [Not verified](#not-verified). The vendor documents an App (the IDE) and a CLI (`agy`). Where a page applies to one only, this guide says so.
 
@@ -17,9 +17,11 @@ cd emage.code
 scripts/install.sh --target /path/to/your-project --platform antigravity
 ```
 
-**If the project already has emage.code for another assistant,** commit the project, and update it first if it has an older release of emage.code. Then run the last command as it is, without `--update`. At the end run it once more for your main assistant, also without `--update`: `AGENTS.md` names the folders of the assistant that was installed last. With `--update` this last run deletes files of your own in the folder of your main assistant, for example in `.claude/`. Without it they stay, but a file at the same path as one of ours is replaced, a command of your own with the name `prepare-release` is deleted, and lines that you added to `AGENTS.md`, for Claude Code also to `CLAUDE.md`, are lost.
+**If the project already has emage.code for another assistant,** commit the project, and update it first if it has an older release of emage.code. Then run the last command as it is. At the end run it once more for your main assistant: `AGENTS.md` names the folders of the assistant that was installed last.
 
-An `AGENTS.md` that emage.code did not write is saved as `AGENTS.md.before-emage-code` before it is replaced.
+Every run replaces `AGENTS.md`. One that you wrote or changed is saved first as `AGENTS.md.before-emage-code`, but Antigravity does not read the copy.
+
+**Your own rules** stand in `.agents/rules/<name>.md`, directly in this folder, with a `trigger` in the frontmatter, for example `always_on` (see [Troubleshooting](#troubleshooting)). An update keeps them, and your own skills and agents in `.agents/` too.
 
 | Path in your project | What it does |
 |----------------------|--------------|
@@ -161,15 +163,15 @@ Further limits from the vendor pages:
 scripts/install.sh --target /path/to/your-project --platform antigravity --update
 ```
 
-`.agents/` is the client's own folder. It may hold your skills, agents, rules and settings. So the installer does not replace it like the other platform folders. It works like this (ADR-019 D6):
+`.agents/` is the client's own folder. It may hold your skills, agents, rules and settings. So the installer changes only its own files there, with and without `--update` (ADR-019 D6, ADR-020):
 
 - It records each file it writes, and removes only files of that record that emage.code no longer ships.
 - It does not change or delete a file of yours in `.agents/`. One exception: a file at one of our paths that is byte for byte the same as ours counts as ours from then on. It is listed, updated, and removed when emage.code no longer ships it.
-- If one of your files has the same path as a file it wants to write, it stops before it writes anything.
+- If one of your files has the same path as a file it wants to write, it stops before it writes anything. The old versions then stay in place, without new fixes.
 - `.agents/mcp_config.json` is merged like the other JSON configs: the servers of emage.code are written, your own entries stay.
 - Run again with the same options, nothing changes.
-- The record is the file `.emage-code-files.json` in `.agents`. **Commit it with the other files.** Without it the next update cannot tell its files from yours and stops at every file that differs.
-- A file of emage.code that you changed is replaced, with a note that names it. If emage.code no longer ships that file, it stays and is yours.
+- The record is the file `.emage-code-files.json` in `.agents/` and, for `AGENTS.md`, in the project root. **Commit both.** If one is lost, restore it from version control. Without the record in `.agents/` the next run stops at every file that it does not recognise.
+- A file of emage.code that you changed is replaced, with a note that names it but without a copy: take your version from version control. If emage.code no longer ships that file, it stays, and Antigravity can still read it.
 - A tool that you added to `disabledTools` of a generated server stays denied.
 
 Antigravity rereads rules and skills before each turn, so an update applies to your next message. In the CLI, start a new conversation or run `/skills reload` to refresh the `/skills` list and the slash commands (vendor page "Customization discovery"). The pages read do not say when a changed `mcp_config.json` or agent file is read again.
