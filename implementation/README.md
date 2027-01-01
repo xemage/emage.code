@@ -20,21 +20,20 @@ scripts/install.sh --target <your-project> --platform claude-code
 scripts/install.sh --target <your-project> --platform claude-code --update
 ```
 
-`--update` replaces the platform trees but spares the client-owned files
-`.claude/settings.json`, `.claude/settings.local.json` and, under `.github/`,
-`workflows/`, `ISSUE_TEMPLATE/`, `PULL_REQUEST_TEMPLATE.md`,
-`PULL_REQUEST_TEMPLATE`, `CODEOWNERS`, `dependabot.yml`, `dependabot.yaml`,
-`FUNDING.yml` and `copilot-instructions.md`; each platform's MCP/settings config
-is merged (a plain install over an existing config merges it too).
+In every mode the installer changes only its own files in the assistant folders
+(`.github/`, `.opencode/`, `.claude/`, `.cline/`, `.clinerules/`, `.codex/` and
+`.agents/`; ADR-020). Your own files there stay. If one of them has a path that
+emage.code needs, the run stops before the first write. Put the record files
+`.emage-code-files.json` under version control. Each platform's MCP/settings
+config is merged. `--update` replaces the folders `memory`, `security` and
+`handoff` in `implementation/runtime/` as a whole. The first install, the
+first update from v14.0.0 or older, and where your own rules stand:
+[Quick Start](../docs/wiki/quick-start.md).
 
-For the platforms `codex` and `antigravity`, the folders `.codex/` and `.agents/`
-are not replaced as a whole (ADR-019 D6; covered by the repository's tests, not observed in a client): the installer removes
-only files it wrote, never changes a file of yours there, and stops before the
-first write if one of your files has the path of a file it would write. Setup
-and limits: [Codex Setup](../docs/wiki/codex-setup.md),
+Setup and limits of two platforms: [Codex Setup](../docs/wiki/codex-setup.md),
 [Antigravity Setup](../docs/wiki/antigravity-setup.md).
 
-**Refresh only the harness projections** (platform trees, MCP configs,
+**Refresh only the harness projections** (our files in the assistant folders, MCP configs,
 `AGENTS.md`, and `CLAUDE.md` for Claude Code), leaving `docs/` and
 `implementation/` untouched. Mutually exclusive with `--update`; needs an
 existing install:

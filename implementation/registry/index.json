@@ -1,6 +1,6 @@
 {
   "schemaVersion": "3.0.0",
-  "generatedAt": "2026-12-23T14:05:28+01:00",
+  "generatedAt": "2027-01-01T11:52:42+01:00",
   "sourceRoot": "implementation/knowledge",
   "platforms": [
     "antigravity",
@@ -822,7 +822,7 @@
       "category": "command",
       "name": "consolidate-memory",
       "path": "commands/consolidate-memory.md",
-      "checksum": "a2c372f28202b6a062d290b634a96e8800c83d1aca5f066f6213d118f0cc7cf6",
+      "checksum": "b06df518c97b1fbead63c57021a85f20fa9378a831f1d2a6e90b3c5e62002bdb",
       "maturity": "stable",
       "compatibility": {
         "supportedPlatforms": [
@@ -1108,7 +1108,7 @@
       "category": "command",
       "name": "skillify",
       "path": "commands/skillify.md",
-      "checksum": "9a2dee79bc5cccb361a9495b3604f011937af19c2c6afdc71c672d5bd6588914",
+      "checksum": "6836814d08f294807ca4f5524cd12d675d807702672a1705ca5ee5be6daf6d0c",
       "maturity": "experimental",
       "compatibility": {
         "supportedPlatforms": [
@@ -1680,7 +1680,7 @@
       "category": "skill",
       "name": "memory-management",
       "path": "skills/memory-management/SKILL.md",
-      "checksum": "3df389c519af24b66150314ffbd1a64b134d7c7d6a3ce2f7b349720e9593570a",
+      "checksum": "b85a06a5c2e97b0441a9d9c8d4c991d65d86d603404225ee62fae0c3444271f8",
       "maturity": "experimental",
       "compatibility": {
         "supportedPlatforms": [
@@ -1862,7 +1862,7 @@
       "category": "skill",
       "name": "skillify",
       "path": "skills/skillify/SKILL.md",
-      "checksum": "d16174f887b6b93b96407dffa24dc3572382c4a14d450d4556158a76944c5912",
+      "checksum": "090a6079fb3a7aa260e048b6c25ddfececd3a2601b3e58ffb973e0a717ce386b",
       "maturity": "experimental",
       "compatibility": {
         "supportedPlatforms": [

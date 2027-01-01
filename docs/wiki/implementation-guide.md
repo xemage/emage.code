@@ -22,7 +22,7 @@ cd emage.code
 scripts/install.sh --target <your-project> --platform claude-code
 ```
 
-An install without `--update` leaves every file that exists in the project's `docs/` as it is, the task ledgers included. An `AGENTS.md` or `CLAUDE.md` that emage.code did not write is saved before it is replaced ([Quick Start](quick-start#files-and-notes-the-installer-produces)).
+An install without `--update` leaves every file that exists in the project's `docs/` as it is, the task ledgers included. An `AGENTS.md` or `CLAUDE.md` that you wrote or changed is saved before it is replaced, but no assistant reads the copy ([Quick Start](quick-start#where-your-own-rules-stand) says where your own rules stand).
 
 Update an existing project:
 
@@ -30,7 +30,7 @@ Update an existing project:
 scripts/install.sh --target <your-project> --platform claude-code --update
 ```
 
-`--update` replaces the platform trees but spares the client-owned files `.claude/settings.json`, `.claude/settings.local.json` and, under `.github/`, `workflows/`, `ISSUE_TEMPLATE/`, `PULL_REQUEST_TEMPLATE.md`, `PULL_REQUEST_TEMPLATE`, `CODEOWNERS`, `dependabot.yml`, `dependabot.yaml`, `FUNDING.yml` and `copilot-instructions.md`; each platform's MCP/settings config is merged (a plain install over an existing config merges it too). The task ledgers in `docs/tasks/` keep their `T<NNN>` rows and the prose around the table; other table rows are dropped with a warning, after a copy of the ledger is saved as `<ledger>.bak`. The files the installer can leave next to yours and the notes it prints are listed in [Quick Start](quick-start#files-and-notes-the-installer-produces).
+In every mode the installer changes only files of emage.code in the folders of the assistants: your own files there stay. Put its record files `.emage-code-files.json` under version control. Each platform's MCP/settings config is merged. A first install, and the first update from v14.0.0 or older, saves files that it does not recognise in `.emage-code-saved/` ([Quick Start](quick-start)). `--update` replaces the folders `memory`, `security` and `handoff` in `implementation/runtime/` as a whole. The task ledgers in `docs/tasks/` keep their `T<NNN>` rows and the prose around the table; other table rows are dropped with a warning, after a copy of the ledger is saved as `<ledger>.bak`. The files the installer can leave next to yours and the notes it prints are listed in [Quick Start](quick-start#files-and-notes-the-installer-produces).
 
 Refresh only the harness projections, leaving `docs/` and `implementation/` untouched (mutually exclusive with `--update`):
 

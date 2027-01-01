@@ -36,7 +36,7 @@ in the two. Test for the source tree first, then apply the one row that matches:
 | If the project has… | Write the skill to | Then |
 |---|---|---|
 | `implementation/knowledge/skills/` — an emage.code **authoring** checkout | `implementation/knowledge/skills/<name>/SKILL.md` | Regenerate the derived trees: `node implementation/scripts/sync.mjs` **and** `python3 implementation/scripts/generate-registry.py --root implementation`. Do not hand-write any platform folder. |
-| no `implementation/knowledge/` — an **installed target** project | `<platform>/skills/<name>/SKILL.md` in **every** installed platform folder that exists: `.github/`, `.claude/`, `.opencode/`, `.cline/`, `.agents/` (Codex and Antigravity) | Tell the user, in the approval step below, that `scripts/install.sh --update` replaces each of those trees except `.agents/` wholesale (`rsync -a --delete`, and the installer prints that warning itself), so the skill must be re-applied after an update or contributed upstream to survive one. |
+| no `implementation/knowledge/` — an **installed target** project | `<platform>/skills/<name>/SKILL.md` in **every** installed platform folder that exists: `.github/`, `.claude/`, `.opencode/`, `.cline/`, `.agents/` (Codex and Antigravity) | Choose a name that no installed skill has: the installer stops when a file of the project is at a path that it needs. Tell the user, in the approval step below, that an update keeps the skill, but that an installer of v14.0.0 or older deletes it with `--update` (except in `.agents/`), so commit it. |
 
 This is **one rule with a precondition, not two acceptable output forms**: exactly one row applies to
 any given project, decided by whether `implementation/knowledge/skills/` exists.
@@ -88,7 +88,7 @@ maturity: experimental
 ### Present for Approval
 
 Show the generated skill file to the user, **naming the exact path or paths chosen above and which
-row of the table applied**. In an installed target project, state that row's durability warning too.
+row of the table applied**. In an installed target project, state that row's note on updates too.
 Apply changes only after explicit approval.
 
 ## Rails

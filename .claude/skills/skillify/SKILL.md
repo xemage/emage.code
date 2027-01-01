@@ -27,8 +27,9 @@ target** project. Check for the source tree; do not assume.
   `python3 implementation/scripts/generate-registry.py --root implementation`. Never hand-write a
   platform projection folder — `sync.mjs` deletes and rebuilds each one.
 - otherwise → write `<platform>/skills/<skill-name>/SKILL.md` into every installed platform folder
-  that exists (`.github/`, `.claude/`, `.opencode/`, `.cline/`, `.agents/` for Codex and Antigravity), and
-  warn the user that `scripts/install.sh --update` replaces those trees, except `.agents/`, wholesale.
+  that exists (`.github/`, `.claude/`, `.opencode/`, `.cline/`, `.agents/` for Codex and Antigravity),
+  under a name that no installed skill has. Tell the user that an update keeps the skill, but that an
+  installer of v14.0.0 or older deletes it with `--update` (except in `.agents/`), so commit it.
 
 `commands/skillify.md` § "Choose the Output Path" is authoritative for this rule. This section
 restates it for readers who reach the skill directly and must not diverge from it.

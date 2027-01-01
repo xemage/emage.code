@@ -160,7 +160,7 @@ class TestTargetExcludesAreKept(_PlantedSource):
                 self._install(target, path)
                 self._assert_own_kept(target)
 
-    def test_update_keeps_a_nested_project_local_file_in_a_retired_directory(self) -> None:
+    def test_update_keeps_an_own_index_in_a_retired_directory(self) -> None:
         """A directory removed upstream goes, except what an exclude protects in it.
 
         rsync --delete keeps such a directory ("cannot delete non-empty
@@ -168,13 +168,13 @@ class TestTargetExcludesAreKept(_PlantedSource):
         for label, path in self.copiers():
             with self.subTest(copier=label):
                 target = self._target(f"retired-dir-{label}")
-                retired = target / ".claude/skills/zz-retired-skill"
-                retired.mkdir(parents=True)
-                (retired / "SKILL.md").write_text("removed upstream\n")
-                (retired / "settings.json").write_text('{"own": true}\n')
+                retired = target / "implementation/runtime/memory/zz-retired"
+                (retired / "_index").mkdir(parents=True)
+                (retired / "old.py").write_text("removed upstream\n")
+                (retired / "_index/own.json").write_text('{"own": true}\n')
                 self._install(target, path, "--update")
-                self.assertFalse((retired / "SKILL.md").exists())
-                self.assertEqual((retired / "settings.json").read_text(), '{"own": true}\n')
+                self.assertFalse((retired / "old.py").exists())
+                self.assertEqual((retired / "_index/own.json").read_text(), '{"own": true}\n')
 
 
 class TestCopiersAgree(_PlantedSource):

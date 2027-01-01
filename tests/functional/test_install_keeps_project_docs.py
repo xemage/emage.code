@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import os
 import shutil
-import struct
 import subprocess
 import tempfile
 import unittest
@@ -23,7 +22,6 @@ from pathlib import Path
 
 from tests._helpers.repo import implementation_root, repo_root
 from tests.functional.test_install_projections_only import _snapshot, run_installer
-from tests.functional.test_install_script import _bash_functions
 from tests.functional.test_install_target_inside_repo import _paths
 from tests.functional.test_install_update_root import _CopierMatrix, path_without
 
@@ -39,8 +37,6 @@ ACTIVE = ("# Our tasks\r\n\r\n"
           "| note | not a task row | — | pending | P2 | — | 2026-12-01 |\r\n").encode()
 COMPLETED = ("# Done\n\n| ID | Title | Owner | Done on | Outcome / artifact |\n|---|---|---|---|---|\n"
              "| T000 | Our setup | devops-engineer | 2026-11-30 | `README.md` |\n").encode()
-AGENTS_MARK = "# emage.code v3 — Workspace Conventions"
-CLAUDE_MARKS = ("@AGENTS.md", "This project follows the emage.code multi-agent protocol")
 OWN = b"# Our rules\n\nAlways answer in Welsh.\n"
 SUFFIX = ".before-emage-code"
 
@@ -140,6 +136,26 @@ class TestDocsStayWithoutUpdate(_CopierMatrix):
                                      dict.fromkeys(folders, "0o700"))
                     self.assertTrue((target / "docs/plans/_template.md").is_file(), "a missing file is still added")
 
+    def test_closed_program_and_assistant_folders_stay_closed(self) -> None:
+        """SEC-T1026-01, the rest: implementation/runtime/ and the seven assistant folders, and what is below."""
+        self.assertTrue((self.fresh / "implementation/runtime/memory/context_retriever_mcp_server").is_dir())
+        for label, path in self.copiers():
+            for flags in ((), ("--update",)):
+                with self.subTest(copier=label, flags=flags):
+                    target = self._project(f"closed-all-{label}-{'-'.join(flags) or 'plain'}")
+                    roots = ("implementation", ".github", ".opencode", ".claude", ".cline", ".clinerules", ".codex",
+                             ".agents", ".vscode")
+                    folders = [p for rel in roots for p in (target / rel, *(target / rel).rglob("*")) if p.is_dir()]
+                    changed = (target / ".claude/commands/plan.md", target / "implementation/runtime/memory/build.py")
+                    for file in changed:
+                        file.write_text("changed\n", encoding="utf-8")
+                    for folder in folders:
+                        folder.chmod(0o700)
+                    self._install(target, "--platform", "all", *flags, path=path)
+                    self.assertEqual([str(p) for p in folders if p.stat().st_mode & 0o777 != 0o700], [])
+                    for file in changed:
+                        self.assertNotEqual(file.read_text(encoding="utf-8"), "changed\n")
+
     def test_a_cp_that_fails_on_no_clobber_is_enough(self) -> None:
         """`cp -n` exits 1 on some systems when it skips a file, so the installer must not depend on it."""
         farm = Path(path_without(self.tmp, "rsync", "cp"))
@@ -179,7 +195,7 @@ class TestWrongTypeUnderDocs(_CopierMatrix):
                 target = self.tmp / f"type-{label}-{rel.replace('/', '-')}"
                 shutil.copytree(self.fresh, target, symlinks=True)
                 self._plant(target, rel)
-                (target / "AGENTS.md").write_text(f"{AGENTS_MARK}\nchanged: a refused run must not rewrite it\n",
+                (target / "AGENTS.md").write_text("changed: a refused run must not rewrite it\n",
                                                   encoding="utf-8")
                 before, paths = _snapshot(target), _paths(target)
                 for flags in self.MODES:
@@ -229,52 +245,6 @@ class TestOwnInstructionFilesAreSaved(_CopierMatrix):
                         self.assertNotEqual((target / name).read_bytes(), before[name])
                         self.assertIn(f"note: replacing the existing {target / name} with the generated one; "
                                       f"its content is saved as {target / name}{SUFFIX}", proc.stderr)
-                    self.assertNotIn("its previous content is not kept", proc.stderr)
-
-    def _path_with_hook(self, name: str, hook: str) -> str:
-        """A PATH whose cp and python3 run the shell line `hook` ($a is the argument) before the program
-        itself, when an argument is a name of a copy."""
-        farm = self.tmp / f"hook-{name}"
-        farm.mkdir()
-        for tool in ("cp", "python3"):
-            (farm / tool).write_text(f'#!/bin/sh\nfor a in "$@"; do case "$a" in *{SUFFIX}*) {hook} ;; esac; done\n'
-                                     f'exec {shutil.which(tool)} "$@"\n', encoding="utf-8")
-            (farm / tool).chmod(0o755)
-        return f"{farm}{os.pathsep}{os.environ['PATH']}"
-
-    def test_a_copy_that_fails_is_not_announced(self) -> None:
-        """TL-T1026-05: the note came first, so it named a copy that did not exist."""
-        target = self._with("copy-fails", AGENTS=OWN)
-        path = self._path_with_hook("fails", 'echo "no space left" >&2; exit 1')
-        proc = run_installer(INSTALLER, target, "--platform", "cline", path=path)
-        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
-        self.assertNotIn("is saved as", proc.stderr)
-        self.assertIn(f"error: could not save {target / 'AGENTS.md'} as {target / 'AGENTS.md'}{SUFFIX}", proc.stderr)
-        self.assertEqual(_paths(target), {"AGENTS.md"})
-        self.assertEqual((target / "AGENTS.md").read_bytes(), OWN)
-
-    def test_a_name_taken_after_the_check_is_not_written_through(self) -> None:
-        """SEC-T1026-02: a link (or a file) that appears between the check and the write."""
-        for kind in ("link", "dangling", "file"):
-            with self.subTest(kind=kind):
-                outside = self.tmp / f"late-{kind}-outside.md"
-                if kind == "link":
-                    outside.write_bytes(b"not ours\n")
-                plant = f'[ -e "$a" ] || [ -L "$a" ] || ln -s "{outside}" "$a"'
-                if kind == "file":
-                    plant = '[ -e "$a" ] || echo "not ours" >"$a"'
-                target = self._with(f"late-{kind}", AGENTS=OWN)
-                # Only the first name is taken: the copy then goes to the second.
-                hook = f'case "$a" in *.2) ;; *) {plant} ;; esac'
-                proc = run_installer(INSTALLER, target, "--platform", "cline",
-                                     path=self._path_with_hook(f"late-{kind}", hook))
-                self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-                self.assertEqual((target / f"AGENTS.md{SUFFIX}.2").read_bytes(), OWN)
-                self.assertIn(f"is saved as {target / 'AGENTS.md'}{SUFFIX}.2", proc.stderr)
-                self.assertEqual(outside.exists(), kind == "link")
-                first = outside if kind == "link" else target / f"AGENTS.md{SUFFIX}"
-                if kind != "dangling":
-                    self.assertEqual(first.read_bytes(), b"not ours\n")
 
     def test_a_file_that_the_platform_does_not_write_stays(self) -> None:
         target = self._with("own-other", CLAUDE=OWN)
@@ -318,42 +288,6 @@ class TestOwnInstructionFilesAreSaved(_CopierMatrix):
                 info = (target / f"AGENTS.md{SUFFIX}").stat()
                 self.assertEqual((info.st_mode & 0o777, info.st_mtime_ns), (wanted, 10**18))
 
-    def test_a_group_that_cannot_be_kept_gets_no_access(self) -> None:
-        """The copy would be open to another group than the file is. A folder with the set-group-ID bit gives
-        new files its own group; `chown` to the old one is refused here, as it is for a group one is not in."""
-        groups = [g for g in os.getgroups() if g != os.getegid()]
-        if not groups:
-            self.skipTest("this user is in one group only")
-        script = _bash_functions("copy_to_new_name") + '\ncopy_to_new_name "$1" "$2"\n'
-        refused = script.replace("import sys\n", "import sys\n\n\ndef _refuse(*_):\n    raise OSError('no')\n\n\n"
-                                 "os.fchown = _refuse\n", 1)
-        self.assertNotEqual(refused, script)
-        target = self._with("group", AGENTS=OWN)
-        os.chmod(target / "AGENTS.md", 0o644)
-        os.chown(target, -1, groups[0])
-        os.chmod(target, 0o2755)
-        for name, text, wanted in (("kept", script, (0o644, os.getegid())), ("refused", refused, (0o600, groups[0]))):
-            with self.subTest(name):
-                subprocess.run(["bash", "-c", text, "copy", target / "AGENTS.md", target / name], check=True)
-                info = (target / name).stat()
-                self.assertEqual((info.st_mode & 0o777, info.st_gid), wanted)
-
-    def test_an_access_list_does_not_open_the_copy(self) -> None:
-        """With an access list the group bits of a file are its mask, not what its group may do. Here the group
-        may do nothing, but the mode is 0640."""
-        target = self._with("acl", AGENTS=OWN)
-        os.chmod(target / "AGENTS.md", 0o600)
-        entries = ((0x01, 6, 2**32 - 1), (0x02, 4, 12345), (0x04, 0, 2**32 - 1), (0x10, 4, 2**32 - 1),
-                   (0x20, 0, 2**32 - 1))  # owner rw, user 12345 r, group none, mask r, others none
-        acl = struct.pack("<I", 2) + b"".join(struct.pack("<HHI", *entry) for entry in entries)
-        try:
-            os.setxattr(target / "AGENTS.md", "system.posix_acl_access", acl)
-        except (AttributeError, OSError) as exc:
-            self.skipTest(f"no access lists here: {exc}")
-        self.assertEqual((target / "AGENTS.md").stat().st_mode & 0o777, 0o640)
-        self._install(target, "--platform", "cline")
-        self.assertEqual((target / f"AGENTS.md{SUFFIX}").stat().st_mode & 0o777, 0o600)
-
     def test_a_dry_run_names_the_copy_and_writes_nothing(self) -> None:
         target = self._with("dry", AGENTS=OWN, CLAUDE=OWN)
         before, paths = _snapshot(target), _paths(target)
@@ -366,44 +300,42 @@ class TestOwnInstructionFilesAreSaved(_CopierMatrix):
         odd = b"\xff\xfe\x00 not text \r\n\x00"
         target = self._with("odd", AGENTS=odd, CLAUDE=b"")
         self._install(target, "--platform", "claude-code")
-        self.assertEqual(_copies(target), [f"AGENTS.md{SUFFIX}"], "an empty file needs no copy")
+        self.assertEqual(_copies(target), [f"AGENTS.md{SUFFIX}", f"CLAUDE.md{SUFFIX}"])
         self.assertEqual((target / f"AGENTS.md{SUFFIX}").read_bytes(), odd)
 
 
-class TestFilesOfEmageCodeGiveNoCopy(_CopierMatrix):
+class TestOurInstructionFiles(_CopierMatrix):
+    """With the record of an earlier run the installer knows its own file (ADR-020 D5)."""
 
-    def test_the_marks_are_the_first_lines_that_we_ship(self) -> None:
-        """If a heading changes, the installer would save its own old file at every update."""
-        installer = INSTALLER.read_text(encoding="utf-8")
-        for mark in (AGENTS_MARK, *CLAUDE_MARKS):
-            self.assertIn(mark, installer)
-        for root in (implementation_root(), self.fresh):
-            self.assertEqual((root / "AGENTS.md").read_text(encoding="utf-8").splitlines()[0], AGENTS_MARK)
-            claude = (root / "CLAUDE.md").read_text(encoding="utf-8")
-            self.assertEqual(claude.splitlines()[0], CLAUDE_MARKS[0])
-            self.assertIn(CLAUDE_MARKS[1], claude)
+    def _again(self, name: str, *flags: str, line: str, newline: str) -> tuple[Path, str, dict[str, bytes]]:
+        target = self.tmp / f"ours-{name}-{'-'.join(flags) or 'plain'}-{len(newline)}"
+        shutil.copytree(self.fresh, target, symlinks=True)
+        for stem in ("AGENTS.md", "CLAUDE.md"):
+            text = (target / stem).read_text(encoding="utf-8") + line
+            (target / stem).write_bytes(text.replace("\n", newline).encode())
+        before = {stem: (target / stem).read_bytes() for stem in ("AGENTS.md", "CLAUDE.md")}
+        proc = run_installer(INSTALLER, target, "--platform", "claude-code", *flags)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        return target, proc.stderr, before
 
-    def test_no_copy_in_any_mode(self) -> None:
-        """Own lines in our files are lost, as the Migration Guide says; only the note for CLAUDE.md names it.
-        Windows line endings do not make our file look like one of the project."""
+    def test_an_unchanged_one_gives_no_copy_and_a_changed_one_is_saved(self) -> None:
+        """Windows line endings are no change; an own line is."""
         for flags in ((), ("--update",), ("--projections-only",)):
             for newline in ("\n", "\r\n"):
                 with self.subTest(flags=flags, newline=repr(newline)):
-                    target = self.tmp / f"ours-{'-'.join(flags) or 'plain'}-{len(newline)}"
-                    shutil.copytree(self.fresh, target, symlinks=True)
-                    for name in ("AGENTS.md", "CLAUDE.md"):
-                        text = (target / name).read_text(encoding="utf-8") + "\nOur own line.\n"
-                        (target / name).write_bytes(text.replace("\n", newline).encode())
-                    proc = run_installer(INSTALLER, target, "--platform", "claude-code", *flags)
-                    self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+                    target, err, _ = self._again("same", *flags, line="", newline=newline)
                     self.assertEqual(_copies(target), [])
-                    self.assertIn("CLAUDE.md with the generated one; its previous content is not kept", proc.stderr)
-                    self.assertNotIn(SUFFIX, proc.stderr)
+                    self.assertNotIn(SUFFIX, err)
+                    target, err, before = self._again("line", *flags, line="\nOur own line.\n", newline=newline)
+                    self.assertEqual({rel: (target / rel).read_bytes() for rel in _copies(target)},
+                                     {name + SUFFIX: data for name, data in before.items()})
+                    for name in before:
+                        self.assertIn(f"its content is saved as {target / name}{SUFFIX}", err)
 
     def test_the_help_says_what_stays(self) -> None:
         proc = subprocess.run(["bash", str(INSTALLER), "--help"], capture_output=True, text=True, check=True)
         text = " ".join(proc.stdout.split())
-        self.assertIn("without --update, a file that exists in docs/ stays as it is, the task ledgers included", text)
+        self.assertIn("Without --update, a file that exists in docs/ stays as it is, the task ledgers included", text)
         self.assertIn("AGENTS.md.before-emage-code", text)
         self.assertNotIn("names exactly", text)
 
@@ -428,6 +360,16 @@ class TestTargetWithAColon(unittest.TestCase):
                         self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
                         self.assertIn(f"write ./{target}. Nothing was written.", proc.stderr)
                         self.assertEqual(sorted(_paths(cwd)), ["a:b", "a:b/AGENTS.md"])
+
+    def test_a_windows_drive_is_told_the_form_of_git_bash(self) -> None:
+        """TL-T1034-03: `./C:/x` is no help there."""
+        with tempfile.TemporaryDirectory(prefix="emage-drive-") as tmp:
+            for target in ("C:/x", "c:\\x"):
+                with self.subTest(target=target):
+                    proc = self._run(Path(tmp), target)
+                    self.assertEqual((proc.returncode, _paths(Path(tmp))), (1, set()), proc.stdout + proc.stderr)
+                    self.assertIn("is written /c/folder in Git Bash, not C:/folder. Nothing was written.", proc.stderr)
+                    self.assertNotIn("./", proc.stderr)
 
     def test_the_named_form_and_absolute_paths_work(self) -> None:
         with tempfile.TemporaryDirectory(prefix="emage-colon-") as tmp:

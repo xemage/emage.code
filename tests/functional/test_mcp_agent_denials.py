@@ -1038,11 +1038,13 @@ class InstallReplacesAgentFilesWholesaleTests(unittest.TestCase):
             self.assertNotEqual(edited, agent.read_text(encoding="utf-8"), "the user edit must change the file")
             agent.write_text(edited, encoding="utf-8")
             extra = target / ".opencode" / "agents" / "my-own-agent.md"
-            extra.write_text("---\nname: \"mine\"\ndescription: \"x\"\ntools:\n  read: true\n---\nbody\n", encoding="utf-8")
+            own = "---\nname: \"mine\"\ndescription: \"x\"\ntools:\n  read: true\n---\nbody\n"
+            extra.write_text(own, encoding="utf-8")
             second = self.install(target, update=True)
             self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
             self.assertEqual(agent.read_bytes(), shipped, "the agent file is replaced wholesale, not merged")
-            self.assertFalse(extra.exists(), "agents/ is replaced as a tree (rsync --delete): an own agent file is removed")
+            self.assertIn("you changed .opencode/agents/tech-lead.md, a file of emage.code; the install replaces it", second.stderr)
+            self.assertEqual(extra.read_text(encoding="utf-8"), own, "an own agent file stays (ADR-020)")
 
     def test_the_mcp_config_merge_is_unchanged_by_the_per_agent_denies(self):
         with tempfile.TemporaryDirectory() as tmp:

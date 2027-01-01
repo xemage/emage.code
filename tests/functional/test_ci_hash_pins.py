@@ -243,7 +243,9 @@ def hook_guard_problems(lines: list) -> list[str]:
 BRANCH_FETCH_JOBS = {
     "unit-tests": ("before_script", [f"mkdir {DRIFT_GATE_CA_PATH}", GIT_CA_PIN_CHECK,
                                      f"git {GIT_TLS_OPTIONS} fetch --depth=1 origin tag v8.0.0",
-                                     f"git {GIT_TLS_OPTIONS} fetch --depth=1 origin tag v10.0.0"]),
+                                     f"git {GIT_TLS_OPTIONS} fetch --depth=1 origin tag v10.0.0",
+                                     f"git {GIT_TLS_OPTIONS} fetch --depth=1 origin tag v13.0.0",
+                                     f"git {GIT_TLS_OPTIONS} fetch --depth=1 origin tag v14.0.0"]),
     "main-develop-drift-check": ("script", [f"mkdir {DRIFT_GATE_CA_PATH}", GIT_CA_PIN_CHECK,
                                             f"git {GIT_TLS_OPTIONS} fetch origin main develop --depth=1",
                                             f"git {GIT_TLS_OPTIONS} fetch --force origin 'refs/tags/*:refs/tags/*'"]),
@@ -2591,7 +2593,7 @@ class TestCiT931CloneHookAndBranchFetches(_CiMutations):
             steps = ci[name][field]
             with self.subTest(name):
                 start = steps.index(pinned[0])
-                self.assertEqual(steps[start:start + 4], pinned)
+                self.assertEqual(steps[start:start + len(pinned)], pinned)
                 for fetch in pinned[2:]:
                     self.assertEqual(unwrapped(fetch)[:5], ["git", "-c", f"http.sslCAInfo=${{{CA_FILE_VARIABLE}:?}}", "-c",
                                                             f"http.sslCAPath={DRIFT_GATE_CA_PATH}"])
@@ -2827,7 +2829,8 @@ class TestCiT931CloneHookAndBranchFetches(_CiMutations):
 
     def test_mutation_an_unpinned_branch_fetch_is_refused(self):
         for name, (_, pinned) in BRANCH_FETCH_JOBS.items():
-            mkdir, check, first, second = (f"    - {x}\n" for x in pinned)
+            lines = [f"    - {x}\n" for x in pinned]
+            mkdir, check, first, second, last = *lines[:4], lines[-1]
             forms = {"the store again": (first, f"    - {pinned[2].replace(GIT_TLS_OPTIONS + ' ', '')}\n"),
                      "no empty CA path": (first, first.replace(f" -c http.sslCAPath={DRIFT_GATE_CA_PATH}", "")),
                      "a default store": (second, second.replace("${CI_SERVER_TLS_CA_FILE:?}",
@@ -2835,7 +2838,7 @@ class TestCiT931CloneHookAndBranchFetches(_CiMutations):
                      "the check dropped": (check, ""),
                      "the directory dropped": (mkdir, ""),
                      "the check after a fetch": (f"{check}{first}", f"{first}{check}"),
-                     "a third fetch": (second, f"{second}    - git fetch origin main\n"),
+                     "one more fetch": (last, f"{last}    - git fetch origin main\n"),
                      "a URL with credentials": (check, check.replace('"${CI_PROJECT_URL:-}.git"', '"${CI_REPOSITORY_URL}"'))}
             for form, (old, new) in forms.items():
                 with self.subTest(job=name, mutation=form):

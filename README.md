@@ -134,38 +134,52 @@ server's config are preserved too). See
 `scripts/merge-mcp-json.py` for the exact algorithm. A config that is not valid
 JSON, or that cannot be replaced, is refused up front, naming the file, before
 anything is written; the installer prints a one-line note on stderr for each
-kind of user content the merge replaced or kept. The rest of each
-platform's directory tree (`.github/`, `.opencode/`, `.claude/`,
-`.cline/`, `.clinerules/`) is replaced on `--update`, with
-files that no longer exist upstream deleted: hand-written files inside those
-trees are lost, so keep project-specific content in `docs/`. Only each
-platform's one MCP/settings file gets the merge treatment above.
+kind of user content the merge replaced or kept.
+`.agents/mcp_config.json` (`antigravity`) is merged in the same way, and in
+`.codex/config.toml` (`codex`) the installer owns one marked block only.
 
-`.codex/` and `.agents/` are the exception (ADR-019 D6; covered by the repository's tests, not observed in a client): they
-are clients' own folders, so the installer records each file it writes and
-removes only files of that record. It does not change or delete a file of yours
-there (one that is byte for byte the same as ours counts as ours), it stops before the first write if one of your files has the path of a
-file it would write, and in `.codex/config.toml` it owns one marked block only.
-`.agents/mcp_config.json` (`antigravity`) is merged like the other JSON configs.
-Details: [Codex Setup](docs/wiki/codex-setup.md#update) and
-[Antigravity Setup](docs/wiki/antigravity-setup.md#update). The temporary
-files and backups that the installer can leave next to your files, and the
-notes it prints, are listed in the wiki:
+**Your own files in the assistant folders stay, in every mode** (ADR-020). This
+holds for `.github/`, `.opencode/`, `.claude/`, `.cline/`, `.clinerules/`,
+`.agents/` and `.codex/`, so your own rules, agents, skills and commands can
+stand there. Where each assistant reads your own rules:
+[Quick Start](docs/wiki/quick-start.md#where-your-own-rules-stand).
+
+- **Put the record files `.emage-code-files.json` under version control.** There
+  is one in each installed folder and one in the project's root folder. They
+  tell the installer which files are ours. Restore a lost one from there.
+- A file of ours that you changed is replaced, with a note but **without a
+  copy**: take your version from version control. One that emage.code no longer
+  ships is removed, but if you changed it, it stays and is still read.
+- A file of yours at a path that emage.code needs stops the run before the first
+  write. The old versions then stay in place, without new fixes. (A file that is
+  byte for byte the same as ours counts as ours.)
+- **The first run without a record** is a first install, or the first update from
+  v14.0.0 or older. A file at one of
+  our paths that the installer does not recognise is saved as
+  `.emage-code-saved/<folder>/<path>.before-emage-code`, named and replaced, and
+  the run goes on. Compare the copy, take over what you need, then delete it. If
+  Git ignores the original, ignore the copies too. In `.agents/` and `.codex/`,
+  and at a path that is new since v14.0.0, the run stops instead.
+- An installer of v14.0.0 or older still deletes your own files and the record
+  files with `--update` in all these folders except `.agents/` and `.codex/`.
+
+`--update` still replaces the folders `memory`, `security` and `handoff` in
+`implementation/runtime/` as a whole: do not keep files of your own there. All
+files and notes of the installer are listed in the wiki:
 [Quick Start](docs/wiki/quick-start.md#files-and-notes-the-installer-produces).
+More on two assistants: [Codex Setup](docs/wiki/codex-setup.md#update) and
+[Antigravity Setup](docs/wiki/antigravity-setup.md#update).
 
-**Client-owned files are spared.** `--update` does not write, merge or delete
-the project-local files that the harness never ships:
+**Some files the installer never writes.** They are settings of your project:
 
-| Platform tree | Spared on `--update` |
-|---------------|----------------------|
+| Platform tree | Never written |
+|---------------|---------------|
 | `.claude/` | `settings.json`, `settings.local.json` |
 | `.github/` | `workflows/`, `ISSUE_TEMPLATE/`, `PULL_REQUEST_TEMPLATE.md`, `PULL_REQUEST_TEMPLATE`, `CODEOWNERS`, `dependabot.yml`, `dependabot.yaml`, `FUNDING.yml`, `copilot-instructions.md` |
 
-Because the installer never writes these files, anything your project needs
-in them, such as the Claude Code allow rule in
+So anything your project needs in them, such as the Claude Code allow rule in
 [Optional: the PoC security scan server](#optional-the-poc-security-scan-server),
-is a manual step. If an `--update` run with an installer that predates this
-behaviour deleted any of them, restore them from version control.
+is a manual step.
 
 In `docs/tasks/`, each existing task ledger (`active-tasks.md`,
 `completed-tasks.md`) is always rewritten on `--update`: rows of its task table
@@ -173,18 +187,14 @@ that are not `T<NNN>` task rows are dropped (with a warning), line endings
 become LF and a missing final newline is added. Prose around the table is kept.
 Every other `docs/` file is seeded when missing and otherwise left alone.
 An install without `--update` leaves every file that exists in `docs/` as it
-is, the task ledgers included, and adds only missing ones. In the folders of
-the assistants, for example `.claude/` or `.github/`, your other files stay
-too. But a file at the same path as one of ours, for example
-`.claude/skills/code-review/SKILL.md`, is replaced without a message, and a
-command of your own with the name `prepare-release` is deleted. Only an MCP
-configuration is merged. So commit your project before you install. In
-`.codex/` and `.agents/` the installer stops instead and names the file.
+is, the task ledgers included, and adds only missing ones. Commit your project
+before you install or update.
 
 **`AGENTS.md` and, for Claude Code, `CLAUDE.md` belong to emage.code.** Every
-run replaces them, and changes that you made in an installed one are not kept.
-One that emage.code did not write is saved first, with a note, as
-`AGENTS.md.before-emage-code` or `CLAUDE.md.before-emage-code`.
+run replaces them. One that you wrote or changed is saved first, with a note, as
+`AGENTS.md.before-emage-code` or `CLAUDE.md.before-emage-code`, but no assistant
+reads the copy. So keep your own rules in a file of your own
+([where](docs/wiki/quick-start.md#where-your-own-rules-stand)).
 
 **Refresh only the harness projections** with `--projections-only`:
 
@@ -194,7 +204,7 @@ scripts/install.sh --target /path/to/your-project --platform all --projections-o
 
 Do not use `--projections-only` as the step from v9 to v10, or across any release that changes `implementation/runtime/`: use `--update`.
 
-It refreshes the platform trees (with the same spared files as `--update`),
+It refreshes our files in the assistant folders (your own stay),
 their MCP/settings configs (merged, as every mode does), `AGENTS.md`, and
 `CLAUDE.md` when Claude Code is among the selected platforms. It never writes or
 deletes anything under the target's `docs/` (the task ledgers included) or

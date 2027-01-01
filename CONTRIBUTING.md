@@ -129,8 +129,8 @@ on merge.
 6. Add a setup guide under `docs/wiki/` (for example [Codex Setup](docs/wiki/codex-setup.md) and
    [Antigravity Setup](docs/wiki/antigravity-setup.md)) that says what the client enforces and what is only an
    instruction, and that marks every statement not yet observed in a running client as not verified
-7. If the platform's folder is the client's own (as `.codex/` and `.agents/` are), the installer must delete only
-   files it wrote (ADR-019 D6) instead of replacing the folder
+7. The platform's folder belongs to the user's project: the installer replaces and deletes only files it wrote
+   (ADR-020). Add the folder and its generated subfolders to `OWNED_DIRS` in `scripts/install-owned-tree.py`
 
 Most platforms are fully manifest-driven and need no script changes. If the
 platform's subagent `tools` frontmatter or MCP config shape doesn't match an

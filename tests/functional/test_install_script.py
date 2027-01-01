@@ -83,17 +83,17 @@ class TestInstallScript(unittest.TestCase):
             self.assertNotEqual(proc.returncode, 0)
             self.assertIn("AGENTS.md", proc.stderr)
 
-    def test_update_removes_stale_platform_files(self):
+    def test_update_keeps_a_file_that_emage_code_did_not_write(self):
         with tempfile.TemporaryDirectory() as tmp:
             target = Path(tmp) / "project"
             target.mkdir()
             (target / "AGENTS.md").write_text("# existing", encoding="utf-8")
             (target / ".cline").mkdir()
-            (target / ".cline" / "stale-agent.md").write_text("remove me", encoding="utf-8")
+            (target / ".cline" / "own-agent.md").write_text("mine", encoding="utf-8")
 
             proc = self._run_install(target, platform="cline", update=True)
             self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-            self.assertFalse((target / ".cline" / "stale-agent.md").exists())
+            self.assertEqual((target / ".cline" / "own-agent.md").read_text(encoding="utf-8"), "mine")
             self.assertIn("Updated emage.code", proc.stdout)
 
     def test_update_preserves_merged_docs(self):
@@ -385,9 +385,9 @@ class TestInstallScript(unittest.TestCase):
             data["theme"] = "user-owned-theme"
             mcp_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
-            # (d) a stale non-MCP file elsewhere in the same tree
-            stale = target / ".opencode" / "stale-agent-that-should-be-deleted.md"
-            stale.write_text("remove me", encoding="utf-8")
+            # (d) a file of the user's own in the same tree
+            own = target / ".opencode" / "own-agent.md"
+            own.write_text("mine", encoding="utf-8")
 
             proc2 = self._run_install(target, platform="opencode", update=True)
             self.assertEqual(proc2.returncode, 0, proc2.stdout + proc2.stderr)
@@ -405,13 +405,8 @@ class TestInstallScript(unittest.TestCase):
                 source_context7,
                 "generator-known server key must be refreshed to match the generated source on --update",
             )
-            # (d) stale non-MCP file in the same tree still correctly deleted —
-            # proves the exclude is scoped to exactly opencode.json, not the whole tree
-            self.assertFalse(
-                stale.exists(),
-                "--update must still stale-clean the rest of .opencode/ via rsync --delete; "
-                "only opencode.json is exempted",
-            )
+            # (d) the user's own file stays (ADR-020)
+            self.assertEqual(own.read_text(encoding="utf-8"), "mine")
             # opencode-specific: sibling non-MCP keys must survive untouched
             self.assertEqual(updated.get("$schema"), source_data.get("$schema"))
             self.assertEqual(updated.get("instructions"), source_data.get("instructions"))
@@ -446,9 +441,9 @@ class TestInstallScript(unittest.TestCase):
             data["mcpServers"]["context7"] = {"url": "https://stale.example.invalid/mcp"}
             mcp_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
-            # (d) a stale non-MCP file elsewhere in the same tree
-            stale = target / ".cline" / "stale-agent-that-should-be-deleted.md"
-            stale.write_text("remove me", encoding="utf-8")
+            # (d) a file of the user's own in the same tree
+            own = target / ".cline" / "own-agent.md"
+            own.write_text("mine", encoding="utf-8")
 
             proc2 = self._run_install(target, platform="cline", update=True)
             self.assertEqual(proc2.returncode, 0, proc2.stdout + proc2.stderr)
@@ -466,13 +461,8 @@ class TestInstallScript(unittest.TestCase):
                 source_context7,
                 "generator-known server key must be refreshed to match the generated source on --update",
             )
-            # (d) stale non-MCP file in the same tree still correctly deleted —
-            # proves the exclude is scoped to exactly mcp.json, not the whole tree
-            self.assertFalse(
-                stale.exists(),
-                "--update must still stale-clean the rest of .cline/ via rsync --delete; "
-                "only mcp.json is exempted",
-            )
+            # (d) the user's own file stays (ADR-020)
+            self.assertEqual(own.read_text(encoding="utf-8"), "mine")
 
     # -- T391: provenance sidecar (ADR-002 §1-4) -- both pruning directions,
     #    the bootstrap default, and the --force-prune-keys bridge --
@@ -538,7 +528,7 @@ class TestInstallScript(unittest.TestCase):
                 f"retired generator-owned key must be pruned on --update for platform={platform} "
                 "using real two-generation sidecar history (old sidecar hand-edited to record it, "
                 "new/source sidecar without it); this also proves the provenance sidecar for "
-                f"{mcp_rel} survived the rsync --delete tree-sync pass, since the diff could only "
+                f"{mcp_rel} survived the update of the folder, since the diff could only "
                 "fire if the hand-edited old sidecar was actually read intact",
             )
 
@@ -785,7 +775,7 @@ class TestInstallScript(unittest.TestCase):
 class TestInstallPreservesProjectLocalFiles(unittest.TestCase):
     """T518: `--update` must not delete files the harness never ships.
 
-    `sync_tree_into()` runs `rsync -a --delete`, so any file present in the
+    Until T1032 `rsync --delete` ran on these folders, so any file present in the
     target but absent from `implementation/` was swept on every update. Two real
     cases: `.claude/settings.json` (a host's Bash-permission allowlist, recorded
     in T512 and hit again verbatim in T517) and `.github/workflows/` (the target
@@ -907,22 +897,19 @@ class TestInstallPreservesProjectLocalFiles(unittest.TestCase):
             self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
             self._assert_all_survived(target)
 
-    def test_update_still_deletes_stale_harness_files_in_protected_trees(self):
-        """The protection must be scoped to named project-local paths, not a
-        blanket disable of stale-cleaning in .claude/ and .github/."""
+    def test_update_keeps_own_agents_beside_ours(self):
+        """Since T1032 (ADR-020) not only the named project-local paths: every file that we did not write."""
         with tempfile.TemporaryDirectory() as tmp:
             target = Path(tmp) / "project"
             self._seed(target)
-            stale_claude = target / ".claude" / "stale-agent.md"
-            stale_github = target / ".github" / "agents" / "stale-agent.agent.md"
-            stale_claude.write_text("remove me", encoding="utf-8")
-            stale_github.parent.mkdir(parents=True, exist_ok=True)
-            stale_github.write_text("remove me", encoding="utf-8")
+            own = [target / ".claude" / "agents" / "own.md", target / ".github" / "agents" / "own.agent.md"]
+            for path in own:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("mine", encoding="utf-8")
 
             proc = self._run_install(target, update=True)
             self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-            self.assertFalse(stale_claude.exists(), "--update must still prune stale .claude/ files")
-            self.assertFalse(stale_github.exists(), "--update must still prune stale .github/ files")
+            self.assertEqual([path.read_text(encoding="utf-8") for path in own], ["mine", "mine"])
             self._assert_all_survived(target)
 
     def test_fresh_install_does_not_delete_pre_existing_project_local_files(self):
@@ -944,8 +931,10 @@ class TestInstallPreservesProjectLocalFiles(unittest.TestCase):
             cwd=repo_root(), capture_output=True, text=True, check=False,
         )
         self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertIn(".claude/settings.json", proc.stdout)
-        self.assertIn("workflows", proc.stdout)
+        text = " ".join(proc.stdout.split())
+        self.assertIn("In every mode the installer writes only its own files there", text)
+        for name in ("memory", "security", "handoff"):  # SEC-T1026-01: the folders that are still replaced
+            self.assertRegex(text, rf"{name}\b.* are replaced as a whole")
         self.assertNotIn("preserves task rows in docs/tasks/*.md", proc.stdout)
 
     def test_update_help_text_states_that_the_ledgers_are_rewritten(self):

@@ -838,7 +838,11 @@ TRAP_LINES = frozenset({"trap '' HUP INT QUIT TERM", "trap swap_cleanup EXIT", "
                         "trap 'exit 130' INT", "trap 'exit 131' QUIT", "trap 'exit 143' TERM"})
 # The one hint that the installer prints with `&& source` in it; the text is data of a printf.
 VENV_HINT = "printf '  python3 -m venv .venv-mcp && source .venv-mcp/bin/activate && pip install -r %q\\n' "
-_COMMAND_START = r"(?:^|[;&|({`!]|\b(?:if|then|elif|else|while|until|do|builtin|command)\b)[ \t]*"
+# Also after the pattern of a case, and after assignments, which are part of the command (TL-T1034-01).
+_WORD = r"(?:\"[^\"\n]*\"|'[^'\n]*'|[^\s;&|()\"'])"
+_CASE_PATTERN = rf"(?:^|\bcase\b[^;\n]*\bin\b|;;|\|)[ \t]*\(?{_WORD}+\)"
+_COMMAND_START = (rf"(?:^|[;&|({{`!]|\b(?:if|then|elif|else|while|until|do|builtin|command|time)\b|{_CASE_PATTERN})[ \t]*"
+                  rf"(?:\w+\+?={_WORD}*[ \t]+)*")
 FORBIDDEN_SHELL = (("alias", r"\balias\b|\bexpand_aliases\b"), ("eval", r"\beval\b"),
                    ("source", rf"{_COMMAND_START}(?:source|\.)[ \t]"),
                    ("trap inheritance", r"\bset\b[^;&|\n]*[ \t]-[A-Za-z]*T|\bfunctrace\b|\bextdebug\b"),
@@ -1027,7 +1031,9 @@ class TestNoticeBodiesArePinned(unittest.TestCase):
         added = {"alias": ("shopt -s expand_aliases", f"alias {pi}='rm -rf x'", f"al\\\nias {pi}='rm -rf x'"),
                  "eval": ('eval "$x"', ':; eval "$x"', "# a comment \\\neval x", ":; \\\n#x; eval y"),
                  "source": ("source ./x", ". ./x", "if true; then . ./x; fi", 'y="$(source ./x)"', "true && source ./x",
-                            "builtin source ./x", "  printf 'x' && source ./x"),
+                            "builtin source ./x", "  printf 'x' && source ./x",
+                            "case x in x) . ./x ;; esac", "case x in a | 'b c') . ./x ;; esac",
+                            "case x in\n  x) source ./x ;;\nesac", "time . ./x", "x=1 . ./x", "x='a b' y=\"c d\" source ./x"),
                  "an unknown trap": ("trap 'rm x' DEBUG", "trap 'rm x' RETURN", "trap 'rm x' debug", "trap '\nrm x' DEBUG"),
                  "trap inheritance": ("set -T", "set -eT", "set -e -T", "set -o functrace", "shopt -s extdebug"),
                  "PATH change": ('PATH="$TARGET:$PATH"', 'export PATH="$TARGET"')}

@@ -26,6 +26,7 @@ import shutil
 import signal
 import stat
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -72,6 +73,12 @@ def _save(path: Path, data) -> None:
     path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
 
+# The folders that --update still replaces by a swap are those of implementation/runtime/ (ADR-020).
+MEMORY = "implementation/runtime/memory"
+OWN_INDEX = f"{MEMORY}/_index/own.json"  # the one path in it that belongs to the project
+SIBLING = re.compile(r"\.emage-(?:new|old)\.")
+
+
 class _Scratch(unittest.TestCase):
     """A scratch directory, and a fresh single-platform install per call."""
 
@@ -114,13 +121,12 @@ class TestSupportedPlatformsArray(_Scratch):
                 self.assertIn(f"install_{name.replace('-', '_')}() {{", INSTALL_TEXT)
                 script = ("set -eu\n" + _bash_functions("ascii_printable", "printable", "internal_unknown_platform",
                                                         "platform_managed_paths", "platform_mcp_config",
-                                                        "platform_generated_trees", "platform_owns_files_only")
+                                                        "platform_generated_trees")
                           + f"\nplatform_managed_paths {name}\nplatform_mcp_config {name}\n"
-                          + f"platform_generated_trees {name}\nplatform_owns_files_only {name}\n")
+                          + f"platform_generated_trees {name}\n")
                 words = _bash_output(script).split()
                 self.assertIn(MCP_CONFIG[name], words)
                 self.assertIn(TREE[name], words)
-                self.assertEqual(words[-1], "yes" if name in ("codex", "antigravity") else "no")
 
     def test_usage_validation_and_all_expansion_are_derived_from_the_array(self) -> None:
         names = self._array()
@@ -294,6 +300,22 @@ class TestExistingMcpConfigIsMerged(_Scratch):
         self.assertIn("CLAUDE.md", proc.stderr)
 
 
+class TestNewConfigIsWrittenInOneStep(_Scratch):
+    def test_a_copy_that_fails_half_way_leaves_no_configuration(self) -> None:
+        """ADR-020 D6. Half a file would be invalid JSON, and every later run would refuse it."""
+        target = self.tmp / "target"
+        source = repo_root() / "implementation/.mcp.json"
+        # Whichever tool copies: half a file, then a failure. cp gets the destination as its last argument.
+        half = f'for a in "$@"; do if [ "$a" = {source} ]; then '
+        shims = [_shim_tool(self.tmp, "cat", "cat", half + "printf '{'; exit 1; fi; done"),
+                 _shim_tool(self.tmp, "cp", "cp", half + 'for d in "$@"; do :; done; printf "{" >"$d"; exit 1; fi; done')]
+        proc = run_installer(INSTALLER, target, "--platform", "claude-code",
+                             path=":".join([*map(str, shims), os.environ["PATH"]]))
+        self.assertNotEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertTrue((target / "AGENTS.md").is_file(), "stopped before the configuration")
+        self.assertEqual([p.name for p in target.glob(".mcp.json*")], [])
+
+
 class TestInvalidConfigIsRefusedBeforeAnyWrite(_CopierMatrix):
     """SEC-T658-05 (b), TL-T649-02: validate the destination before the tree sync."""
 
@@ -370,9 +392,10 @@ class TestSwapKeepsTheOldTreeUntilTheNewOneIsComplete(_CopierMatrix):
         target = self.tmp / f"{self._testMethodName}-t"
         proc = run_installer(INSTALLER, target, "--platform", "claude-code")
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        (target / ".claude/settings.json").write_text('{"mine": true}\n', encoding="utf-8")
-        (target / ".claude/stale-agent.md").write_text("stale\n", encoding="utf-8")
-        return target, _snapshot(target / ".claude")
+        (target / OWN_INDEX).parent.mkdir(exist_ok=True)
+        (target / OWN_INDEX).write_text('{"mine": true}\n', encoding="utf-8")
+        (target / MEMORY / "stale.py").write_text("stale\n", encoding="utf-8")
+        return target, _snapshot(target / MEMORY)
 
     def _path(self, shim: Path) -> str:
         return str(shim) + os.pathsep + self.no_rsync
@@ -382,25 +405,23 @@ class TestSwapKeepsTheOldTreeUntilTheNewOneIsComplete(_CopierMatrix):
         target, _ = self._installed_with_local_state()
         before = _snapshot(target / tree)
         self.assertTrue(before)
-        shim = _shim_dir(self.tmp, f"failing-{self._testMethodName}",
+        shim = _shim_dir(self.tmp, f"failing-{Path(tree).name}",
                          f'for a in "$@"; do case "$a" in {pattern}) exit 1;; esac; done')
         proc = run_installer(INSTALLER, target, "--platform", "claude-code", "--update",
                              path=self._path(shim))
         self.assertNotEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertEqual(_snapshot(target / tree), before, f"{tree} changed")
-        self.assertEqual([p for p in _paths(target) if ".emage-" in p], [], "a sibling was left behind")
+        self.assertEqual([p for p in _paths(target) if SIBLING.search(p)], [], "a sibling was left behind")
 
     def test_a_failing_copy_leaves_the_old_tree_untouched(self) -> None:
-        self._assert_failing_copy_changes_nothing("*/.claude.emage-new.*", ".claude")
-
-    def test_a_failing_copy_leaves_the_old_runtime_tree_untouched(self) -> None:
-        self._assert_failing_copy_changes_nothing("*/memory.emage-new.*", "implementation/runtime/memory")
+        for name in ("memory", "handoff"):
+            self._assert_failing_copy_changes_nothing(f"*/{name}.emage-new.*", f"implementation/runtime/{name}")
 
     def test_a_terminated_run_leaves_the_old_tree_untouched(self) -> None:
         target, before = self._installed_with_local_state()
         marker = self.tmp / "hanging.marker"
         shim = _shim_dir(self.tmp, f"hanging-{self._testMethodName}",
-                         'for a in "$@"; do case "$a" in */.claude.emage-new.*) '
+                         'for a in "$@"; do case "$a" in */memory.emage-new.*) '
                          f': > {marker}; sleep 60;; esac; done')
         env = dict(os.environ, PATH=self._path(shim))
         proc = subprocess.Popen(
@@ -420,17 +441,17 @@ class TestSwapKeepsTheOldTreeUntilTheNewOneIsComplete(_CopierMatrix):
                 os.killpg(proc.pid, signal.SIGKILL)
                 proc.communicate()
         self.assertEqual(proc.returncode, 143)
-        self.assertEqual(_snapshot(target / ".claude"), before, "the old tree changed")
-        self.assertEqual([p for p in _paths(target) if ".emage-" in p], [], "a sibling was left behind")
+        self.assertEqual(_snapshot(target / MEMORY), before, "the old tree changed")
+        self.assertEqual([p for p in _paths(target) if SIBLING.search(p)], [], "a sibling was left behind")
 
     def test_a_normal_update_swaps_and_keeps_project_local_files(self) -> None:
         target, _ = self._installed_with_local_state()
         proc = run_installer(INSTALLER, target, "--platform", "claude-code", "--update",
                              path=self.no_rsync)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertEqual((target / ".claude/settings.json").read_text(encoding="utf-8"), '{"mine": true}\n')
-        self.assertFalse((target / ".claude/stale-agent.md").exists())
-        self.assertEqual([p for p in _paths(target) if ".emage-" in p], [])
+        self.assertEqual((target / OWN_INDEX).read_text(encoding="utf-8"), '{"mine": true}\n')
+        self.assertFalse((target / MEMORY / "stale.py").exists())
+        self.assertEqual([p for p in _paths(target) if SIBLING.search(p)], [])
 
 
 class TestNothingIsGroupOrWorldWritable(_CopierMatrix):
@@ -474,19 +495,78 @@ class TestNothingIsGroupOrWorldWritable(_CopierMatrix):
                 self._install(repo, target, path, "--update")
                 self.assertEqual(self._writable_by_others(target), [])
 
+    def test_a_program_file_that_others_can_write_is_closed_again(self) -> None:
+        """SEC-T1032-01: without -p rsync leaves the mode of a file that exists, and so does cp."""
+        outside = self.tmp / "outside.py"
+        outside.write_text("outside\n", encoding="utf-8")
+        outside.chmod(0o666)
+        security, nested = "implementation/runtime/security", f"{MEMORY}/context_retriever_mcp_server"
+        modes = {f"{security}/executor.py": (0o666, 0o644), f"{security}/commands.py": (0o600, 0o600),
+                 f"{MEMORY}/build.py": (0o620, 0o600), f"{nested}/server.py": (0o646, 0o644),
+                 "implementation/runtime/handoff/validator.py": (0o664, 0o644), nested: (0o777, 0o755),
+                 security: (0o770, 0o750), OWN_INDEX: (0o666, 0o666), f"{nested}/_index/own.json": (0o666, 0o666)}
+        for label, path in [*self.copiers(), ("cp-new", _cp_that_removes_first(self.tmp, self.no_rsync))]:
+            for flags in ((), ("--update",)):
+                with self.subTest(copier=label, flags=flags):
+                    target = self.tmp / f"open-{label}{''.join(flags)}"
+                    shutil.copytree(self.fresh, target, symlinks=True)
+                    wanted = dict(modes)
+                    if not flags:  # --update deletes what is not ours; without it the project's own file stays as it is
+                        wanted[f"{security}/mine.py"] = (0o666, 0o666)
+                        (target / security / "link.py").symlink_to(outside)
+                    for rel in (f"{security}/commands.py", f"{MEMORY}/build.py"):  # has to be replaced
+                        (target / rel).write_text("old\n", encoding="utf-8")
+                    for rel, (mode, _) in wanted.items():
+                        if not (target / rel).exists():
+                            (target / rel).parent.mkdir(exist_ok=True)
+                            (target / rel).write_text("{}\n", encoding="utf-8")
+                        (target / rel).chmod(mode)
+
+                    def found() -> dict[str, int]:
+                        return {rel: stat.S_IMODE((target / rel).stat().st_mode) for rel in wanted}
+                    args = (INSTALLER, target, "--platform", "cline", *flags)
+                    dry = run_installer(*args, "--dry-run", path=path)
+                    self.assertEqual(dry.returncode, 0, dry.stdout + dry.stderr)
+                    self.assertEqual(found(), {rel: mode for rel, (mode, _) in wanted.items()})
+                    proc = run_installer(*args, path=path)
+                    self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+                    self.assertEqual(found(), {rel: mode for rel, (_, mode) in wanted.items()})
+                    self.assertEqual(stat.S_IMODE(outside.stat().st_mode), 0o666, "a link was followed")
+                    self.assertEqual((target / MEMORY / "build.py").read_bytes(), (self.fresh / MEMORY / "build.py").read_bytes())
+                    self.assertNotIn("may still be able to change", proc.stderr)
+
+    def test_a_mode_that_cannot_be_changed_is_said_and_does_not_stop_the_run(self) -> None:
+        """The modes decide, not an exit code: on some file systems chmod does nothing and exits 0 (`ignored`), and
+        a find that hides a failure (`quiet`) makes no difference."""
+        skip = 'case " $* " in *"/runtime/memory/build.py "*) exit %d;; esac'
+        chmod, ignored = (_shim_tool(self.tmp, f"chmod-{code}", "chmod", skip % code) for code in (1, 0))
+        quiet = _shim_tool(self.tmp, "find-quiet", "find", f'{shutil.which("find")} "$@"\nexit 0')
+        for name, shims in (("fails", [chmod]), ("fails-quiet", [chmod, quiet]), ("ignored", [ignored])):
+            with self.subTest(name):
+                target = self.tmp / f"foreign-owner-{name}"
+                shutil.copytree(self.fresh, target, symlinks=True)
+                (target / MEMORY / "build.py").chmod(0o666)
+                proc = run_installer(INSTALLER, target, "--platform", "cline",
+                                     path=os.pathsep.join([*map(str, shims), os.environ["PATH"]]))
+                self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+                self.assertEqual(proc.stderr.count("other users may still be able to change files"), 1, proc.stderr)
+                self.assertIn(f"warning: in {target / MEMORY} other users", proc.stderr)
+                self.assertTrue((target / "implementation/runtime/handoff/validator.py").is_file())
+
     def test_a_kept_project_local_file_keeps_its_own_mode_under_the_cp_fallback(self) -> None:
         target = self.tmp / "kept"
         self.assertEqual(run_installer(INSTALLER, target, "--platform", "claude-code").returncode, 0)
-        settings = target / ".claude/settings.json"
-        settings.write_text("{}\n", encoding="utf-8")
-        settings.chmod(0o664)
+        own = target / OWN_INDEX
+        own.parent.mkdir()
+        own.write_text("{}\n", encoding="utf-8")
+        own.chmod(0o664)
         env = dict(os.environ, PATH=self.no_rsync)
         proc = subprocess.run(
             ["bash", str(INSTALLER), "--target", str(target), "--platform", "claude-code", "--update"],
             cwd=str(repo_root()), capture_output=True, text=True, env=env,
             preexec_fn=lambda: os.umask(0o002))
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertEqual(stat.S_IMODE(settings.stat().st_mode), 0o664)
+        self.assertEqual(stat.S_IMODE(own.stat().st_mode), 0o664)
 
 
 class TestHintsAndShellHygiene(_Scratch):
@@ -608,7 +688,7 @@ class TestHintsAndShellHygiene(_Scratch):
     def test_the_three_blocks_are_indented_like_the_rest_of_the_file(self) -> None:
         self.assertNotRegex(INSTALL_TEXT, r"(?m)^[ \t]+\w+\(\) \{")
         self.assertNotIn("\t", INSTALL_TEXT)
-        for name in ("install_agents_doc", "install_mcp_server_runtime", "install_common"):
+        for name in ("install_owned_files", "install_mcp_server_runtime", "install_common"):
             body = _bash_functions(name).splitlines()
             self.assertTrue(body[0].startswith(f"{name}() {{"), name)
             for line in body[1:-1]:
@@ -664,6 +744,29 @@ def _shim_tool(tmp: Path, name: str, tool: str, body: str) -> Path:
     return shim
 
 
+def _cp_that_removes_first(tmp: Path, path: str) -> str:
+    """`path` with a cp in front that, like the one of Alpine, removes a file that exists and makes a new one: with
+    `umask 022` its mode is 0644, whatever it was. In Python, because not every cp has --remove-destination."""
+    shim = tmp / "cp-removes-first"
+    shim.mkdir()
+    (shim / "cp").write_text(f"""#!{sys.executable}
+import os, sys
+from pathlib import Path
+*sources, dest = [a for a in sys.argv[1:] if not a.startswith("-")]
+for source in sources:
+    base = Path(dest)
+    if base.is_dir() and not source.endswith("/."):
+        base = base / Path(source).name
+    for p in [Path(source), *Path(source).rglob("*")]:
+        there = base / p.relative_to(source)
+        if not p.is_dir() and there.is_file():
+            there.unlink()
+os.execv({shutil.which("cp")!r}, ["cp", *sys.argv[1:]])
+""", encoding="utf-8")
+    (shim / "cp").chmod(0o755)
+    return f"{shim}{os.pathsep}{path}"
+
+
 def _hang_once(marker: Path, pattern: str) -> str:
     """Shim body: the first call with an argument matching `pattern` creates `marker` and hangs."""
     return (f'for a in "$@"; do case "$a" in {pattern}) '
@@ -676,9 +779,10 @@ class TestSwapInterruptions(_CopierMatrix):
     def _installed(self) -> tuple[Path, dict]:
         target = self.tmp / f"{self._testMethodName}-t"
         self.assertEqual(run_installer(INSTALLER, target, "--platform", "claude-code").returncode, 0)
-        (target / ".claude/settings.json").write_text('{"mine": true}\n', encoding="utf-8")
-        (target / ".claude/stale-agent.md").write_text("stale\n", encoding="utf-8")
-        return target, _snapshot(target / ".claude")
+        (target / OWN_INDEX).parent.mkdir(exist_ok=True)
+        (target / OWN_INDEX).write_text('{"mine": true}\n', encoding="utf-8")
+        (target / MEMORY / "stale.py").write_text("stale\n", encoding="utf-8")
+        return target, _snapshot(target / MEMORY)
 
     def _interrupt(self, target: Path, shim: Path, marker: Path, sig: int, tmpdir: Path | None = None):
         env = dict(os.environ, PATH=str(shim) + os.pathsep + self.no_rsync)
@@ -705,7 +809,7 @@ class TestSwapInterruptions(_CopierMatrix):
         return proc.returncode, yield_state
 
     def _state_at_hang(self, target: Path) -> dict:
-        return {"dest": (target / ".claude").exists(),
+        return {"dest": (target / MEMORY).exists(),
                 "old": [p for p in _paths(target) if ".emage-old." in p],
                 "new": [p for p in _paths(target) if ".emage-new." in p]}
 
@@ -714,41 +818,41 @@ class TestSwapInterruptions(_CopierMatrix):
             with self.subTest(signal=sig.name):
                 target, before = self._installed()
                 marker = self.tmp / f"hang-{sig.name}.marker"
-                shim = _shim_tool(self.tmp, f"cp-{sig.name}", "cp", _hang_once(marker, "*/.claude.emage-new.*"))
+                shim = _shim_tool(self.tmp, f"cp-{sig.name}", "cp", _hang_once(marker, "*/memory.emage-new.*"))
                 rc, state = self._interrupt(target, shim, marker, sig)
                 self.assertEqual(rc, code)
                 self.assertTrue(state["new"], "the build sibling existed while hanging")
-                self.assertEqual(_snapshot(target / ".claude"), before)
-                self.assertEqual([p for p in _paths(target) if ".emage-" in p], [])
+                self.assertEqual(_snapshot(target / MEMORY), before)
+                self.assertEqual([p for p in _paths(target) if SIBLING.search(p)], [])
 
     def test_interrupt_between_the_two_renames_restores_the_old_tree(self) -> None:
         target, before = self._installed()
         marker = self.tmp / "between.marker"
         # the second rename is `mv -- <build> <dest>`: hang there, when dest is already moved aside
-        shim = _shim_tool(self.tmp, "mv-between", "mv", _hang_once(marker, "*/.claude.emage-new.*"))
+        shim = _shim_tool(self.tmp, "mv-between", "mv", _hang_once(marker, "*/memory.emage-new.*"))
         rc, state = self._interrupt(target, shim, marker, signal.SIGTERM)
         self.assertEqual(rc, 143)
-        self.assertFalse(state["dest"], ".claude must be absent while the second rename hangs")
+        self.assertFalse(state["dest"], "the folder must be absent while the second rename hangs")
         self.assertTrue(state["old"], "the old tree is the only copy at that moment")
-        self.assertEqual(_snapshot(target / ".claude"), before, "the old tree must be restored exactly")
-        self.assertEqual([p for p in _paths(target) if ".emage-" in p], [])
+        self.assertEqual(_snapshot(target / MEMORY), before, "the old tree must be restored exactly")
+        self.assertEqual([p for p in _paths(target) if SIBLING.search(p)], [])
 
     def test_interrupt_right_after_the_first_rename_restores_the_old_tree(self) -> None:
         """SEC-T677-02: SWAP_OLD/SWAP_DEST must be set BEFORE the first rename. The shim performs the first
         rename (`mv -- <dest> <old>`) and then hangs, so the interrupt lands after it but before the next
-        line of swap_build_into_place; an assignment moved after the rename leaves .claude missing."""
+        line of swap_build_into_place; an assignment moved after the rename leaves the folder missing."""
         target, before = self._installed()
         marker = self.tmp / "first.marker"
         real_mv = shutil.which("mv")
         shim = _shim_tool(self.tmp, "mv-first", "mv",
-                          f'case " $* " in *"/.claude.emage-old."*) if [ ! -e {marker} ]; then '
+                          f'case " $* " in *"/memory.emage-old."*) if [ ! -e {marker} ]; then '
                           f'{real_mv} "$@"; : > {marker}; sleep 60; exit 0; fi;; esac')
         rc, state = self._interrupt(target, shim, marker, signal.SIGTERM)
         self.assertEqual(rc, 143)
-        self.assertFalse(state["dest"], "the first rename had moved .claude aside")
+        self.assertFalse(state["dest"], "the first rename had moved the folder aside")
         self.assertTrue(state["old"], "the old tree is the only copy at that moment")
-        self.assertEqual(_snapshot(target / ".claude"), before, "the old tree must be restored exactly")
-        self.assertEqual([p for p in _paths(target) if ".emage-" in p], [])
+        self.assertEqual(_snapshot(target / MEMORY), before, "the old tree must be restored exactly")
+        self.assertEqual([p for p in _paths(target) if SIBLING.search(p)], [])
 
     def test_swap_state_is_assigned_before_the_first_rename_in_the_source(self) -> None:
         """SEC-T677-02, static half: in swap_build_into_place the SWAP_OLD/SWAP_DEST assignment precedes
@@ -764,15 +868,15 @@ class TestSwapInterruptions(_CopierMatrix):
     def test_interrupt_after_the_second_rename_discards_the_old_tree(self) -> None:
         target, before = self._installed()
         marker = self.tmp / "after.marker"
-        shim = _shim_tool(self.tmp, "rm-after", "rm", _hang_once(marker, "*.claude.emage-old.*"))
+        shim = _shim_tool(self.tmp, "rm-after", "rm", _hang_once(marker, "*/memory.emage-old.*"))
         rc, state = self._interrupt(target, shim, marker, signal.SIGTERM)
         self.assertEqual(rc, 143)
         self.assertTrue(state["dest"], "the swap itself had completed")
         self.assertFalse(state["new"])
-        self.assertEqual([p for p in _paths(target) if ".emage-" in p], [], "the old tree was left behind")
-        self.assertTrue((target / ".claude/agents").is_dir())
-        self.assertEqual((target / ".claude/settings.json").read_text(encoding="utf-8"), '{"mine": true}\n')
-        self.assertFalse((target / ".claude/stale-agent.md").exists(), "the update was applied")
+        self.assertEqual([p for p in _paths(target) if SIBLING.search(p)], [], "the old tree was left behind")
+        self.assertTrue((target / MEMORY / "context_retriever_mcp_server").is_dir())
+        self.assertEqual((target / OWN_INDEX).read_text(encoding="utf-8"), '{"mine": true}\n')
+        self.assertFalse((target / MEMORY / "stale.py").exists(), "the update was applied")
 
     def test_a_second_signal_during_the_cleanup_does_not_cut_it_short(self) -> None:
         """T682 N-3: TERM hits the hanging second rename, the cleanup restores the old tree with a slow
@@ -781,10 +885,10 @@ class TestSwapInterruptions(_CopierMatrix):
         hang, restoring, seen_old = (self.tmp / n for n in ("hang.marker", "restoring.marker", "old.seen"))
         restore_args = self.tmp / "restore.args"
         shim = _shim_tool(self.tmp, "mv-slow-restore", "mv",
-                          f'case " $* " in *"/.claude.emage-old."*)\n'
+                          f'case " $* " in *"/memory.emage-old."*)\n'
                           f'  if [ -e {seen_old} ]; then echo "$*" > {restore_args}; : > {restoring}; sleep 2;'
                           f' else : > {seen_old}; fi;;\n'
-                          f'*.claude.emage-new.*) if [ ! -e {hang} ]; then : > {hang}; sleep 60; fi;; esac')
+                          f'*/memory.emage-new.*) if [ ! -e {hang} ]; then : > {hang}; sleep 60; fi;; esac')
         scratch = self.tmp / "tmpdir-second-signal"
         scratch.mkdir()
         env = dict(os.environ, PATH=str(shim) + os.pathsep + self.no_rsync, TMPDIR=str(scratch))
@@ -810,8 +914,8 @@ class TestSwapInterruptions(_CopierMatrix):
                 os.killpg(proc.pid, signal.SIGKILL)
                 proc.communicate()
         self.assertEqual(proc.returncode, 143)
-        self.assertEqual(_snapshot(target / ".claude"), before, "the old tree must be restored")
-        self.assertEqual([p for p in _paths(target) if ".emage-" in p], [], "a sibling tree was left behind")
+        self.assertEqual(_snapshot(target / MEMORY), before, "the old tree must be restored")
+        self.assertEqual([p for p in _paths(target) if SIBLING.search(p)], [], "a sibling tree was left behind")
         self.assertEqual(os.listdir(scratch), [], "the cleanup was cut short: a scan file survived")
         # N-3b: the restore is a `mv -T` too where mv is GNU
         gnu = "GNU coreutils" in subprocess.run(["mv", "--version"], capture_output=True, text=True).stdout
@@ -826,18 +930,18 @@ class TestSwapInterruptions(_CopierMatrix):
         rc, _state = self._interrupt(target, shim, marker, signal.SIGTERM, tmpdir=scratch)
         self.assertEqual(rc, 143)
         self.assertEqual(os.listdir(scratch), [], "a scan file survived the interrupt")
-        self.assertEqual(_snapshot(target / ".claude"), before)
+        self.assertEqual(_snapshot(target / MEMORY), before)
 
 
 def _harness(tmp: Path, scenario: str) -> subprocess.CompletedProcess[str]:
     """Run `scenario` in a shell that has only the swap functions of install.sh (and TARGET=tmp/t)."""
     script = (
         "set -euo pipefail\n"
-        f"TARGET={shlex.quote(str(tmp / 't'))}\nDRY_RUN=0\nORIG_UMASK=\"$(umask)\"\n"
-        'SWAP_BUILD=""\nSWAP_OLD=""\nSWAP_DEST=""\nSWAP_DONE=0\nTEMP_FILES=()\nMADE_TEMP=""\nDIR_ENTRIES=()\n'
+        f"TARGET={shlex.quote(str(tmp / 't'))}\nDRY_RUN=0\n"
+        'SWAP_BUILD=""\nSWAP_OLD=""\nSWAP_DEST=""\nSWAP_DONE=0\nCHECKING=0\nTEMP_FILES=()\nMADE_TEMP=""\nDIR_ENTRIES=()\n'
         + _bash_functions("ascii_printable", "printable", "physical_path", "refuse_unsafe_path", "run", "make_temp_file",
                           "list_dir_entries", "copy_contents_excluding", "swap_build_into_place", "replace_tree_by_swap",
-                          "copy_kept_path", "discard_old_tree", "detect_mv_flags", "swap_cleanup")
+                          "mode_of", "keep_modes", "copy_kept_path", "discard_old_tree", "detect_mv_flags", "swap_cleanup")
         + "\nMV_T=(); detect_mv_flags\ntrap swap_cleanup EXIT\n"
         'mkdir -p "$TARGET/tree" "$TARGET/src"\necho old > "$TARGET/tree/f"\necho new > "$TARGET/src/f"\n'
         + scenario)
@@ -881,6 +985,22 @@ class TestSwapSiblingHandling(_Scratch):
         self.assertEqual((self._tree("tree") / "f").read_text(), "old\n")
         self.assertEqual([p.name for p in (self.tmp / "t").glob("tree.emage-new.*")], [], "our build is removed")
         self.assertEqual([p.read_text() for p in (self.tmp / "t").glob("tree.emage-old.*/keep")], ["foreign\n"])
+
+    def test_modes_go_to_the_same_kind_of_path_only_and_not_to_a_kept_one(self) -> None:
+        proc = _harness(self.tmp, 'cd "$TARGET"; echo x > tree/a; chmod 600 tree/a; mkdir src/a; echo y > src/a/in\n'
+                                  'mkdir tree/b; chmod 700 tree/b; echo y > src/b\n'
+                                  'mkdir -p tree/c/own src/c; echo z > tree/c/own/f; chmod 777 tree/c/own; chmod 666 tree/c/own/f\n'
+                                  'chmod 600 tree/f; replace_tree_by_swap "$TARGET/src" "$TARGET/tree" 0 c/own\n')
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        modes = {rel: stat.S_IMODE((self._tree("tree") / rel).stat().st_mode) for rel in ("a", "a/in", "b", "f", "c/own", "c/own/f")}
+        new = 0o666 & ~self._umask()
+        self.assertEqual(modes, {"a": 0o777 & ~self._umask(), "a/in": new, "b": new, "f": 0o600, "c/own": 0o777,
+                                 "c/own/f": 0o666})
+
+    def _umask(self) -> int:
+        mask = os.umask(0o022)
+        os.umask(mask)
+        return mask
 
     def test_a_build_directory_planted_between_the_check_and_mkdir_is_not_adopted(self) -> None:
         """`mkdir` without -p is the atomic create-or-fail: a directory someone plants in the gap survives."""
@@ -958,15 +1078,15 @@ class TestSwapSiblingHandling(_Scratch):
     def test_a_read_only_installed_tree_can_be_updated_without_rsync(self) -> None:
         target = self.tmp / "ro-target"
         self.assertEqual(run_installer(INSTALLER, target, "--platform", "claude-code").returncode, 0)
-        (target / ".claude").chmod(0o555)
+        (target / MEMORY).chmod(0o555)
         try:
             proc = run_installer(INSTALLER, target, "--platform", "claude-code", "--update",
                                  path=path_without(self.tmp, "rsync"))
             self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-            self.assertEqual(stat.S_IMODE((target / ".claude").stat().st_mode), 0o555)
-            self.assertEqual([p for p in _paths(target) if ".emage-" in p], [])
+            self.assertEqual(stat.S_IMODE((target / MEMORY).stat().st_mode), 0o555)
+            self.assertEqual([p for p in _paths(target) if SIBLING.search(p)], [])
         finally:
-            (target / ".claude").chmod(0o755)
+            (target / MEMORY).chmod(0o755)
 
 
 class TestSwapRenamesUseMvDashT(_CopierMatrix):
@@ -1001,24 +1121,24 @@ class TestSwapRenamesUseMvDashT(_CopierMatrix):
             self.skipTest("mv is not GNU here")
         target = self.tmp / f"{self._testMethodName}-t"
         self.assertEqual(run_installer(INSTALLER, target, "--platform", "claude-code").returncode, 0)
-        shutil.rmtree(target / ".claude")
+        shutil.rmtree(target / MEMORY)
         log = self.tmp / f"{self._testMethodName}.log"
         shim = _shim_tool(self.tmp, f"mv-{self._testMethodName}", "mv",
-                          f'case " $* " in *"/.claude.emage-"*) echo "$*" >> {log};; esac')
+                          f'case " $* " in *"/memory.emage-"*) echo "$*" >> {log};; esac')
         proc = run_installer(INSTALLER, target, "--platform", "claude-code", "--update",
                              path=str(shim) + os.pathsep + self.no_rsync)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         calls = log.read_text(encoding="utf-8").splitlines()
         self.assertEqual(len(calls), 1, calls)
-        self.assertTrue(calls[0].startswith("-T -- ") and ".claude.emage-new." in calls[0], calls)
-        self.assertTrue((target / ".claude/agents").is_dir())
+        self.assertTrue(calls[0].startswith("-T -- ") and "memory.emage-new." in calls[0], calls)
+        self.assertTrue((target / MEMORY / "context_retriever_mcp_server").is_dir())
 
     def test_a_non_gnu_mv_keeps_the_plain_rename(self) -> None:
         proc, calls = self._update_logging_mv("mv (BusyBox v1.36)", reject_t=True)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertTrue(calls and len(calls) % 2 == 0, calls)
         self.assertTrue(all(c.startswith("-- ") for c in calls), calls)
-        self.assertEqual([p for p in _paths(self.tmp / f"{self._testMethodName}-t") if ".emage-" in p], [])
+        self.assertEqual([p for p in _paths(self.tmp / f"{self._testMethodName}-t") if SIBLING.search(p)], [])
 
 
 class TestSwapCleanupStates(_Scratch):
@@ -1346,8 +1466,6 @@ class TestPlatformMapsAreVerifiedBeforeAnyWrite(_Scratch):
         "managed paths": ("    cline) printf '%s\\n' .cline .clinerules .cline/mcp.json .cline/mcp.json.provenance.json ;;\n", ""),
         "mcp config": ("    cline) printf '%s\\n' .cline/mcp.json ;;\n", ""),
         "generated trees": ("    cline) printf '%s\\n' .cline ;;\n", ""),
-        "owner of the tree": ("    github | opencode | claude-code | cline) printf 'no\\n' ;;\n",
-                              "    github | opencode | claude-code) printf 'no\\n' ;;\n"),
     }
 
     def _broken_installer(self, label: str) -> Path:

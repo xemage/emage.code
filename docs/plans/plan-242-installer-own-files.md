@@ -156,3 +156,38 @@ Subagents never merge, push, tag or release. No `docker` in a brief. `tests/gold
 **For part C (T1032), beside ADR-020:** TL-T1034-01 to -03, and the modes of `memory/`, `security/` and `handoff/` in `implementation/runtime/` (SEC-T1026-01). T1033 adds the note on Cline and the refusal of a target with a colon to the message table of the Quick Start.
 
 ADR-020 was accepted by the user on 2027-01-01 ("Yes"); the record is merged with part C.
+
+## Addendum 3 (2027-01-01; the orchestrator's record): the reviews and trials of part C
+
+**T1032** (devops-engineer) carries out ADR-020, **T1033** (technical-writer) the guides. **T1034 for part C:** each reviewer looked twice, first at `d1ec6cd2`, then at `80fb3b79`.
+
+| Review | First look | Second look |
+|---|---|---|
+| Code (`tech-lead-t1032-v1.md`, `-v2.md`) | CONDITIONAL_PASS: one medium, five low | PASS: all six fixed; TL-T1032-07 (low, guides) closed after it in `94538667` |
+| Security (`security-review-t1032-v1.md`, `-v2.md`) | CONDITIONAL_PASS: three `SECURITY:LOW` | CONDITIONAL_PASS: all three resolved; SEC-T1032-04 (`SECURITY:LOW`, older than this change) is a debt row |
+
+**Checks by the orchestrator:**
+
+| Check | Result |
+|---|---|
+| 35 cases written from the text of ADR-020, without the code, with real installs of v13.0.0 and v14.0.0 | The installer before part C: 1 of 35. `80fb3b79`: 35 of 35 |
+| Trial 1: modes of program files, with `rsync`, without and with `--update` | `d1ec6cd2`: 0666 stays. `80fb3b79`: 0644; 0600 stays |
+| Trial 2: an extra agent and an extra plugin in a copy of our root | `d1ec6cd2`: not reported. `80fb3b79`: both named |
+| Trial 3: a first update from v14.0.0 killed at 60 moments, 25 of them while it wrote, then run again | The same end state each time, and the saved copy is there. Six runs left a hidden `.tmp` file, not more readable than the original |
+| Trial 4: one checksum changed in the list | The pin test fails |
+| Full suite on `80fb3b79` | 3,377 tests; one expected failure, `test_root_install_parity`, which waited for the refresh of the root |
+
+**What the pipeline found.** On `fcb5568f` the full suite passed on the orchestrator's computer, and the job `unit-tests` failed (pipelines 3271325495 and 3271325467). It runs on Alpine, with BusyBox tools and without `rsync`. Two tests failed. Behind them was one real defect, which both reviews had missed:
+
+| Failure | Cause | Fix |
+|---|---|---|
+| A program file with mode 0600 became 0644 in a run without `--update` | Alpine's `cp` makes a new file in place of an old one (inferred: a stand-in for `cp` that does so gives the same message as the pipeline) | `af929e58`: no existing file is given to `cp` any more |
+| No warning when a mode cannot be changed | The same `cp`: the new file had mode 0644, so nothing was left to warn about. The test also relied on a fake `chmod` that the `find` of BusyBox does not call | `af929e58`; and `91ecf476`, by which a second look at the modes decides, also where a file system ignores `chmod` |
+
+The message of `91ecf476` and the orchestrator's first diagnosis say that the `find` of BusyBox hides a failed `-exec`. That is wrong: it exits 1 (TL-T1032-08; checked again with BusyBox 1.36). The comments are corrected. A new test imitates such a `cp`, so a computer with the GNU tools notices this defect too. The security-engineer looked at the fixes (`security-review-t1032-v3.md`: no new finding; its two optional changes are in), and the tech-lead too (`tech-lead-t1032-v3.md`: PASS; TL-T1032-08 is closed here).
+
+**The list of checksums** is equal to all 35 release tags: 310 files, 1,136 versions. ADR-020 names 1,174 versions of 314 files, because its count includes the MCP files and the withheld `prepare-release`.
+
+**The refresh of the root:** 26 files, 6 new and 20 changed, none deleted. Approved by the user on 2027-01-01 ("yes").
+
+**Left as debt:** SEC-T1032-04, TD-T1032-01, and TD-T1033-01 (an own rule file in Opencode's `instructions` list is dropped at every run; older than this change).

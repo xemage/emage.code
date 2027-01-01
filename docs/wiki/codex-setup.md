@@ -5,7 +5,7 @@ title: Codex Setup
 
 How to install and use emage.code with Codex (OpenAI).
 
-Last updated: 2026-12-24. Based on: `docs/decisions/ADR-019-add-codex-and-antigravity.md` (accepted on 2026-12-22), `docs/plans/plan-240-codex-antigravity.md`, `docs/artifacts/codex-smoke-test-v1.md`, the files that the generator writes under `implementation/.codex/` and `implementation/.agents/skills/`, and the vendor pages listed at the end (read on 2026-12-22).
+Last updated: 2027-01-01. Based on: `docs/decisions/ADR-019-add-codex-and-antigravity.md` (accepted on 2026-12-22), ADR-020 (files of the user's own), `docs/plans/plan-240-codex-antigravity.md`, `docs/artifacts/codex-smoke-test-v1.md`, the files that the generator writes under `implementation/.codex/` and `implementation/.agents/skills/`, and the vendor pages listed at the end (read on 2026-12-22).
 
 > **Status: only the first steps were observed in a running Codex.** On 2026-12-23 Codex CLI 0.172.0-alpha.2 on Linux found the 45 skills of an installed project and listed the ten servers. That build is a pre-release, older than version 0.179.0, whose documentation this guide follows. No session started in that test, so no agent, skill, server or command rule has run in Codex yet. Everything else in this guide is written from the vendor's documentation and from the generated files. The installer part is covered by the repository's own tests (T1007). What is still open is in [Not verified](#not-verified). The guide is written for the Codex CLI; the vendor pages also name the IDE extension and the ChatGPT desktop app, and this guide does not check them.
 
@@ -17,9 +17,11 @@ cd emage.code
 scripts/install.sh --target /path/to/your-project --platform codex
 ```
 
-**If the project already has emage.code for another assistant,** commit the project, and update it first if it has an older release of emage.code. Then run the last command as it is, without `--update`. At the end run it once more for your main assistant, also without `--update`: `AGENTS.md` names the folders of the assistant that was installed last. With `--update` this last run deletes files of your own in the folder of your main assistant, for example in `.claude/`. Without it they stay, but a file at the same path as one of ours is replaced, a command of your own with the name `prepare-release` is deleted, and lines that you added to `AGENTS.md`, for Claude Code also to `CLAUDE.md`, are lost. If Codex is not the last one, `AGENTS.md` no longer tells it to read `.codex/instructions/git-workflow.md` before it uses Git, so say that in your task.
+**If the project already has emage.code for another assistant,** commit the project, and update it first if it has an older release of emage.code. Then run the last command as it is. At the end run it once more for your main assistant: `AGENTS.md` names the folders of the assistant that was installed last. If Codex is not the last one, `AGENTS.md` no longer tells it to read `.codex/instructions/git-workflow.md` before it uses Git, so say that in your task.
 
-An `AGENTS.md` that emage.code did not write is saved as `AGENTS.md.before-emage-code` before it is replaced.
+Every run replaces `AGENTS.md`. One that you wrote or changed is saved first as `AGENTS.md.before-emage-code`, but Codex does not read the copy.
+
+**Your own rules.** Codex has no folder for such rules in the project. Write a skill of your own in `.agents/skills/<name>/SKILL.md` or an agent of your own in `.codex/agents/`: an update keeps both. Rules for all your projects can stand in your personal `~/.codex/AGENTS.md`. Do not add an `AGENTS.override.md` in the project root: Codex would read it in place of our `AGENTS.md`.
 
 | Path in your project | What it does |
 |----------------------|--------------|
@@ -166,15 +168,15 @@ Things that change the table, from the vendor pages:
 scripts/install.sh --target /path/to/your-project --platform codex --update
 ```
 
-`.codex/` and `.agents/` are the client's own folders. They may hold your skills, agents and settings. So the installer does not replace them like the other platform folders. It works like this (ADR-019 D6):
+`.codex/` and `.agents/` are the client's own folders. They may hold your skills, agents and settings. So the installer changes only its own files there, with and without `--update` (ADR-019 D6, ADR-020):
 
 - It records each file it writes, and removes only files of that record that emage.code no longer ships.
 - It does not change or delete a file of yours in `.agents/` or `.codex/`. One exception: a file at one of our paths that is byte for byte the same as ours counts as ours from then on. It is listed, updated, and removed when emage.code no longer ships it.
-- If one of your files has the same path as a file it wants to write, it stops before it writes anything.
+- If one of your files has the same path as a file it wants to write, it stops before it writes anything. The old versions then stay in place, without new fixes.
 - In `.codex/config.toml` it owns one marked block. Your own text outside the block is kept. Do not edit inside the block: the next update writes it again.
 - Run again with the same options, nothing changes.
-- The record is the file `.emage-code-files.json` in `.codex/` and `.agents`. **Commit it with the other files.** Without it the next update cannot tell its files from yours and stops at every file that differs.
-- A file of emage.code that you changed is replaced, with a note that names it. If emage.code no longer ships that file, it stays and is yours.
+- The record is the file `.emage-code-files.json` in `.codex/`, in `.agents/` and, for `AGENTS.md`, in the project root. **Commit all three.** If one is lost, restore it from version control. Without the record in `.codex/` or `.agents/` the next run stops at every file that it does not recognise.
+- A file of emage.code that you changed is replaced, with a note that names it but without a copy: take your version from version control. If emage.code no longer ships that file, it stays, and Codex can still read it.
 - A server that you define outside the marked block wins over the generated one of the same name.
 - The installer needs Python 3.11 or newer for `config.toml`.
 

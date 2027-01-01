@@ -87,7 +87,7 @@ class PlatformChoices(InstallCase):
         proc = self.install("codex")
         self.assertEqual(self.files(".codex"), shipped(".codex") | {RECORD, "config.toml"})
         self.assertEqual(self.files(".agents"), {r for r in shipped(".agents") if r.startswith("skills/")} | {RECORD})
-        self.assertEqual({p.name for p in self.target.iterdir()}, {".agents", ".codex", "AGENTS.md", "docs", "implementation"})
+        self.assertEqual({p.name for p in self.target.iterdir()}, {".agents", ".codex", "AGENTS.md", RECORD, "docs", "implementation"})
         self.assertIn("npx -y @playwright/mcp@", proc.stdout)
         self.assertIn("for example emage-new-project", proc.stdout)
 
@@ -95,7 +95,7 @@ class PlatformChoices(InstallCase):
         self.install("antigravity")
         self.assertEqual(self.files(".agents"), shipped(".agents") | {RECORD, "mcp_config.json",
                                                                       "mcp_config.json.provenance.json"})
-        self.assertEqual({p.name for p in self.target.iterdir()}, {".agents", "AGENTS.md", "docs", "implementation"})
+        self.assertEqual({p.name for p in self.target.iterdir()}, {".agents", "AGENTS.md", RECORD, "docs", "implementation"})
 
     def test_every_order_ends_in_the_trees_that_all_installs(self) -> None:
         results = []
@@ -122,9 +122,10 @@ class PlatformChoices(InstallCase):
                     self.assertEqual(state(self.target / ".codex"), codex)
                     self.assertEqual(rest(state(self.target / ".agents")), rest(agents))
                     after = bytes_of(self.target)
-                    # AGENTS.md names the paths of the platform that was installed last.
-                    self.assertEqual({r: v for r, v in after.items() if r != "AGENTS.md"},
-                                     {r: v for r, v in before.items() if r != "AGENTS.md"})
+                    # AGENTS.md names the paths of the platform that was installed last; the root record holds it.
+                    last = ("AGENTS.md", RECORD)
+                    self.assertEqual({r: v for r, v in after.items() if r not in last},
+                                     {r: v for r, v in before.items() if r not in last})
 
     def test_a_run_for_another_platform_does_not_touch_the_two_folders(self) -> None:
         self.install("all")
@@ -157,28 +158,22 @@ class TheUsersFilesStay(InstallCase):
         for rel, text in FOREIGN.items():
             self.assertEqual((self.target / rel).read_text(encoding="utf-8"), text, rel)
 
-    def test_update_says_what_it_changes_and_never_that_it_replaces_these_folders(self) -> None:
-        self.install("all")
-        for mode in ("--update", "--projections-only"):
-            err = self.install("all", mode).stderr
-            for tree in (".agents", ".codex"):
-                self.assertIn(f"note: in {self.target}/{tree} {mode} changes only the files listed in "
-                              f"{tree}/{RECORD}", err)
-                self.assertNotIn(f"replaces {self.target}/{tree}", err)
-            self.assertIn(f"replaces {self.target}/.cline entirely", err)
-
-    def test_update_warns_only_for_the_selected_assistants(self) -> None:
-        """TD-T1027-01: it named every folder in the project, also those that the run does not touch."""
+    def test_update_says_what_it_changes_for_the_selected_assistants_only(self) -> None:
+        """TL-T1026-09 and TD-T1027-01. Only three folders are replaced, and not with --projections-only."""
         trees = {"github": [".github"], "opencode": [".opencode"], "claude-code": [".claude"],
-                 "cline": [".cline", ".clinerules"], "codex": [], "antigravity": []}
+                 "cline": [".cline", ".clinerules"], "codex": [".codex", ".agents"], "antigravity": [".agents"]}
+        every = [".github", ".opencode", ".claude", ".cline", ".clinerules", ".codex", ".agents"]
+        runtime = [f"implementation/runtime/{name}" for name in ("memory", "security", "handoff")]
         self.install("all")
-        for platform, wanted in {**trees, "all": sum(trees.values(), [])}.items():
-            for mode in ("--update", "--projections-only"):
+        root = re.escape(str(self.target))
+        for platform, wanted in {**trees, "all": every}.items():
+            for mode, replaced in (("--update", runtime), ("--projections-only", [])):
                 with self.subTest(platform=platform, mode=mode):
                     err = self.install(platform, mode).stderr
-                    found = re.findall(rf"^warning: {mode} replaces {re.escape(str(self.target))}/(\S+) entirely",
-                                       err, re.M)
-                    self.assertEqual(found, wanted)
+                    self.assertEqual(re.findall(rf"^warning: {mode} replaces {root}/(\S+) entirely\. Other files there "
+                                                "will be lost\\.$", err, re.M), replaced)
+                    self.assertEqual(re.findall(rf"^note: in {root}/(\S+) {mode} changes only files of emage\.code; "
+                                                "your own files there stay\\.$", err, re.M), wanted)
 
     def test_the_cline_note_is_printed_for_cline_only(self) -> None:
         """TL-T1020-01: new server versions reach Cline only by hand."""
@@ -205,7 +200,7 @@ class TheUsersFilesStay(InstallCase):
         self.assertFalse((self.target / ".codex/agents/qa-engineer.toml").exists())
         self.assertIn("removed .agents/skills/api-design/SKILL.md", proc.stdout)
         self.assertEqual((self.target / ".agents/rules/git-workflow.md").read_text(encoding="utf-8"), "changed\n")
-        self.assertIn("no longer ships .agents/rules/git-workflow.md, but you changed it", proc.stderr)
+        self.assertIn("no longer ships .agents/rules/git-workflow.md, and it is not as emage.code wrote it; it stays", proc.stderr)
         for rel, text in FOREIGN.items():
             self.assertEqual((self.target / rel).read_text(encoding="utf-8"), text, rel)
 
