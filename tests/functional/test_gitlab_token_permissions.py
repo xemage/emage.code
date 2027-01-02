@@ -215,6 +215,8 @@ class StandIn:
     def api(self, method: str, path: str, body: dict) -> tuple:
         if path == "/personal_access_tokens/self":
             return self.self_answer
+        if path == "/user":  # only the plain check asks for it: tests/functional/test_gitlab_token_granted.py
+            return 200, {"username": USER, "state": "active", "bot": False, "is_admin": False}
         below = re.fullmatch(rf"/projects/(?:{PROJECT_ID}|{re.escape(PROJECT_PATH.replace('/', '%2F'))})(.*)", path)
         assert below, path
         if (method, below[1]) in self.override:

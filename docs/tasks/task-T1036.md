@@ -2,13 +2,13 @@
 
 **ID:** T1036
 **Owner:** devops-engineer
-**Status:** in_progress
+**Status:** done
 **Priority:** P0
 **Tier:** standard
 **Depends on:** —
 **Affects:** —
 **Created:** 2027-01-01
-**Completed:** —
+**Completed:** 2027-01-02
 **Based on:** docs/plans/plan-243-gitlab-token.md
 
 ## Objective

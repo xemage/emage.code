@@ -782,31 +782,34 @@ class AnalysisTests(unittest.TestCase):
         for key, value in (("access_level", 30), ("access_level", 15), ("role", "reporter"), ("access_level", True)):
             self.assertEqual(self.analyse(good_self(**{key: value})).warnings, [], (key, value))
 
-    def test_fine_grained_tokens_are_noted_not_evaluated(self):
-        f = self.analyse(good_self(scopes=None, granular_scopes=[{"permission": "x"}]))
-        self.assertEqual(len(f.warnings), 1)
-        self.assertIn("fine-grained", f.warnings[0])
+    def test_a_token_without_a_scope_list_is_a_warning(self):
         self.assertTrue(any("scope list was not reported" in w for w in self.analyse(good_self(scopes=None)).warnings))
 
-    def test_the_plain_check_of_a_fine_grained_token_is_exit_1_and_says_what_it_did_not_check(self):
-        """A script that reads only the exit code must not take the plain check for a check of the permissions."""
+    def test_a_fine_grained_token_without_its_permissions_is_exit_1_and_says_so(self):
+        """What the list of permissions is worth: tests/functional/test_gitlab_token_granted.py."""
         f = self.analyse(good_self(scopes=["granular"], granular=True))
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             code = M._report(M.Reporter(""), M.TokenSource(token="x", description="a test"), f, good_user())
         self.assertEqual(code, 1)
-        self.assertIn("result: 1 warning(s); the permissions of the token were NOT checked\n", out.getvalue())
+        self.assertIn("the permissions of the token were NOT checked completely\n", out.getvalue())
         self.assertNotIn("NOT checked", M._result_text(self.analyse(good_self(scopes=["api", "sudo"]))))  # a legacy token
 
-    def test_the_scope_of_a_fine_grained_token_is_not_named_and_a_legacy_token_gets_no_exception(self):
+    def test_only_a_boolean_true_or_a_list_of_permissions_makes_a_token_fine_grained(self):
         for over in ({"granular": True}, {"granular_scopes": [{"access": "selected_memberships"}]}):
+            self.assertTrue(self.analyse(good_self(scopes=["granular"], **over)).fine_grained, over)
+        for over in ({"granular": False}, {"granular": "true"}, {}):  # T1035
             f = self.analyse(good_self(scopes=["granular"], **over))
-            self.assertEqual(len(f.warnings), 1, over)
-            self.assertIn("NOT checked; try them with --check-permissions", f.warnings[0])
-        for over in ({"granular": False}, {"granular": "true"}, {}):  # T1035: only a boolean true counts
-            self.assertEqual(len(self.analyse(good_self(scopes=["granular"], **over)).warnings), 1, over)
-        mixed = self.analyse(good_self(scopes=["granular", "sudo"], granular=True))
-        self.assertTrue(any("sudo" in w and "granular" not in w for w in mixed.warnings))
+            self.assertEqual((f.fine_grained, len(f.warnings)), (False, 2 if over.get("granular") else 1), over)
+            self.assertIn("scope(s) beyond api, read_api: granular", f.warnings[-1])
+
+    def test_an_answer_of_an_unclear_kind_is_not_read_as_a_good_legacy_token(self):
+        for scopes, over in ((["api"], {"granular": "true"}), ([], {"granular": 1}), ([], {"granular_scopes": []}),
+                             (["api"], {"granular": None}), (["api"], {"granular": False, "granular_scopes": []})):
+            self.assertEqual(self.analyse(good_self(scopes=scopes, **over)).warnings,
+                             ["the answer does not say clearly whether the token is fine-grained; its power is unknown"], over)
+        for over in ({}, {"granular": False}):
+            self.assertEqual(self.analyse(good_self(**over)).warnings, [], over)
 
 
 # ------------------------------------------------------------------------ HTTP ----

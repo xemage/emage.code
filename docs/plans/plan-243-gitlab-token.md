@@ -4,7 +4,7 @@
 **Status:** approved by the user on 2027-01-01 with option 1 (§ User decision)
 **Based on:** `docs/checkpoints/checkpoint-051-plan-242-installer.md`; `docs/tracked-debt.md` (TD-T1016-01, TD-T1016-02, SEC-T660-01, SEC-T665-01, item 43); `docs/artifacts/security-confirmation-t1016-sec-t660-t665-v2.md`; `docs/decisions/ADR-015-medium-plan-without-fix-and-passed-deadline.md`; `implementation/PREREQUISITES.md`
 
-**Scopes:** `T1035` to `T1039`
+**Scopes:** `T1035` to `T1040`
 
 ## User request (2027-01-01, verbatim)
 
@@ -39,6 +39,10 @@ So the four reviews `docs/artifacts/security-review-t1038-v1.md`, `-v2.md`, `-is
 - Refused: all 19 permissions that the token must not have. No answer was unclear.
 
 **The run in the virtual machine (T1036), 2027-01-02.** Part 1 by the orchestrator with a made-up token, parts 2 and 3 by the user with a second throwaway token, part 4 by the orchestrator without administrator rights. The check of the isolation passed in all 41 lines, with one read and one create call; the token was not in the log. The permission check passed with this token, **Repository Tag: Read** included. Details: `docs/artifacts/gitlab-server-isolation-steps-v2.md`, § What is tried.
+
+The user ended the run on 2027-01-02 with "revoked and deleted": the throwaway token and the machine. To the question whether the machine was restarted after the agent's key was removed and before the token was entered: "Not sure but I think no". The result stays valid, because the check ran as the user without rights and the token is revoked. For a run with a token that matters, the restart is necessary (`docs/artifacts/security-review-t1040-v1.md`).
+
+**Added to the plan: T1040** (devops-engineer), the fix for SEC-T1038-03, which is due before T1039: the plain check reads the permissions and projects that GitLab lists for a fine-grained token. So the user can check the real token of the `gitlab` server with it.
 
 **A way around the missing permissions.** A command in a comment is carried out with the rights of the user who owns the token, not with those of the token. Tried by the user on 2027-01-01 with the same token, which was limited to that project and had the needed permissions above. The project was the user's own, so the user had its highest role. Whether the target branch was protected was not recorded. The direct requests came first; the script stops if one of them is not refused.
 
