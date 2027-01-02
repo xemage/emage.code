@@ -86,34 +86,147 @@ On Codex the generated `.codex/config.toml` forwards the variable names `GITLAB_
 
 ### GitLab token
 
-The `gitlab` MCP server (`@zereight/mcp-gitlab@3.1.2`) needs one GitLab credential. Use a **dedicated credential for the harness**: never your own `glab` or git token. Every agent that holds a shell (`execute`; on Opencode, where `bash` is allowed by default, every generated agent without `execute` gets `bash: deny` since T841, unverified live; your own agents and the built-in agents keep the default) runs as you and can reach whatever token the server uses (SEC-T660-01), so the credential must be weak enough that its theft is no worse than the tool list you grant. An agent without a shell can read the token file as well where its file tool reads outside the project ("What this does not protect", "Same user"). Design and evidence: `docs/artifacts/gitlab-token-handling-design-v1.md`; the user's decision of 2026-10-16 is recorded in `docs/plans/plan-123-post-release-follow-ups.md`. Every statement below is documentation or vendor source read on 2026-10-16; **no statement was observed in a live run** unless it says so. The user ran the three live checks at the end between 2026-10-24 and 2026-10-31; their results are recorded there and merged into the sections they change (T689).
+The `gitlab` MCP server (`@zereight/mcp-gitlab@3.1.2`) needs one GitLab token. Use a **dedicated credential for the harness**: never your own `glab` or git token. An agent with a shell (`execute`) runs as you and can read whatever token the server uses (SEC-T660-01). An agent without a shell can read the token file where its file tool reads outside the project ("What this does not protect", "Same user"). On Opencode the built-in agents and agents of your own have a shell by default. So the token must be weak enough that its theft is no worse than the tool list you grant.
+
+The first five sections and "File mode" lead you to a working token. The others are for reference. What was tried says so, with its date; **everything else comes from documentation or vendor source and was not observed in a live run**. Design: `docs/artifacts/gitlab-token-handling-design-v1.md`. Plan and results of the fine-grained token: `docs/plans/plan-243-gitlab-token.md`.
+
+#### Recommended setup
+
+1. **Make a GitLab user for the agents.** Add it only to the projects in which they work, with the role Developer at most. If your agents open no merge requests, give it a lower role ("Reporter profile").
+2. **Protect your branches and tags,** with your own account, which needs the role Maintainer. For `main` and `develop`, set "Allowed to merge" and "Allowed to push and merge" to Maintainers. Add a protected tag for your release names, for example `v*`, and let only Maintainers create it.
+3. **Try the permissions** with a throwaway token ("Check the token").
+4. **Create two fine-grained tokens,** signed in as the agents' user. In GitLab: your avatar, "Edit profile", "Access", "Personal access tokens", "Generate token", "Fine-grained token" (GitLab's documentation, read on 2027-01-02). Limit both to the projects in which the agents work, and let them expire after 90 days at the latest. GitLab shows a token only once.
+
+   | Token | For | Permissions |
+   |-------|-----|-------------|
+   | First | The `gitlab` server | The first table of the next section, and the user permissions "Personal Access Token: Read" and "User: Read", which the plain check needs |
+   | Second | `glab` and git | Only what you do with them. For git over HTTPS GitLab's documentation names "Code: Download" and "Code: Push"; leave out "Code: Push" if your agents do not need to push. We have no tested list for `glab`. With so narrow a token the skill `gitlab-api-push-fallback` is expected to fail, because it creates commits and merge requests through the API |
+
+   An agent with a shell can use the second token too, and everything that it allows. If no agent may merge, the account that runs the agents must not hold a token or a login of a user who may merge.
+5. **Put the first token in a file** ("File mode"), and run the plain check. `glab` keeps its own copy of the second one ("What this does not protect"). Then revoke the tokens that these two replace.
+
+#### Permissions of a fine-grained token
+
+Checked on gitlab.com on 2027-01-01 and 2027-01-02, with a token limited to one private project: it allowed what the agents' tools need, and it refused the 19 permissions that it must not have. It also could not read the issue labels of another project. Our older result "not usable" (2026-10-24) is out of date. Issues, notes, links and milestones stand under **Work Item**; the form's "Issue" does not offer what the agents need.
+
+On 2027-01-02 the `gitlab` server also ran with such a token: one create call and four kinds of read calls worked. The agents' other tools were not run with it; the check sends their requests itself.
+
+**Give the first token these permissions for its projects, and no others.** The two user permissions of step 4 come on top.
+
+| Resource | Permissions |
+|----------|-------------|
+| Work Item | Read, Create, Update |
+| Label | Read, Create, Update |
+| Merge Request | Read, Create |
+| Pipeline, Job, Branch, Repository Tag, Release, Member, Project | Read |
+| CI Config | Read, Validate |
+
+The form has two resources with similar names: "Tag", which offers only "Protect", and "Repository Tag". Choose "Repository Tag".
+
+**Leave these out.** The check tries each of them:
+
+| Resource | Permissions |
+|----------|-------------|
+| Merge Request | Merge, Approve, Update |
+| Code | Push |
+| Commit | Create |
+| Repository | Create, Update, Delete |
+| Branch | Create, Protect |
+| Repository Tag, Release, Pipeline | Create |
+| Variable | Read, Create, Update |
+| Deploy Key, Resource Access Token, Webhook | Create |
+
+#### Check the token
+
+Run both checks in bash, from an emage.code checkout. Neither prints the token or changes anything in GitLab. After an answer 429 (too many requests), wait and run the check again.
+
+**The permissions, always with a throwaway token.** You need a private scratch project with a README. Its Owner creates a fine-grained token with the permissions of the first table, limited to this project. Your own user will do, because "allowed" speaks of the token, not of the role of its user; with a lower role than Owner an answer can be `unclear`. Close your assistants first and use a terminal that none of them opened, because another program of the same user can read the token while the check runs. Then:
+
+```bash
+( read -rsp 'Throwaway token: ' t; echo
+  GITLAB_PERSONAL_ACCESS_TOKEN_FILE= GITLAB_PERSONAL_ACCESS_TOKEN="$t" \
+    python3 scripts/check-gitlab-token.py --check-permissions --project GROUP/PROJECT )
+```
+
+For your own GitLab server, set `GITLAB_API_URL` and add `--expected-host gitlab.example.com`.
+
+- Each line says `allowed`, `refused` or `unclear`. Exit code 0 means: every needed request is allowed, every forbidden one is refused, and none is unclear.
+- The check knows only the permissions of the two tables, in this one project. It does not notice another permission or another project. So compare the page of the real token in GitLab with step 4 and the first table by eye (SEC-T1038-03).
+- Revoke the throwaway token afterwards.
+
+**The plain check, with the real token:** `python3 scripts/check-gitlab-token.py`. It looks at expiry, owner and token file ("File mode", step 6). A fine-grained token with the two user permissions of step 4 ends with exit code 1 and the warning that its permissions were not checked. That is expected; any other warning is not. Without the two it stops with HTTP 403 and exit code 2.
+
+#### What the token does not prevent
+
+**The token alone does not prevent a merge.** GitLab carries out a command in a comment with the rights of the user who owns the token, not with those of the token. Tried on gitlab.com on 2027-01-01, with one and the same token:
+
+| Try | Answer |
+|-----|--------|
+| Merging a merge request directly (one that does not exist) | refused |
+| Creating a branch directly | refused |
+| The comment `/merge` on an open merge request | accepted, it was merged |
+| The comment `/create_merge_request` on an issue | accepted, a branch was created |
+
+You cannot close this way in the token: "Work Item: Create" covers comments on issues and merge requests, "Merge Request: Create" covers discussions there, and the agents need both.
+
+GitLab has an open task that points to the same gap: its own "personal agents" get only a short list of commands until each command declares the permission that it needs ([issue 642861](https://gitlab.com/gitlab-org/gitlab/-/issues/642861)). It does not speak of other tokens. GitLab's documentation names more commands, for example `/approve`, `/rebase`, `/run_pipeline` and, in a comment on a commit, `/tag`. `/move` and `/clone` name another project, so a command may also reach a project outside the limit of the token, if the user has the rights there. We did not try any of these.
+
+**What prevents it, by GitLab's documentation,** is the setup of steps 1 and 2 above:
+
+- **A GitLab user of its own for the agents, with a low role.** A command can do no more than this user may do.
+- **Protected branches** that only Maintainers may merge and push to. A Developer can then do neither. A branch without protection stays open to a Developer.
+- **Protected tags** that only Maintainers may create.
+
+We tried none of these three, neither directly nor with a comment.
+
+Agents without a shell have only the tools named in their files, where the client enforces that ("Per-client posture"; Codex does not, see "Codex and Antigravity posture"). This narrows the ways, but a tool that writes an issue or a comment can also write a command.
+
+Two more limits come from GitLab's documentation and were not tried: "Pipeline: Read" and "Job: Read" also show the variables with which a pipeline was started, and job logs; and opening a merge request can start a pipeline, if your CI rules say so.
+
+#### Run the server as a second user
+
+This is optional. The `gitlab` server runs as a second user of the computer, and only that user and the administrator can read the token. The assistant can start this one server and nothing else as that user. The server then offers 43 named tools and its `help`, and none of them merges, pushes, or creates a tag or a release.
+
+**For whom it is worth it:** your agents have a shell, you can be administrator of the computer (Debian or Ubuntu), and the assistant runs under a user without administrator rights. It helps most if that user has no other login that can push or merge.
+
+**What it does not solve:**
+
+- Everything that the 43 tools allow, the commands in comments included.
+- Other logins of the assistant's user, for example `glab`, git or an SSH key.
+- An assistant's user who can become administrator, for example through `sudo` or the group `docker`.
+- Swap or hibernation that is not encrypted: the token can then reach the disk.
+- An assistant in a container or sandbox that forbids new privileges: the server does not start there.
+
+The steps, the checks and the full list of limits: [Steps to isolate the GitLab server](https://gitlab.com/em-age/emage.code/-/blob/main/docs/artifacts/gitlab-server-isolation-steps-v2.md).
+
+**Tried on 2027-01-02** from start to end in a virtual machine with Debian 13 and a real fine-grained token: all checks passed. Other systems were not tried.
 
 #### Scope and role
 
-This is the only scope table; the wiki points here. The last column is for reference only: live check 1 found that the fine-grained token form offers no Create permission for Issue, Milestone or Issue link, so the fine-grained token is not usable for the agent roles (see "Token type"). The two earlier lists (one here, one in the wiki) were wrong: a token with only `read_api`, `write_repository` and `read_user` cannot create an issue or a note, because `read_api` is read-only and `write_repository` does not authenticate against the REST API; the wiki's list asked for repository scopes that no role needs.
+This table is for a legacy token, which has scopes instead of permissions. Its role column holds for every token. A token with only `read_api`, `write_repository` and `read_user` cannot create an issue or a note, because `read_api` is read-only and `write_repository` does not authenticate against the REST API.
 
-| Use | Examples | Scope | Minimum role (GitLab permissions page) | Fine-grained permission rows |
-|-----|----------|-------|----------------------------------------|------------------------------|
-| Read issues, notes, labels, milestones, issue links, members | `list_issues`, `get_issue`, `list_labels` | `read_api` is enough | Guest | Issue / Issue note / Label / Milestone / Issue link / Member: Read |
-| Read merge requests, pipelines, jobs, test reports | `get_merge_request`, `list_pipelines`, `get_pipeline_test_report` | `read_api` is enough | Guest (pipeline visibility needed) | Merge request / Pipeline / Job: Read |
-| Create an issue, a note, an issue link | `create_issue`, `create_issue_note` | `api` | Guest | Issue / Issue note / Issue link: Create |
-| Update an issue; create or edit labels and milestones | `update_issue`, `create_label` | `api` | Planner (labels and milestones: not confirmed, unverified) | Issue: Update; Label / Milestone: Create, Update |
-| Create a merge request, a branch, a tag | `create_merge_request`, `create_branch` | `api` | Developer | Merge request / Branch / Repository tag: Create |
-| Push files or a commit | `push_files`, `create_or_update_file` | `api` | Developer (unprotected branch), Maintainer (protected) | Repository file / Commit: Create |
-| Trigger, retry or cancel a pipeline | `create_pipeline`, `retry_pipeline` | `api` | Developer | Pipeline: Create, Update; Job: Run |
-| Merge a merge request | `merge_merge_request` | `api` | not found on the permissions page (unverified); depends on "allowed to merge" of the protected branch | Merge request: Merge |
-| Create a release, protect a tag | `create_release` | `api` | Maintainer | release-create row not found (unverified) |
-| Delete anything, unprotect a branch | `delete_branch`, `unprotect_branch` | `api` | varies | Delete rows |
+| Use | Examples | Scope | Minimum role (GitLab permissions page) |
+|-----|----------|-------|----------------------------------------|
+| Read issues, notes, labels, milestones, issue links, members | `list_issues`, `get_issue`, `list_labels` | `read_api` is enough | Guest |
+| Read merge requests, pipelines, jobs, test reports | `get_merge_request`, `list_pipelines`, `get_pipeline_test_report` | `read_api` is enough | Guest (pipeline visibility needed) |
+| Create an issue, a note, an issue link | `create_issue`, `create_issue_note` | `api` | Guest |
+| Update an issue; create or edit labels and milestones | `update_issue`, `create_label` | `api` | Planner (labels and milestones: not confirmed, unverified) |
+| Create a merge request, a branch, a tag | `create_merge_request`, `create_branch` | `api` | Developer |
+| Push files or a commit | `push_files`, `create_or_update_file` | `api` | Developer (unprotected branch), Maintainer (protected) |
+| Trigger, retry or cancel a pipeline | `create_pipeline`, `retry_pipeline` | `api` | Developer |
+| Merge a merge request | `merge_merge_request` | `api` | not found on the permissions page (unverified); depends on "allowed to merge" of the protected branch |
+| Create a release, protect a tag | `create_release` | `api` | Maintainer (release creation: row not found, unverified) |
+| Delete anything, unprotect a branch | `delete_branch`, `unprotect_branch` | `api` | varies |
 
 Rules that follow from the table:
 
 - **No role reads raw job traces (T688, SEC-T660-02).** The `Read merge requests, pipelines, jobs, test reports` row names no job-output tool; the test report tools remain. Residual: a test report can carry `system_output` and `stack_trace` text that the CI masking did not cover, so `qa-engineer` is told never to copy it into an issue or note verbatim (the exact payload of `get_pipeline_test_report` on the pinned server is unverified).
-- **The roles that write need `api`, and nothing else.** `qa-engineer` and `scrum-master` create and update issues, notes, labels and milestones, so a read-only token makes them fail. Do not add `write_repository`, `read_repository`, `ai_features`, `sudo`, `admin_mode`, `read_user` or any other scope: `scripts/check-gitlab-token.py` warns on every scope beyond `api`, `read_api`.
+- **With a legacy token, the roles that write need `api`, and nothing else.** `qa-engineer` and `scrum-master` create and update issues, notes, labels and milestones, so a read-only token makes them fail. Do not add `write_repository`, `read_repository`, `ai_features`, `sudo`, `admin_mode`, `read_user` or any other scope: `scripts/check-gitlab-token.py` warns on every scope beyond `api`, `read_api`.
 - **The role sets the ceiling, not the scope.** An `api` token of a Planner or Reporter identity does not reach the push and merge-request rows of the table (the merge row itself is unverified; branch creation: unverified); the same scope on a Maintainer account can do everything. Limit by role, never Maintainer or Owner. With the named tool sets of T666 and T667 (merged; names compared with this table on 2026-10-22, not run): `qa-engineer`, `scrum-master`, `devops-engineer` and `poc-devops-engineer` need at most Planner or Reporter (issues, notes, labels, milestones, read-only lookups, CI lint); `orchestrator`, `poc-orchestrator` and `release-manager` hold `create_merge_request`, which needs **Developer**. One shared token therefore needs Developer if you use those three roles, Planner or Reporter otherwise. No role holds merge, push, branch or tag creation, release creation, pipeline trigger or delete tools.
 - **A Developer-level `api` token is more than a merge-request token (SEC-T665-07).** It can push commits to branches that are not protected, create tags that no protected-tag rule covers, and start pipelines on those branches. A pipeline on a branch the token holder controls runs that branch's `.gitlab-ci.yml` on your runners, with every unprotected CI/CD variable and the job token, whatever the agents' tool lists say. Branch protection on `main` and `develop` does not stop this: it protects those branches, not the runners. Whether a Developer token can also push or merge to protected branches depends on the "allowed to" settings of each branch (unverified). Limit it with protected variables, protected environments, runners restricted to protected refs and a dedicated low-privilege project: these are your GitLab configuration, outside the harness. The permission rows are those of the GitLab permissions page as read on 2026-10-22 through a fetch tool that flattened its tables (two rows, tag creation and job cancel, were marked "inferred" by that tool); the chain as a whole was not run **(unverified)**.
 - **The token is not per role, and a token per role is not offered.** There is one `gitlab` entry. If you use `orchestrator`, `poc-orchestrator` or `release-manager`, the one token is Developer-level, and every agent with `execute` runs as you and can read it, whether or not it holds a GitLab tool (see "What this does not protect" below). An agent without `execute` can read it as well where its file tool reads outside the project. `scrum-master` holds no shell on the platforms that honour `execute` (its tool line has no `execute`); on Opencode `execute` is not a permission key and Opencode allows `bash` by default, so since T841 every generated Opencode agent without `execute`, `scrum-master` included, gets `bash: deny` (deny-only; not observed in a live Opencode run). On Opencode, only `orchestrator` and `poc-orchestrator` can launch a subagent: every other generated agent gets `task: deny` (T843), because a subagent runs with its own permissions and would otherwise bypass `bash: deny`. **`external_directory` (SEC-T842-02):** since T855 every generated agent with `bash: deny` also gets deny-only `read` rules for any directory named `gitlab-mcp` (`"gitlab-mcp"`, `"gitlab-mcp/*"`, `"*/gitlab-mcp"`, `"*/gitlab-mcp/*"`), which cover the default token directory `${XDG_RUNTIME_DIR:-/dev/shm}/gitlab-mcp/` (observed in the resolved rule lists of 1.19.2; a refused read is not observed, unverified). Since T861 the same agents also get a deny-only `external_directory` rule `"*/gitlab-mcp/*": deny`, which covers `grep`, `glob` and `read` inside that directory (Opencode's built-in tool-output allow is kept; observed in the resolved rule lists, evidence v4; a refused call is not observed, unverified). **Only the default directory name `gitlab-mcp` is covered:** a token file kept under any other directory name or path is not, and neither is `grep` on a parent directory such as `/dev/shm`. **Never place the token under a project, and never link it into one:** a link or copy inside the project is read under its own project path and is not denied. These denies are defense in depth, not a boundary; for every case they miss, the only guard is Opencode's `external_directory` prompt (default `ask` in 1.x), so answer "no" when an agent asks to read a path outside the project. The two orchestrators, which can delegate, can since T855 launch only the agents of their own source `agents:` list, not the built-in `general` or `build` (map-valued `task`, observed in the resolved lists, unverified in a live call). On Opencode 2.x it is allowed by default per the 2.x documentation (not observed); 2.x is not supported. The user decided on 2026-10-22 ("A: status quo + exposure sentence (Recommended)"; option A of the T681 design, `docs/artifacts/gitlab-per-role-token-design-v1.md`) to keep one token and document this exposure; two server entries, no MCP merge-request creation and per-role tokens were not chosen. On a maintainer's machine the `glab` and git credentials are usually stronger than this token (see "What this does not protect"); for an adopter without them, this token is the strongest. For a lower-privilege token, see "Reporter profile" below.
 - **Expiry at most 90 days**; rotate; revoke the old token when you rotate. No token without an expiry.
-- **Server-side branch protection is a second line outside the harness**: protect `main` and `develop` and restrict merging to Maintainers, so a Developer-level token cannot merge or push there (whether it can is live check 5 of the design, unverified). Without that protection no such line exists.
+- **Server-side protection of branches and tags is a second line outside the harness** ("What the token does not prevent"). Without it no such line exists.
 
 #### Reporter profile
 
@@ -128,11 +241,13 @@ A supported mode for adopters who want a lower-privilege token and can do withou
 
 #### Token type
 
-The documented default is a **legacy (scope-based, not fine-grained) token with scope `api`**: live check 1 (2026-10-24) found the fine-grained token not usable for the agent roles (item 3). GitLab's scopes page says that `api` also covers Git over HTTP for a personal access token (first reported by the user on 2026-10-24; footnote of `https://docs.gitlab.com/security/tokens/access_token_scopes/`, read on 2026-10-30, 2026-10-31 and for T701 on 2026-11-01), so an `api` personal access token can push over HTTPS wherever its role allows: the role, not the scope, is the limit (see "Scope and role"). That footnote names personal access tokens only; whether `api` covers Git over HTTP for a group or project access token is unverified, so assume it does until checked. Preference order:
+In this order:
 
-1. **Project or group access token** with role Planner or Reporter (Developer only if a role creates branches or merge requests) and scope `api`. It is a bot user and cannot reach other projects. GitLab.com: Premium or Ultimate; self-managed: any licence. Documented, unverified in this harness.
-2. **Personal access token with scope `api` of a dedicated low-role user** whose role in the project is Planner, Reporter or Developer. Works on every tier. On gitlab.com Free a personal token cannot be limited by role (reported by the user, 2026-10-24): it acts with its user's role in every project that user belongs to, and project or group access tokens need Premium or Ultimate there, so only a dedicated user whose only membership is the target project bounds it. Documented, unverified in this harness.
-3. **Fine-grained personal access token: not usable for the agent roles** (live check 1, observed by the user on gitlab.com on 2026-10-24). The creation form offers no Create permission for Issue (only Subscribe), for Milestone or for Issue link, and `qa-engineer` and `scrum-master` need all three. Read and update calls worked; the merge request tools were not called. It therefore does not move to the first place; whether a later GitLab release adds those permissions is unverified.
+1. **Fine-grained personal access token of a user of its own for the agents** ("Recommended setup"). It is the only one that limits both the projects and the single actions. By GitLab's documentation it exists on every tier and is generally available since GitLab 19.2. Checked on gitlab.com only; if your own server does not offer it, take 2 or 3.
+2. **Project or group access token** with scope `api` and the role Planner or Reporter (Developer only if a role creates merge requests). It is a bot user and cannot reach other projects. GitLab.com: Premium or Ultimate; self-managed: any licence. Documented, not tried here.
+3. **Legacy personal access token with scope `api`** of a user of its own with the role Planner, Reporter or Developer. Works on every tier. On gitlab.com Free a personal token cannot be limited by role (reported by the user, 2026-10-24): a legacy one acts with its user's role in every project that user belongs to, so only a user whose only membership is the target project bounds it. Documented, not tried here.
+
+**With 2 and 3 the role is the only limit.** GitLab's scopes page says that `api` also covers Git over HTTP for a personal access token (`https://docs.gitlab.com/security/tokens/access_token_scopes/`, read on 2026-11-01), so a legacy token can push over HTTPS and merge wherever its role allows. For a project or group access token the page does not say it; assume the same.
 
 Never use a token with `write_repository`, `admin` or `sudo`. A service account is not researched (unverified).
 
@@ -150,7 +265,7 @@ File mode is the documented default for new installs, and its default placement 
      read -rsp 'GitLab token: ' t && printf '%s' "$t" > "$d/token"; unset t
    ```
 
-   If the first command fails, the directory is not yours or is a symbolic link, or the token path is a directory: pick another name and do not write the token there. Run the checker afterwards (step 6): it refuses a symbolic link, a FIFO, a file you do not own and a non-ASCII token, and warns about a mode wider than 0600 and about a file on a persistent file system. Not inside the project directory: the extended `filesystem` server can read every file under the launch directory.
+   If the first command fails, the directory is not yours or is a symbolic link, or the token path is a directory: pick another name and do not write the token there. Run the checker afterwards (step 6): it refuses a symbolic link, a FIFO, a file you do not own and a non-ASCII token, and warns about a mode wider than 0600 and about a file on a persistent file system. Not inside the project directory: every agent with a file tool can read it there.
 
    **Where the file lives** is your decision; the harness stores nothing and sends the token nowhere but to GitLab. In order of preference:
 
@@ -162,7 +277,7 @@ File mode is the documented default for new installs, and its default placement 
 3. Then **remove the old export** of `GITLAB_PERSONAL_ACCESS_TOKEN` from your shell profile and your environment. A non-empty `GITLAB_PERSONAL_ACCESS_TOKEN` wins over the file; the server only prints a warning, so a stale export silently keeps the old, broader token in use. An export of the token in a shell profile file (or in a `.env` file that your shell reads) is a **plaintext secret at rest too**: the environment mode stays supported, with that caveat, and is acceptable at rest only on an encrypted disk. Such a `.env` file must live **outside every project directory and is never committed**: a `.env` in a project is one `git add` away from a commit (Immutable Security Constraint 1) and is readable by every agent and server that can read the project. Better, drop the `.env` and use file mode (step 1).
 4. Claude Code: leave the generated `${GITLAB_PERSONAL_ACCESS_TOKEN:-}` and `${GITLAB_PERSONAL_ACCESS_TOKEN_FILE:-}` as they are. Claude Code passes an unset `${VAR}` through as the literal text `${VAR}`, which is non-empty and would win over the file; the `:-` (empty default) prevents that. `install.sh --update` restores the generated form if you edit it. The empty default is documented Claude Code syntax; live check 3 observed it indirectly for an **unset** variable (with `GITLAB_PERSONAL_ACCESS_TOKEN` unset and the file set, the server connects, so the reference did not stay literal text); a set but empty variable was not reported (**unverified**).
 5. Other clients: where an unset reference stays literal text (verified in the vendor source for Cline; unknown for VS Code), also `export GITLAB_PERSONAL_ACCESS_TOKEN=` (set, empty). Opencode resolves an unset variable to an empty string (documented).
-6. Check the token: `python3 scripts/check-gitlab-token.py` from an emage.code checkout (standard library only; prints findings and never the token; exit 0 ok, 1 warnings, 2 error). It reads the same sources as the server (a non-empty variable first, else the file), asks `GET /personal_access_tokens/self` and `GET /user`, sends the token only to an https host that you pin (`--expected-host`, else `CI_SERVER_HOST`, else `gitlab.com`) and refuses redirects. It warns on a scope beyond `api`, `read_api`, on a missing expiry or one beyond 90 days, on an administrator owner, on a role above Developer when a response carries one, on a token file readable by group or others, and (T689) on a token file on a persistent file system, that is anything but tmpfs or ramfs: `warning: the token file named by GITLAB_PERSONAL_ACCESS_TOKEN_FILE is on a persistent file system (<type>), at rest on disk; ...` (exit 1; the message names the variable, never the path). It reads the file system from `/proc/self/mountinfo` (the device of the open file first, else the longest mount point that holds the path of the open file as the kernel reports it in `/proc/self/fd`, so a directory renamed or replaced after the open does not change the answer) and prints `token file storage: tmpfs (in memory, not at rest on disk; swap is not checked)` for a file in memory. Where no mount table can be read or none matches (for example on macOS or Windows), it fails soft: it prints `token file storage: not determined ...; the at-rest check was skipped`, and the result line ends with `; WARNING: storage check not determined, the at-rest check was skipped`, so the run never ends in a bare `ok`; the exit code stays 0 unless you pass `--strict-storage`, which makes it a warning (exit 1). Use `--strict-storage` in automated runs (a script or CI job that reads only the exit code) and on macOS, where the storage is never determined. The result describes the file system **as the checker sees it**: run it in the same mount namespace as the MCP server (the same container or devcontainer, the same host), because another namespace can see another file system at the same path. It cannot see disk encryption, so on an encrypted disk the warning stays and is yours to accept. **It does not check the role in the usual case**: the two endpoints are not documented to report it (unverified), so it prints `role: NOT checked ... verify Planner, Reporter or Developer in the project's Members page` and ends with `result: ok (scope, expiry and owner only; the role was not verified)` (exit 0); only a role that was reported and is too high is a warning (exit 1). It refuses a token file that is a symbolic link, a FIFO or not owned by you, and a token that is not printable ASCII. Then run `claude mcp list` (or the client's equivalent).
+6. Check the token: `python3 scripts/check-gitlab-token.py` from an emage.code checkout (standard library only; prints findings and never the token; exit 0 ok, 1 warnings, 2 error). It reads the same sources as the server (a non-empty variable first, else the file), asks `GET /personal_access_tokens/self` and `GET /user`, sends the token only to an https host that you pin (`--expected-host`, else `CI_SERVER_HOST`, else `gitlab.com`) and refuses redirects. It warns on a scope beyond `api`, `read_api`, on a missing expiry or one beyond 90 days, on an administrator owner, on a role above Developer when a response carries one, on a token file readable by group or others, and (T689) on a token file on a persistent file system, that is anything but tmpfs or ramfs: `warning: the token file named by GITLAB_PERSONAL_ACCESS_TOKEN_FILE is on a persistent file system (<type>), at rest on disk; ...` (exit 1; the message names the variable, never the path). It reads the file system from `/proc/self/mountinfo` (the device of the open file first, else the longest mount point that holds the path of the open file as the kernel reports it in `/proc/self/fd`, so a directory renamed or replaced after the open does not change the answer) and prints `token file storage: tmpfs (in memory, not at rest on disk; swap is not checked)` for a file in memory. Where no mount table can be read or none matches (for example on macOS or Windows), it fails soft: it prints `token file storage: not determined ...; the at-rest check was skipped`, and the result line ends with `; WARNING: storage check not determined, the at-rest check was skipped`, so the run never ends in a bare `ok`; the exit code stays 0 unless you pass `--strict-storage`, which makes it a warning (exit 1). Use `--strict-storage` in automated runs (a script or CI job that reads only the exit code) and on macOS, where the storage is never determined. The result describes the file system **as the checker sees it**: run it in the same mount namespace as the MCP server (the same container or devcontainer, the same host), because another namespace can see another file system at the same path. It cannot see disk encryption, so on an encrypted disk the warning stays and is yours to accept. **It does not check the role in the usual case**: the two endpoints are not documented to report it (unverified), so it prints `role: NOT checked ... verify Planner, Reporter or Developer in the project's Members page` and ends with `result: ok (scope, expiry and owner only; the role was not verified)` (exit 0); only a role that was reported and is too high is a warning (exit 1). It refuses a token file that is a symbolic link, a FIFO or not owned by you, and a token that is not printable ASCII. A fine-grained token ends with exit code 1, or with 2 if it lacks the two user permissions ("Check the token"). Then run `claude mcp list` (or the client's equivalent).
 7. **Restart the client after the token or the file changes.** The VS Code server (Remote SSH, dev containers) reads its environment once, when it starts: after you change the token, rewrite the file, or reboot with the encrypted store still locked (the in-memory file is then missing), the MCP servers keep the old environment until you restart the VS Code server (command palette: "Kill VS Code Server on Host"). Observed by the user on Claude Code in VS Code Remote SSH (T689 live-check results); other clients were not checked (unverified).
 
 #### Per-client posture
@@ -198,7 +313,7 @@ The token is the credential of one GitLab identity. After this change the **envi
 - **At rest.** Neither mode encrypts the token. A token file on a persistent disk and an `export` of the token in a shell profile file are both plaintext secrets at rest (Immutable Security Constraint 6). The harness no longer assumes full-disk encryption (the user rejected that assumption on 2026-10-24, D-3, SEC-T665-03), so the default placement is a file in memory (File mode), and `scripts/check-gitlab-token.py` warns about a token file on a persistent file system. tmpfs can still be swapped unless swap is encrypted (a hibernation image, written to swap, holds it too), and memory does not protect against the same user.
 - **`glab` keeps its own copy.** `glab` takes `GITLAB_TOKEN` from the environment ahead of its config file (`glab auth status`: "Token found in environment variable GITLAB_TOKEN ... takes precedence"; observed by the user), and its own stored login in `~/.config/glab-cli/config.yml` is a second plaintext copy at rest. On the user's machine it held an OAuth token and a refresh token, which do not start with `glpat-`, so a search for that prefix misses them. Check `glab auth status` and that file; if you do not need the stored login, remove it and revoke the OAuth authorization in your GitLab user settings.
 - **Tool lists.** Opencode: generated agents get per-agent denies (T663); built-in agents and your own agent files do not (K-23), so any tool of the server can still be called through them. `GITLAB_PERMISSION_MODE` (below) is enforced by the server on every client.
-- **The only closure** is to keep the credential away from the agents: the `gitlab` server runs with the scoped token under a separate OS user, in a container or in a VM that the agents cannot read, and the account that runs the agents holds no `glab` or git login. Agents that run isolated together with the token can still read and use it, so that only limits the damage. The harness can set up neither.
+- **The only closure** is to keep the credential away from the agents: the `gitlab` server runs with the scoped token under a separate OS user, in a container or in a VM that the agents cannot read, and the account that runs the agents holds no `glab` or git login. Agents that run isolated together with the token can still read and use it, so that only limits the damage. The installer sets up neither; for the separate OS user there are steps ("Run the server as a second user").
 
 The user re-accepted this residual on 2026-10-16 ("Adopt D and re-accept the residual (Recommended)"); the Security Engineer grades it in the T665 review (SEC-T660-01).
 
@@ -232,14 +347,14 @@ In a JSON `env` map write it as is: `"GITLAB_DENIED_TOOLS_REGEX": "^(update_prot
 
 1. Run `scripts/install.sh --update`. The `gitlab` entry gains `GITLAB_PERSONAL_ACCESS_TOKEN_FILE` and `GITLAB_PERMISSION_MODE`; on Claude Code the token placeholders gain `:-`. Your own env keys in the entry are kept, a literal value you typed into a generated key is replaced by the generated placeholder. Claude Code asks you to approve the changed project-scoped server again. The update prints `WARNING: ... holds a literal value; remove it from the file and revoke the token` (the key name, never the value) for any key of yours with a credential-like name (TOKEN, KEY, SECRET, PASSWORD, AUTHORIZATION) and a literal value, on every platform. Remove it from the file by hand, revoke that token and use File mode.
 2. Nothing breaks if you do nothing: the exported `GITLAB_PERSONAL_ACCESS_TOKEN` keeps working, and the risk stays as documented in K-16. An export of the token in a shell profile file (or in a `.env` file that your shell reads) is a plaintext secret at rest (Immutable Security Constraint 6), acceptable only on a disk that you have encrypted, and such a `.env` file only outside every project directory and never committed (see step 3 of "File mode" above); otherwise adopt file mode (step 3 of this list).
-3. To adopt file mode: create the scoped token (table above), write it to a mode 0600 file in memory outside every project (File mode, step 1), export the path, **remove the old export** from your shell profile and environment, run `scripts/check-gitlab-token.py`, then **revoke the old, broader token**: it has been in a profile file and in process environments.
+3. To adopt file mode: create the new token ("Recommended setup"), write it to a mode 0600 file in memory outside every project (File mode, step 1), export the path, **remove the old export** from your shell profile and environment, run `scripts/check-gitlab-token.py`, then **revoke the old, broader token**: it has been in a profile file and in process environments.
 4. Existing installs and the repository root keep the old rendering until the next `--update` or `--projections-only` refresh. Rolling back to the v8.0.0 files restores the old entry; the token file is then simply unused.
 
 #### Live checks (run by the user)
 
 An agent cannot hold or use a token, so these three checks need you, with a **throwaway token on a scratch project**. The user ran them between 2026-10-24 and 2026-10-31 on gitlab.com and on a devcontainer (Ubuntu 24.04, Claude Code in VS Code Remote SSH); the results are recorded here and in `docs/tasks/task-T689.md`, section 6, and were merged into the sections above by T689. A part that was not run stays **unverified until run**.
 
-- [x] **Check 1 (fine-grained token).** Create a fine-grained token with only the permission rows of the table, limited to the scratch project. Run the 19 `qa-engineer` tools and the 24 `scrum-master` tools of `implementation/knowledge/agents/` against it and record pass or fail per tool. If all pass, the fine-grained token moves to the first place in "Token type". **Result (2026-10-24): not usable.** The creation form offers no Create permission for Issue (only Subscribe), for Milestone or for Issue link; read and update calls worked; the merge request tools were not called. The fine-grained token stays out of the first place, and the legacy `api` token stays the default ("Token type").
+- [x] **Check 1 (fine-grained token).** Run the 19 `qa-engineer` tools and the 24 `scrum-master` tools of `implementation/knowledge/agents/` with a fine-grained token that is limited to the scratch project. **Result (2026-10-24): not usable.** The creation form offers no Create permission for Issue (only Subscribe), for Milestone or for Issue link; read and update calls worked; the merge request tools were not called. **Out of date since 2027-01-01:** a new check found these permissions under "Work Item" ("Permissions of a fine-grained token", with what is still open).
 - [x] **Check 2 (Claude Code posture).** Start Claude Code with `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1`: the `gitlab` server still authenticates (the explicit `env` entry survives the scrub), and a Bash command cannot read the variable, `/proc/<pid>/environ` of the client, or the token file placed under a sandbox `denyRead`. **Result: failed at the first step.** With the scrub set, the `gitlab` server does not connect (observed; cause unverified), so the scrub is not a posture for the `gitlab` entry; the Bash-side parts were not established and stay unverified until run. If you use the Bash sandbox for this check, read the sandbox warning under "Per-client posture" first: it can leave an empty `~/.bash_profile` that hides your whole shell environment.
 - [x] **Check 3 (empty default).** With `${GITLAB_PERSONAL_ACCESS_TOKEN:-}` unset or empty and `GITLAB_PERSONAL_ACCESS_TOKEN_FILE` set, the file is used; and the reverse (the variable set, no file). **Result: token-file mode works.** With `GITLAB_PERSONAL_ACCESS_TOKEN_FILE` set and `GITLAB_PERSONAL_ACCESS_TOKEN` unset, the server connects (observed; since 2026-10-31 with the file in memory under `/dev/shm`). A set but empty variable and the reverse direction were not reported and stay unverified until run.
 

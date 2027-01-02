@@ -18,6 +18,41 @@ It answers the orchestrator's question: "Shall I write the short plan for the Gi
 
 It answers the orchestrator's question: "Do you approve plan-243, and with which option: 1, 2 or 3?" The boxes under § Approval stay as they are, because an agent does not tick them.
 
+## Answers of the user (2027-01-02, verbatim)
+
+> 1: yes
+>
+> 2 yes
+
+They answer two questions of the orchestrator:
+
+1. "May I publish the withheld security reviews and describe the comment commands openly in our public guide?"
+2. "May the DevOps agent run the 46 deliberately broken copies of the isolation scripts in a temporary folder on this computer, without the one that could touch your running GitLab server?"
+
+So the four reviews `docs/artifacts/security-review-t1038-v1.md`, `-v2.md`, `-isolation-v1.md` and `-isolation-v2.md` are published unchanged. Version 2 still says that version 1 is withheld; that was true when it was written.
+
+## Results so far
+
+**The check (T1035), run by the user on 2027-01-01** with a throwaway fine-grained token in a private project, commit 083c7085 (both scripts are the same in ba4a7e6a on `develop`):
+
+- Allowed: every permission that the agents need, except **Repository Tag: Read**. The token did not have it: the form also has the resource "Tag", which offers only "Protect". "Repository Tag" is another resource. The next token gets it.
+- Refused: all 19 permissions that the token must not have. No answer was unclear.
+
+**The run in the virtual machine (T1036), 2027-01-02.** Part 1 by the orchestrator with a made-up token, parts 2 and 3 by the user with a second throwaway token, part 4 by the orchestrator without administrator rights. The check of the isolation passed in all 41 lines, with one read and one create call; the token was not in the log. The permission check passed with this token, **Repository Tag: Read** included. Details: `docs/artifacts/gitlab-server-isolation-steps-v2.md`, § What is tried.
+
+**A way around the missing permissions.** A command in a comment is carried out with the rights of the user who owns the token, not with those of the token. Tried by the user on 2027-01-01 with the same token, which was limited to that project and had the needed permissions above. The project was the user's own, so the user had its highest role. Whether the target branch was protected was not recorded. The direct requests came first; the script stops if one of them is not refused.
+
+| Try | Answer |
+|---|---|
+| Merge a merge request directly (one that does not exist) | refused, "Merge Request: Merge" is missing |
+| Create a branch directly | refused, "Branch: Create" is missing |
+| Comment `/merge` on an open merge request | HTTP 202, the merge request was merged |
+| Comment `/create_merge_request <name>` on an issue | HTTP 202, a branch was created |
+
+GitLab has an open task that points to the same gap, issue 642861 of `gitlab-org/gitlab` (2026-11-25). It speaks of GitLab's own agents, not of other tokens: "Until each quick action declares the permission it needs (granular tokens work), personal agents get the same limited list of quick actions as AI tools."
+
+So the goal "without the right to merge" is **not reached by the token alone**. Option 1 is still worth it: with this token nobody can push or change a file directly, and it works in the chosen projects only. By GitLab's documentation, a merge is prevented by a low role of the user who owns the token, together with protected branches and tags. We did not try that. The guide says both (T1037). SEC-T660-01 gets smaller and stays open.
+
 ## Goal
 
 Before the token expires on 2027-01-28:

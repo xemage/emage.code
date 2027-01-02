@@ -2,7 +2,7 @@
 
 **ID:** T1037
 **Owner:** technical-writer
-**Status:** pending
+**Status:** in_progress
 **Priority:** P1
 **Tier:** standard
 **Depends on:** T1035, T1036

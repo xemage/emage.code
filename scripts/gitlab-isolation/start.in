@@ -1,0 +1,29 @@
+#!/bin/sh
+# The one command that the assistant's user may run as gitlab-mcp: the pinned GitLab server over stdio.
+# Written by setup.sh from start.in; only root can change it. It takes no argument and nothing of the
+# caller's environment: `env -i` starts the server with exactly the variables below.
+# docs/artifacts/gitlab-server-isolation-steps-v1.md
+set -eu
+
+base='@BASE@'
+token='@RUN_DIR@/token'
+
+[ "$#" -eq 0 ] || { echo 'gitlab-mcp: no arguments are allowed' >&2; exit 64; }
+[ -r "$token" ] || { echo 'gitlab-mcp: the token is missing or not readable; the administrator enters it with set-token (again after each restart of the machine)' >&2; exit 78; }
+
+umask 077
+ulimit -c 0        # no core file, which would hold the token; a dump program of the kernel may ignore the limit
+cd "$base/empty"   # upload_markdown reads files below the working directory; here are none
+
+# The tools of GITLAB_TOOLS and no others: the smallest toolset replaces the default one (`core`), the
+# pattern takes its surplus away, and without discover_tools a caller cannot switch on further toolsets.
+exec /usr/bin/env -i \
+  PATH=/usr/bin:/bin HOME=/nonexistent LANG=C.UTF-8 \
+  GITLAB_PERSONAL_ACCESS_TOKEN_FILE="$token" \
+  GITLAB_API_URL='https://@GITLAB_HOST@/api/v4' \
+  GITLAB_PERMISSION_MODE=modify \
+  GITLAB_TOOLSETS=ci \
+  GITLAB_TOOLS='@TOOLS@' \
+  GITLAB_DENIED_TOOLS_REGEX='^(discover_tools|list_ci_catalog_resources|get_ci_catalog_resource)$' \
+  GITLAB_DISABLE_VERSION_CHECK=true \
+  "$base/node/bin/node" --disable-sigusr1 "$base/server/node_modules/@zereight/mcp-gitlab/build/index.js"
