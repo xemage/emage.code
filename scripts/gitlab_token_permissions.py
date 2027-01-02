@@ -1,8 +1,9 @@
 """The permissions a fine-grained GitLab token needs and must not have, and how to try each one (T1035).
 
-Used by ``scripts/check-gitlab-token.py --check-permissions``, which reads the token, pins the host and
-cleans every printed line. This file holds the table (``PROBES``), the requests and the reading of the
-answers. It prints nothing and has no command line of its own. Standard library only.
+Used by ``scripts/check-gitlab-token.py``, which reads the token, pins the host and cleans every printed
+line. This file holds the table (``PROBES``), the requests and the reading of the answers for
+``--check-permissions``, and the reading of the token's own list of permissions for the plain check
+(``read_granted``, T1040). It prints nothing and has no command line of its own. Standard library only.
 
 Which request a tool sends was read in the code of ``@zereight/mcp-gitlab`` 3.1.2 (``build/index.js``;
 all of them are REST). The permission of each request is the one in
@@ -55,6 +56,7 @@ import base64
 import http.client
 import json
 import re
+import textwrap
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -119,6 +121,9 @@ FORBIDDEN = ("Merge Request: Merge", "Merge Request: Approve", "Code: Push", "Co
              "Branch: Protect", "Repository Tag: Create", "Release: Create", "Variable: Read",
              "Variable: Create", "Variable: Update", "Merge Request: Update", "Pipeline: Create",
              "Deploy Key: Create", "Resource Access Token: Create", "Webhook: Create")
+
+# The plain check needs these two for its own requests. They belong to the user, not to a project.
+USER_NEEDED = ("Personal Access Token: Read", "User: Read")
 
 _ISSUE, _MILESTONE = f"/issues/{ABSENT_ID}", f"/milestones/{ABSENT_ID}"
 _MR, _PIPELINE = f"/merge_requests/{ABSENT_ID}", f"/pipelines/{ABSENT_ID}"
@@ -410,3 +415,191 @@ def problems(results: list[Result]) -> list[str]:
         elif not probe.needed and verdict == ALLOWED:
             lines.append(f"forbidden, but allowed: {probe.permission} ({probe.request})")
     return lines
+
+
+# ------------------------------------------------- what GitLab says about the token itself ----
+#
+# ``GET /personal_access_tokens/self`` of a fine-grained token, read on 2027-01-02 in gitlab-org/gitlab, commit
+# 93c4c1e9c17b (19.8.0-pre), and NOT yet seen from a real token:
+#
+#   "granular": true, "scopes": ["granular"],
+#   "granular_scopes": [{"access": "selected_memberships", "permissions": ["read_job"], "project_id": 6, "group_id": null}]
+#
+# - ``granular_scopes`` is there only for such a token (lib/api/entities/personal_access_token.rb:25-32), for ``self``
+#   since GitLab 19.5 (doc/api/personal_access_tokens.md:150; lib/api/personal_access_tokens/self_information.rb:51-55).
+# - Each entry has exactly these four keys (lib/api/entities/granular_scope.rb:6-28).
+# - ``access`` is one of five words (app/models/authz/granular_scope.rb, ``Access::LEVELS``). Only with
+#   ``selected_memberships`` is one of the two numbers set (doc/api/personal_access_tokens.md:100-103). A group
+#   includes everything below it (granular_scope.rb, comment at ``belongs_to :namespace``).
+# - ``permissions`` holds the names of the "assignable" permissions, not those of the form and not the many raw ones
+#   behind them (granular_scope.rb, ``expanded_permissions``). Each name is the key ``name`` of
+#   config/authz/permission_groups/assignable_permissions/<category>/<resource>/<action>.yml
+#   (lib/authz/concerns/yaml_permission.rb, ``resource_identifier``).
+#
+# For all permissions of this file that name is "<action>_<resource>"; the test compares it with the names in GitLab.
+
+API_NAME_RE = re.compile(r"[a-z][a-z0-9_]{0,99}")
+SCOPE_KEYS = frozenset({"access", "permissions", "project_id", "group_id"})
+# The only keys that the output shows: any other one could be the name of a private group or project.
+FORM_KEYS = SCOPE_KEYS | {"granular", "scopes", "granular_scopes", "id", "name", "type", "project", "projects", "group",
+                          "groups", "namespace", "namespace_id", "resource", "action", "boundary", "read"}
+ACCESS_KINDS = {"all_memberships": "all groups and projects of its user", "personal_projects": "all personal projects of its user",
+                "user": "the user itself", "instance": "the whole GitLab server"}
+PROJECTS, GROUPS, THE_USER = "single project(s)", "whole group(s)", ACCESS_KINDS["user"]
+SERVER = ACCESS_KINDS["instance"]
+MAX_LISTED = 40  # names outside the table; a token can have hundreds
+MAX_FORM_LINES = 6
+FOR_WHICH_TOKEN = ("permissions: compared with the table for the token of the gitlab server; a second token, for glab and git, "
+                   "has other permissions, and this comparison is not for it")
+WHICH_PROJECTS = "not checked: whether these are the right projects; look at the page of the token in GitLab"
+NOT_COMPARED = "not checked: what a command in a comment can do with the rights of the token's user, a merge included"
+NO_LIST = ("GitLab did not send the list of permissions; a server older than version 19.5 does not send it; "
+           "compare them in GitLab")
+REPORT_FORM = "compare them in GitLab and open an issue in the emage.code project with the lines 'form of the answer'"
+
+
+def api_name(permission: str) -> str:
+    """ "Work Item: Read" -> "read_work_item", the name that GitLab's API gives for it."""
+    resource, _, action = permission.partition(": ")
+    return f"{action} {resource}".lower().replace(" ", "_")
+
+
+LABELS = {api_name(permission): permission for permission in NEEDED + FORBIDDEN + USER_NEEDED}
+
+
+class UnknownForm(ValueError):
+    """The answer is not as described above. Holds our own words only, no server text."""
+
+
+class Scope(NamedTuple):
+    kind: str  # PROJECTS, GROUPS or a value of ACCESS_KINDS
+    target: int  # the number of the project or group, else 0; never printed
+    names: frozenset[str]
+
+
+class Granted(NamedTuple):
+    infos: list[str]
+    warnings: list[str]
+    understood: bool  # False: the list, or a part of it, could not be read
+
+
+def _scope(entry: object) -> Scope:
+    """One entry of ``granular_scopes``; anything unexpected raises, so that it is never read as good."""
+    if not isinstance(entry, dict) or set(entry) != SCOPE_KEYS:
+        raise UnknownForm("an entry has other keys than expected")
+    names, access = entry["permissions"], entry["access"]
+    if not isinstance(names, list) or not names or not all(isinstance(n, str) and API_NAME_RE.fullmatch(n) for n in names):
+        raise UnknownForm("the permissions of an entry have another form than expected")
+    targets = [(kind, entry[key]) for kind, key in ((PROJECTS, "project_id"), (GROUPS, "group_id")) if entry[key] is not None]
+    if any(type(number) is not int or number < 1 for _, number in targets):
+        raise UnknownForm("a project or group is not given as a number")
+    if access == "selected_memberships" and len(targets) == 1:
+        return Scope(*targets[0], frozenset(names))
+    if isinstance(access, str) and access in ACCESS_KINDS and not targets:
+        return Scope(ACCESS_KINDS[access], 0, frozenset(names))
+    raise UnknownForm("it is not clear what an entry covers")
+
+
+def _scopes(self_info: Mapping) -> tuple[list[Scope], list[str]]:
+    """The entries that could be read, and our words for everything that could not."""
+    if "granular_scopes" not in self_info:
+        return [], [NO_LIST]
+    entries = self_info["granular_scopes"]
+    if not isinstance(entries, list) or not entries:
+        return [], ["the list of permissions is empty or not a list"]
+    unknown = [] if self_info.get("granular") is True else ["the answer does not say that the token is fine-grained"]
+    scopes = []
+    for entry in entries:
+        try:
+            scopes.append(_scope(entry))
+        except UnknownForm as exc:
+            unknown.append(str(exc))
+    return scopes, list(dict.fromkeys(unknown))
+
+
+def _where(scopes: list[Scope]) -> str:
+    """How many projects or groups, without their names: "2 single project(s) and the user itself"."""
+    counts: dict[str, set[int]] = {}
+    for scope in scopes:
+        counts.setdefault(scope.kind, set()).add(scope.target)
+    return " and ".join(f"{len(found)} {kind}" if kind in (PROJECTS, GROUPS) else kind for kind, found in counts.items())
+
+
+def _by_name(pairs: list[tuple[str, Scope]], text: str) -> list[str]:
+    """One line for each permission, in the order of the alphabet."""
+    found: dict[str, list[Scope]] = {}
+    for name, scope in pairs:
+        found.setdefault(name, []).append(scope)
+    return [f"{text}: {LABELS.get(name, name)}{f' ({name})' if name in LABELS else ''}, for {_where(scopes)}"
+            for name, scopes in sorted(found.items())]
+
+
+def _wanted(scope: Scope) -> frozenset[str]:
+    if scope.kind == SERVER:
+        return frozenset()
+    return frozenset(map(api_name, USER_NEEDED if scope.kind == THE_USER else NEEDED))
+
+
+def _judge(scopes: list[Scope], complete: bool) -> list[str]:
+    """The warnings. What is missing is only known when the whole list could be read (``complete``)."""
+    forbidden = frozenset(map(api_name, FORBIDDEN))
+    outside = [(name, scope) for scope in scopes for name in scope.names - _wanted(scope)]
+    lines = [f"the token covers {_where([s for s in scopes if s.kind == kind])}; limit it to single projects"
+             for kind in dict.fromkeys(s.kind for s in scopes) if kind not in (PROJECTS, THE_USER)]
+    lines += _by_name([pair for pair in outside if pair[0] in forbidden], "forbidden permission")
+    others = _by_name([pair for pair in outside if pair[0] not in forbidden], "permission outside the table")
+    lines += others[:MAX_LISTED]
+    if len(others) > MAX_LISTED:
+        lines.append(f"{len(others) - MAX_LISTED} more permission(s) outside the table")
+    if not complete:
+        return lines
+    if all(scope.kind in (THE_USER, SERVER) for scope in scopes):
+        lines.append("the token covers no project")
+    missing = [(name, scope) for scope in scopes for name in _wanted(scope) - scope.names]
+    if all(scope.kind != THE_USER for scope in scopes):
+        missing += [(api_name(permission), Scope(THE_USER, 0, frozenset())) for permission in USER_NEEDED]
+    return lines + _by_name(missing, "needed, but missing")
+
+
+def _form(value: object, depth: int = 0) -> str:
+    """Names of keys and types, never a value. Only the words of FORM_KEYS are shown; other keys are counted."""
+    if isinstance(value, dict):
+        if depth >= 4:
+            return "{...}"
+        parts = [f"{key}: {_form(value[key], depth + 1)}" for key in sorted(FORM_KEYS & set(value))]
+        hidden = [_form(item, depth + 1) for key, item in value.items() if key not in FORM_KEYS]
+        if hidden:
+            parts.append(f"({len(hidden)} other key(s)): {' or '.join(sorted(set(hidden)))}")
+        return "{" + ", ".join(parts) + "}"
+    if isinstance(value, list):
+        forms = sorted({_form(item, depth + 1) for item in value}) if depth < 4 else ["..."]
+        return "list of " + " or ".join(forms) if value else "empty list"
+    return {type(None): "null", bool: "boolean", str: "string"}.get(type(value), "number")
+
+
+def _form_lines(self_info: Mapping) -> list[str]:
+    parts = {key: self_info[key] for key in ("granular", "scopes", "granular_scopes") if key in self_info}
+    lines = textwrap.wrap(_form(parts), 120)
+    shown = [f"form of the answer, without values: {line}" for line in lines[:MAX_FORM_LINES]]
+    return shown + _cut(len(lines) - MAX_FORM_LINES, "form of the answer")
+
+
+def _cut(more: int, what: str) -> list[str]:
+    return [f"{what}: {more} more line(s) are not shown"] if more > 0 else []
+
+
+def read_granted(self_info: Mapping) -> Granted:
+    """Compare the permissions and projects that GitLab gives for a fine-grained token with the table. Pure."""
+    scopes, unknown = _scopes(self_info)
+    infos = [FOR_WHICH_TOKEN]
+    alike: dict[tuple[str, frozenset[str]], list[Scope]] = {}
+    for scope in scopes:
+        alike.setdefault((scope.kind, scope.names), []).append(scope)
+    covers = [f"the token covers {_where(same)}, with {len(names)} permission(s)" for (_, names), same in alike.items()]
+    infos += covers[:MAX_LISTED] + _cut(len(covers) - MAX_LISTED, "what the token covers")
+    infos += [WHICH_PROJECTS, NOT_COMPARED]
+    if unknown and unknown != [NO_LIST]:
+        infos += _form_lines(self_info)
+    warnings = ["permissions NOT checked completely: " + (reason if reason == NO_LIST else f"{reason}; {REPORT_FORM}")
+                for reason in unknown]
+    return Granted(infos, warnings + _judge(scopes, not unknown), not unknown)

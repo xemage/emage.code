@@ -2,13 +2,13 @@
 
 **ID:** T1038
 **Owner:** tech-lead
-**Status:** in_progress
+**Status:** done
 **Priority:** P1
 **Tier:** standard
 **Depends on:** T1035
 **Affects:** —
 **Created:** 2027-01-01
-**Completed:** —
+**Completed:** 2027-01-02
 **Based on:** docs/plans/plan-243-gitlab-token.md
 
 ## Objective

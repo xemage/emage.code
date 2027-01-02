@@ -63,7 +63,13 @@ a thing that does not exist: nothing is created, changed, merged or pushed. It s
 when the token is not fine-grained or the project is not private. From GitLab's answers it prints only the
 name of a permission, never the project or the user. Exit code 0 only if every needed request is allowed, every forbidden one is refused, none is unclear and there is no warning about the token file. That
 speaks of the listed requests only: it does not prove that the token cannot merge or write in another way.
-The plain check does not look at the permissions of a fine-grained token; it says so and ends with exit code 1.
+
+For a fine-grained token the plain check also reads the list of permissions and projects that GitLab gives with the
+first of its two requests (T1040, ``read_granted`` in ``gitlab_token_permissions.py``). It compares the list with the
+same table and warns about each permission that is forbidden, outside the table or missing, and about access to more
+than single projects. It counts the projects and names none, so it does not notice a wrong one. The form of the list was read in GitLab's source and not yet seen from a
+real token. So everything that is not exactly as expected is a warning, with lines that show the names of the keys
+and the types in the answer, without values. The list says what the token may do, not what GitLab enforces.
 
 This script is NOT run against GitLab by the harness's agents (an agent holds no token). The user runs
 it with the token the MCP server will use; the live checks of the design (section 8.4) stay the
@@ -116,6 +122,8 @@ ROLE_NOT_CHECKED = (
     "role: NOT checked (the endpoints do not report it); verify Planner, Reporter or Developer "
     "in the project's Members page"
 )
+USER_PERMISSIONS_HINT = ("if this is a fine-grained token, it needs the user permissions 'Personal Access Token: Read' "
+                         "and 'User: Read' for this check")
 
 ENV_NAME_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 HOST_RE = re.compile(r"[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?")
@@ -155,7 +163,8 @@ class Findings:
     infos: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
-    permissions_unchecked: bool = False  # True for a fine-grained token: the plain check does not try its permissions
+    fine_grained: bool = False
+    permissions_unchecked: bool = False  # True when the permissions of a fine-grained token could not be read completely
 
 
 # ---------------------------------------------------------------- target ----
@@ -406,6 +415,8 @@ def api_get(opener, url: str, token: str, label: str) -> dict:
         exc.close()  # the body is never read or printed
         if 300 <= exc.code < 400:
             raise CheckError(f"GET {label} answered with a redirect (HTTP {exc.code}); redirects are refused") from exc
+        if exc.code == 403:
+            raise CheckError(f"GET {label} failed: HTTP 403; {USER_PERMISSIONS_HINT}") from exc
         raise CheckError(f"GET {label} failed: HTTP {exc.code}") from exc
     except urllib.error.URLError as exc:
         raise CheckError(f"GET {label} is unreachable: {type(exc.reason).__name__}") from exc
@@ -433,19 +444,34 @@ def _parse_date(value: object) -> dt.date | None:
         return None
 
 
+def _check_fine_grained(self_info: Mapping, out: Findings) -> None:
+    """The permissions and projects of the token; its scope list must hold the one word and nothing else."""
+    granted = load_permissions().read_granted(self_info)
+    out.fine_grained, out.permissions_unchecked = True, not granted.understood
+    out.infos.extend(granted.infos)
+    out.warnings.extend(granted.warnings)
+    scopes = self_info.get("scopes")
+    if not isinstance(scopes, list) or not all(isinstance(s, str) for s in scopes) or GRANULAR_SCOPE not in scopes:
+        out.warnings.append("the scope list of the token is not that of a fine-grained token; its power is unknown")
+        return
+    extra = sorted(set(scopes) - {GRANULAR_SCOPE})
+    if extra:
+        out.warnings.append(f"scope(s) next to the listed permissions: {', '.join(extra)}; create a token without them")
+
+
 def _check_scopes(self_info: Mapping, out: Findings) -> None:
     scopes = self_info.get("scopes")
     granular = self_info.get("granular") is True or bool(self_info.get("granular_scopes"))
     if granular:
-        out.permissions_unchecked = True
-        out.warnings.append("fine-grained token: its permissions were NOT checked; try them with "
-                            "--check-permissions and a private scratch project")
+        _check_fine_grained(self_info, out)
+        return
+    if self_info.get("granular", False) is not False or "granular_scopes" in self_info:
+        out.warnings.append("the answer does not say clearly whether the token is fine-grained; its power is unknown")
     if not isinstance(scopes, list) or not all(isinstance(s, str) for s in scopes):
-        if not granular:
-            out.warnings.append("the token's scope list was not reported; its power is unknown")
+        out.warnings.append("the token's scope list was not reported; its power is unknown")
         return
     out.infos.append("scopes: " + (", ".join(sorted(scopes)) or "(none)"))
-    extra = sorted(set(scopes) - ACCEPTED_SCOPES - ({GRANULAR_SCOPE} if granular else set()))
+    extra = sorted(set(scopes) - ACCEPTED_SCOPES)
     if extra:
         out.warnings.append(
             f"scope(s) beyond api, read_api: {', '.join(extra)}; the roles need 'api' and nothing "
@@ -504,7 +530,7 @@ def _check_owner(self_info: Mapping, user_info: Mapping, out: Findings) -> None:
 
 
 def analyse(self_info: Mapping, user_info: Mapping, today: dt.date) -> Findings:
-    """Turn the two replies into findings. Pure: no I/O, no token."""
+    """Turn the two replies into findings. No request and no token; a fine-grained token loads the table."""
     out = Findings()
     _check_scopes(self_info, out)
     _check_expiry(self_info, today, out)
@@ -535,10 +561,14 @@ class Reporter:
 
 
 def _checks_text(findings: Findings) -> str:
-    """`ok` is only claimed for what was checked: scope, expiry and owner, and the role only if it was seen."""
+    """`ok` is only claimed for what was checked: scope, expiry and owner, the permissions of a fine-grained
+    token, and the role only if it was seen."""
     if findings.warnings:
-        unchecked = "; the permissions of the token were NOT checked" if findings.permissions_unchecked else ""
+        unchecked = "; the permissions of the token were NOT checked completely" if findings.permissions_unchecked else ""
         return f"{len(findings.warnings)} warning(s){unchecked}"
+    if findings.fine_grained:
+        role = "" if findings.role_checked else "; the role was not verified"
+        return f"ok (expiry, owner and the permissions that GitLab lists for the token only{role})"
     return "ok" if findings.role_checked else "ok (scope, expiry and owner only; the role was not verified)"
 
 
@@ -576,6 +606,9 @@ HELP_EPILOG = (
     "this process sees it; an MCP server in another mount namespace (container) can see another one. "
     "The plain check of a fine-grained token needs its user permissions 'Personal Access Token: Read' and "
     "'User: Read'; without them it ends with HTTP 403. --check-permissions does not need them. "
+    "The plain check compares the permissions that GitLab lists for such a token with the table for the gitlab server, "
+    "and counts its projects; it does not notice a wrong project. It is not for a second token for glab and git. This was not yet tried with a real token: an "
+    "answer in an unknown form is a warning. "
     "--check-permissions: use a throwaway fine-grained token, limited to a private scratch project that you own "
     "and that has a README. It creates nothing: each request that could write is incomplete or names a "
     "thing that does not exist. For git it only asks whether a push would be received, and sends none. Revoke the "
@@ -629,7 +662,7 @@ def _report(reporter: Reporter, source: TokenSource, findings: Findings, user: M
 
 
 def load_permissions():
-    """The module next to this file; loaded only for ``--check-permissions``."""
+    """The module next to this file; loaded only for a fine-grained token."""
     name = "gitlab_token_permissions"
     spec = importlib.util.spec_from_file_location(name, Path(__file__).with_name(f"{name}.py"))
     module = importlib.util.module_from_spec(spec)
