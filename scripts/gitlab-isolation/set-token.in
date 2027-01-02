@@ -1,0 +1,34 @@
+#!/bin/bash
+# Enter the GitLab token of the isolated server. Run as root, without arguments; again after each restart,
+# because /run is memory. The token is read from the terminal and is not shown.
+set -euo pipefail
+set +x
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+LC_ALL=C
+umask 077
+dir='@RUN_DIR@'
+
+die() { echo "set-token: error: $*" >&2; exit 1; }
+
+[ "$#" -eq 0 ] || die "no arguments are allowed; the token is asked for"
+[ "$(id -u)" -eq 0 ] || die "run this as root"
+[ "$(stat -f -c %T "$(dirname "$dir")")" = tmpfs ] || die "$(dirname "$dir") is not in memory (tmpfs); the token would be stored on disk"
+if [ -n "$(tail -n +2 /proc/swaps)" ]; then
+  echo "set-token: note: swap is on; memory with the token can be written to it. Encrypt the swap or turn it off." >&2
+fi
+case "$(cat /proc/sys/kernel/core_pattern)" in
+  '|'*systemd-coredump* | '|'*apport*) ;;  # both save nothing of this server
+  '|'*) echo "set-token: note: this system gives core dumps to a program that may ignore the limit of the server; they can hold the token." >&2 ;;
+esac
+IFS= read -rsp 'GitLab token (not shown): ' token || [ -n "$token" ] || die "no token was entered"
+echo >&2
+[[ $token =~ ^[!-~]+$ && ${#token} -le 4096 ]] || die "this is not a token: it is empty, or has a space or a special character"
+install -d -o root -g '@SERVER_USER@' -m 0750 "$dir"
+new=$(mktemp "$dir/.new.XXXXXX")
+trap 'rm -f -- "$new"' EXIT
+printf '%s' "$token" > "$new"   # printf is part of the shell: no process has the token in its arguments
+unset token
+chown root:'@SERVER_USER@' "$new"
+chmod 0440 "$new"
+mv -f -- "$new" "$dir/token"
+echo "set-token: stored in memory; a running server keeps the old token until the assistant starts it again"

@@ -831,3 +831,4 @@ Append-only log. Entries move here after the orchestrator marks a task `done`.
 | T1032 | One method for all assistant folders | devops-engineer | 2027-01-01 | `scripts/install-owned-tree.py`, `scripts/shipped-files-v5-v14.json` and `scripts/install.sh` carry out ADR-020; the findings of both reviews fixed or tracked |
 | T1033 | Guides: what an update keeps | technical-writer | 2027-01-01 | README, Quick Start (with "Where your own rules stand"), the setup guides and three knowledge sources |
 | T1034 | Reviews of parts B and C | tech-lead, security-engineer | 2027-01-01 | `tech-lead-t1030-v1.md`, `security-review-t1030-v1.md`, `tech-lead-t1032-v1.md` and `-v2.md`, `security-review-t1032-v1.md` and `-v2.md` |
+| T1035 | A permission check for a fine-grained GitLab token | devops-engineer | 2027-01-02 | `scripts/check-gitlab-token.py --check-permissions`, `scripts/gitlab_token_permissions.py` (!785); run by the user on 2027-01-01, result in plan-243 |

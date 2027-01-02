@@ -2,7 +2,7 @@
 
 **ID:** T1036
 **Owner:** devops-engineer
-**Status:** pending
+**Status:** in_progress
 **Priority:** P0
 **Tier:** standard
 **Depends on:** —
@@ -21,7 +21,7 @@ The `gitlab` server runs as a second OS user who alone can read the token, and t
 
 ## Expected outputs
 
-- `docs/artifacts/gitlab-server-isolation-steps-v1.md` (draft steps, checks and, after the run, its results)
+- `docs/artifacts/gitlab-server-isolation-steps-v2.md` (draft steps, checks and, after the run, its results)
 
 ## Acceptance criteria
 

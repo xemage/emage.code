@@ -21,6 +21,7 @@ Static inspection plus local `node` and `python3` runs on temporary directories;
 """
 from __future__ import annotations
 
+import importlib.util
 import json
 import re
 import shutil
@@ -387,6 +388,7 @@ class MergeBehaviourTests(unittest.TestCase):
 
 PREREQUISITES = IMPL / "PREREQUISITES.md"
 WIKI = REPO / "docs" / "wiki" / "mcp-servers.md"
+ISOLATION_TOOLS = REPO / "scripts" / "gitlab-isolation" / "tools.txt"
 
 
 def _section(text: str, heading: str) -> str:
@@ -397,6 +399,26 @@ def _section(text: str, heading: str) -> str:
     rest = text[match.end():]
     end = re.search(rf"^#{{1,{level}}} ", rest, re.M)
     return rest[: end.start()] if end else rest
+
+
+def _permissions_of_the_check():
+    """The module with the lists that scripts/check-gitlab-token.py --check-permissions tries."""
+    spec = importlib.util.spec_from_file_location("gitlab_token_permissions_for_docs",
+                                                  REPO / "scripts" / "gitlab_token_permissions.py")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module  # dataclasses look their module up
+    spec.loader.exec_module(module)
+    return module
+
+
+def _permission_table(section: str, lead: str) -> list[str]:
+    """The first table after the line that starts with `lead`, as "Resource: Permission" for each pair."""
+    after = re.search(rf"^{re.escape(lead)}[^\n]*\n\n((?:\|[^\n]*\n)+)", section, re.M)
+    assert after, f"no table directly after: {lead}"
+    rows = [[cell.strip() for cell in line.strip("|").split("|")] for line in after[1].splitlines()]
+    assert rows[0] == ["Resource", "Permissions"], rows[0]
+    return [f"{resource}: {permission}" for resources, permissions in rows[2:]
+            for resource in resources.split(", ") for permission in permissions.split(", ")]
 
 
 class DocumentationTests(unittest.TestCase):
@@ -430,26 +452,61 @@ class DocumentationTests(unittest.TestCase):
         self.assertEqual(len(re.findall(r"\|\s*Use\s*\|", self.wiki)), 0, "the scope table must appear once")
         self.assertEqual(len(re.findall(r"\|\s*Use\s*\|", self.prereq)), 1)
 
-    def test_the_token_type_order_does_not_lead_with_the_fine_grained_token(self):
-        # T689: live check 1 (2026-10-24) found the fine-grained token not usable for qa-engineer and scrum-master
+    def test_the_token_type_order_leads_with_the_fine_grained_token(self):
+        # T1037: the live check of 2027-01-01 replaces the result of T689 (2026-10-24, "not usable")
         order = _section(self.prereq_token, "#### Token type")
-        first_item = re.search(r"^1\. (.+)$", order, re.M)
-        self.assertIsNotNone(first_item)
-        self.assertNotRegex(first_item.group(1).lower(), r"fine-grained")
-        third_item = re.search(r"^3\. (.+)$", order, re.M)
-        self.assertIsNotNone(third_item)
-        fine = third_item.group(1)
-        self.assertIn("**Fine-grained personal access token: not usable for the agent roles**", fine)
-        for needle in ("live check 1", "2026-10-24", "no Create permission for Issue (only Subscribe)", "Milestone",
-                       "Issue link", "`qa-engineer` and `scrum-master`", "merge request tools were not called",
-                       "does not move to the first place"):
-            self.assertIn(needle, fine, needle)
-        self.assertNotIn("becomes the first choice", order)
-        self.assertNotIn("once the user has run live check 1", order)
-        # the documented default and the user's other two observations of check 1
-        self.assertIn("The documented default is a **legacy (scope-based, not fine-grained) token with scope `api`**", order)
+        items = re.findall(r"^\d\. (.+)$", order, re.M)
+        self.assertEqual(len(items), 3)
+        self.assertTrue(items[0].startswith("**Fine-grained personal access token"), items[0][:80])
+        self.assertTrue(items[1].startswith("**Project or group access token**"), items[1][:80])
+        self.assertTrue(items[2].startswith("**Legacy personal access token with scope `api`**"), items[2][:80])
+        # what stays true of a legacy token
         self.assertRegex(order, r"`api` also covers Git over HTTP[^\n]{0,80}personal access token")
-        self.assertRegex(order, r"On gitlab\.com Free a personal token cannot be limited by role")
+        self.assertRegex(items[2], r"On gitlab\.com Free a personal token cannot be limited by role")
+
+    def test_the_old_result_of_the_fine_grained_token_stands_only_as_out_of_date(self):
+        for text, name in ((self.prereq_token, "PREREQUISITES.md"), (self.wiki_token, "mcp-servers.md")):
+            for line in text.splitlines():
+                if re.search(r"(?i)not usable|no Create permission for Issue", line):
+                    with self.subTest(doc=name, line=line[:80]):
+                        self.assertRegex(line, r"(?i)out of date")
+
+    def test_the_permission_tables_are_those_of_the_check(self):
+        section = _section(self.prereq_token, "#### Permissions of a fine-grained token")
+        check = _permissions_of_the_check()
+        for lead, expected in (("**Give the first token these permissions", check.NEEDED),
+                               ("**Leave these out.**", check.FORBIDDEN)):
+            with self.subTest(table=lead):
+                self.assertEqual(sorted(_permission_table(section, lead)), sorted(expected))
+
+    def test_the_number_of_forbidden_permissions_is_that_of_the_check(self):
+        forbidden = str(len(_permissions_of_the_check().FORBIDDEN))
+        for text, name in ((self.prereq_token, "PREREQUISITES.md"), (self.wiki_token, "mcp-servers.md")):
+            for number in re.findall(r"\b(\d+)\b[^.|\n]{0,30}\bmust not have\b", text):
+                self.assertEqual(number, forbidden, name)
+
+    @unittest.skipUnless(ISOLATION_TOOLS.exists(), "scripts/gitlab-isolation is not on this branch (T1036)")
+    def test_the_number_of_tools_of_the_isolated_server_is_that_of_its_list(self):
+        tools = str(len(ISOLATION_TOOLS.read_text(encoding="utf-8").split()))
+        section = _section(self.prereq_token, "#### Run the server as a second user")
+        for number in re.findall(r"\b(\d+) (?:\w+ )?tools\b", section):
+            self.assertEqual(number, tools)
+
+    def test_the_guide_names_the_three_controls_and_that_they_were_not_tried(self):
+        section = _section(self.prereq_token, "#### What the token does not prevent")
+        points = re.findall(r"^- (.+)$", section, re.M)
+        for control in (r"(?i)\buser\b.*\blow role\b", r"(?i)\bprotected branch", r"(?i)\bprotected tag"):
+            with self.subTest(control=control):
+                self.assertTrue([p for p in points if re.search(control, p)])
+        # one sentence about all three; the section also says of other things that they were not tried
+        sentences = re.split(r"(?<=\.)\s", section)
+        self.assertTrue([s for s in sentences if "three" in s and re.search(r"(?i)\b(none|not)\b", s)
+                         and re.search(r"(?i)\btr(y|ied)\b", s)])
+
+    def test_both_documents_say_that_the_token_alone_does_not_prevent_a_merge(self):
+        section = _section(self.prereq_token, "#### What the token does not prevent")
+        self.assertRegex(section, r"(?m)^\*\*The token alone does not prevent a merge\.\*\*")
+        self.assertRegex(self.wiki_token, r"(?m)^- \*\*The token alone does not prevent a merge\.\*\*")
 
     def test_file_mode_steps_and_the_claude_code_default_rule(self):
         steps = _section(self.prereq_token, "#### File mode")
@@ -639,8 +696,7 @@ class DocumentationTests(unittest.TestCase):
 
     def test_the_wiki_states_the_in_memory_default_the_scrub_and_the_fine_grained_result(self):
         self.assertIn("- **The default placement is in memory, not at rest on disk (T689).**", self.wiki_token)
-        self.assertIn("- **The fine-grained personal access token is not usable for the agent roles.**", self.wiki_token)
-        self.assertNotIn("not recommended first yet", self.wiki_token)
+        self.assertIn("- **A fine-grained token of a GitLab user of its own for the agents.**", self.wiki_token)
         self.assertIn("- **Claude Code: `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` stops the `gitlab` server from connecting**",
                       self.wiki_token)
         self.assertRegex(self.wiki_token, r"empty `~/\.bash_profile`")
